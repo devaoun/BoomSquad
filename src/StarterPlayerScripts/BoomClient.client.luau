@@ -1299,11 +1299,22 @@ local function updateWormMovementAndShadows(dt: number)
 			}
 			wormStates[char] = state
 			if p == player then
-				print(string.format("[BoomSquad] Spawn OK pos=(%.1f,%.1f,%.1f) root=%s rSh=%s",
-					hrp.Position.X, hrp.Position.Y, hrp.Position.Z,
-					state.root and state.root.kind or "nil",
-					state.rightShoulder and state.rightShoulder.kind or "nil"
-				))
+				task.delay(1.0, function()
+					if char.Parent and hrp.Parent then
+						local fb = char:FindFirstChild("FallbackVisual")
+						local wp = char:FindFirstChild("BoomWeapon")
+						local head = char:FindFirstChild("Head") :: BasePart?
+						local ut = char:FindFirstChild("UpperTorso") :: BasePart?
+						print(string.format("[BoomSquad] 1s Check: hrp=%s head=%s ut=%s fb=%s wp=%s cam=%s",
+							tostring(hrp.Position),
+							head and tostring(head.Position) or "nil",
+							ut and tostring(ut.Position) or "nil",
+							fb and tostring(#fb:GetChildren()) or "nil",
+							wp and tostring(#wp:GetChildren()) or "nil",
+							tostring(camera.CFrame.Position)
+						))
+					end
+				end)
 			end
 		else
 			if not state.root then state.root = findRootJoint(char) end

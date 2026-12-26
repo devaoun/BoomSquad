@@ -207,6 +207,7 @@ local function attachFallbackVisuals(player: Player, character: Model)
 	local skinColor = Color3.fromRGB(255, 222, 92)
 	local pantsColor = Color3.fromRGB(48, 62, 86)
 
+	local count = 0
 	local function makeBox(limbName: string, size: Vector3, color: Color3, shape: Enum.PartType?, offset: CFrame?): Part?
 		local limb = character:FindFirstChild(limbName) :: BasePart?
 		if not limb then
@@ -224,6 +225,7 @@ local function attachFallbackVisuals(player: Player, character: Model)
 		p.CanQuery = false
 		p.CanTouch = false
 		p.Massless = true
+		p.Transparency = 0
 		p.CFrame = limb.CFrame * (offset or CFrame.new())
 		p.Parent = folder
 
@@ -231,6 +233,7 @@ local function attachFallbackVisuals(player: Player, character: Model)
 		weld.Part0 = limb
 		weld.Part1 = p
 		weld.Parent = p
+		count += 1
 		return p
 	end
 
@@ -278,6 +281,7 @@ local function attachFallbackVisuals(player: Player, character: Model)
 		makeBox("Right Leg", Vector3.new(0.9, 1.9, 0.9), pantsColor)
 		makeBox("Left Leg", Vector3.new(0.9, 1.9, 0.9), pantsColor)
 	end
+	print(string.format("[BoomSquad] FallbackVisual built: %d parts on %s at %s", count, character.Name, tostring(character:GetPivot().Position)))
 end
 
 local function setupCharacter(player: Player, character: Model)
@@ -299,7 +303,12 @@ local function setupCharacter(player: Player, character: Model)
 	hrp.AssemblyLinearVelocity = Vector3.zero
 
 	task.spawn(attachNameAndHealthTag, player, character, gen)
-	task.spawn(attachFallbackVisuals, player, character)
+	task.spawn(function()
+		character:WaitForChild("Head", 3)
+		if player.Character == character and charGens[player.UserId] == gen then
+			attachFallbackVisuals(player, character)
+		end
+	end)
 	task.spawn(WeaponService.attachWeapon, character, WeaponService.getEquipped(player))
 end
 
@@ -307,6 +316,11 @@ local function onPlayerAdded(player: Player)
 	player:SetAttribute("Weapon", WeaponService.getEquipped(player))
 	player.CharacterAdded:Connect(function(char)
 		setupCharacter(player, char)
+	end)
+	player.CharacterAppearanceLoaded:Connect(function(char)
+		if player.Character == char then
+			attachFallbackVisuals(player, char)
+		end
 	end)
 	if player.Character then
 		task.defer(setupCharacter, player, player.Character)
