@@ -680,45 +680,107 @@ applyResponsiveLayout()
 applyInputMode()
 
 -- ==========================================================
--- World-Space Aiming Reticle, Charge Wedge & Jump Arc
+-- World-Space Aiming Reticle (Crisp matte vector BillboardGui - ZERO bloom!)
 -- ==========================================================
-local crosshairModel = Instance.new("Model")
-crosshairModel.Name = "WormsCrosshair"
-crosshairModel.Parent = fxFolder
+local crosshairAnchor = makeFXPart(fxFolder, Vector3.new(0.2, 0.2, 0.2), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
+crosshairAnchor.Name = "WormsCrosshairAnchor"
 
-local crossRingWhite = makeFXPart(crosshairModel, Vector3.new(0.18, 3.4, 3.4), Color3.fromRGB(255, 255, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
-local crossRingRed = makeFXPart(crosshairModel, Vector3.new(0.22, 2.65, 2.65), Color3.fromRGB(240, 42, 42), Enum.Material.Neon, Enum.PartType.Cylinder)
-local crossCenter = makeFXPart(crosshairModel, Vector3.new(0.26, 1.4, 1.4), Color3.fromRGB(255, 255, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
-local crossDotRed = makeFXPart(crosshairModel, Vector3.new(0.30, 0.72, 0.72), Color3.fromRGB(240, 42, 42), Enum.Material.Neon, Enum.PartType.Cylinder)
-local crossTicks = {}
-for _ = 1, 4 do
-	table.insert(crossTicks, makeFXPart(crosshairModel, Vector3.new(1.15, 0.34, 0.34), Color3.fromRGB(245, 48, 48), Enum.Material.Neon))
+local crosshairGui = Instance.new("BillboardGui")
+crosshairGui.Name = "WormsCrosshair"
+crosshairGui.Size = UDim2.fromOffset(42, 42)
+crosshairGui.AlwaysOnTop = true
+crosshairGui.LightInfluence = 0
+crosshairGui.Parent = crosshairAnchor
+
+local chContainer = Instance.new("Frame")
+chContainer.AnchorPoint = Vector2.new(0.5, 0.5)
+chContainer.Position = UDim2.fromScale(0.5, 0.5)
+chContainer.Size = UDim2.fromOffset(30, 30)
+chContainer.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+chContainer.BorderSizePixel = 0
+chContainer.Parent = crosshairGui
+UITheme.addCorner(chContainer, UITheme.Radii.Pill)
+UITheme.addStroke(chContainer, Color3.fromRGB(20, 24, 30), 2.2, 0.1)
+
+local chOuterRing = Instance.new("Frame")
+chOuterRing.AnchorPoint = Vector2.new(0.5, 0.5)
+chOuterRing.Position = UDim2.fromScale(0.5, 0.5)
+chOuterRing.Size = UDim2.fromOffset(22, 22)
+chOuterRing.BackgroundColor3 = Color3.fromRGB(218, 38, 36)
+chOuterRing.BorderSizePixel = 0
+chOuterRing.Parent = chContainer
+UITheme.addCorner(chOuterRing, UITheme.Radii.Pill)
+
+local chInnerWhite = Instance.new("Frame")
+chInnerWhite.AnchorPoint = Vector2.new(0.5, 0.5)
+chInnerWhite.Position = UDim2.fromScale(0.5, 0.5)
+chInnerWhite.Size = UDim2.fromOffset(12, 12)
+chInnerWhite.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+chInnerWhite.BorderSizePixel = 0
+chInnerWhite.Parent = chOuterRing
+UITheme.addCorner(chInnerWhite, UITheme.Radii.Pill)
+
+local chCenterDot = Instance.new("Frame")
+chCenterDot.AnchorPoint = Vector2.new(0.5, 0.5)
+chCenterDot.Position = UDim2.fromScale(0.5, 0.5)
+chCenterDot.Size = UDim2.fromOffset(6, 6)
+chCenterDot.BackgroundColor3 = Color3.fromRGB(218, 38, 36)
+chCenterDot.BorderSizePixel = 0
+chCenterDot.Parent = chInnerWhite
+UITheme.addCorner(chCenterDot, UITheme.Radii.Pill)
+
+local chTickGroup = Instance.new("Frame")
+chTickGroup.AnchorPoint = Vector2.new(0.5, 0.5)
+chTickGroup.Position = UDim2.fromScale(0.5, 0.5)
+chTickGroup.Size = UDim2.fromOffset(42, 42)
+chTickGroup.BackgroundTransparency = 1
+chTickGroup.Parent = crosshairGui
+
+local chTicks = {}
+local tickDirs = {
+	{ UDim2.new(0.5, 0, 0, 3), UDim2.fromOffset(3, 8) },
+	{ UDim2.new(0.5, 0, 1, -3), UDim2.fromOffset(3, 8) },
+	{ UDim2.new(0, 3, 0.5, 0), UDim2.fromOffset(8, 3) },
+	{ UDim2.new(1, -3, 0.5, 0), UDim2.fromOffset(8, 3) },
+}
+for _, spec in tickDirs do
+	local tk = Instance.new("Frame")
+	tk.AnchorPoint = Vector2.new(0.5, 0.5)
+	tk.Position = spec[1]
+	tk.Size = spec[2]
+	tk.BackgroundColor3 = Color3.fromRGB(218, 38, 36)
+	tk.BorderSizePixel = 0
+	tk.Parent = chTickGroup
+	UITheme.addStroke(tk, Color3.fromRGB(20, 24, 30), 1.2, 0.25)
+	table.insert(chTicks, tk)
 end
 
+-- Matte short aim dots (strictly capped BEFORE the crosshair edge!)
+local NUM_AIM_DOTS = 4
 local shortDots = {}
-for i = 1, Config.BAZOOKA.PREVIEW_DOTS do
-	local sz = math.max(0.35, 0.72 - i * 0.05)
-	table.insert(shortDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), Color3.fromRGB(255, 250, 210), Enum.Material.Neon, Enum.PartType.Ball, 0.2 + i * 0.1))
+for i = 1, NUM_AIM_DOTS do
+	local sz = math.max(0.42, 0.68 - i * 0.06)
+	table.insert(shortDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), Color3.fromRGB(245, 240, 200), Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0.15))
 end
 
 local jumpDots = {}
 for i = 1, Config.JUMP_CHARGE.PREVIEW_DOTS do
-	local sz = math.max(0.38, 0.86 - i * 0.045)
-	local col = UITheme.Colors.AccentMint:Lerp(Color3.fromRGB(170, 255, 255), i / Config.JUMP_CHARGE.PREVIEW_DOTS)
-	table.insert(jumpDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), col, Enum.Material.Neon, Enum.PartType.Ball, 1))
+	local sz = math.max(0.42, 0.82 - i * 0.04)
+	local col = Color3.fromRGB(34, 198, 146):Lerp(Color3.fromRGB(92, 224, 210), i / Config.JUMP_CHARGE.PREVIEW_DOTS)
+	table.insert(jumpDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), col, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 1))
 end
 
-local batArcIndicator = makeFXPart(fxFolder, Vector3.new(Config.BAT.RANGE, 0.5, 0.5), UITheme.Colors.AccentGold, Enum.Material.Neon, Enum.PartType.Block, 1)
+local batArcIndicator = makeFXPart(fxFolder, Vector3.new(Config.BAT.RANGE, 0.5, 0.5), UITheme.Colors.AccentGold, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
 
 local chargeSegs = {}
 local NUM_SEGS = 12
 for i = 1, NUM_SEGS do
 	local t = i / NUM_SEGS
-	local width = 0.75 + t * 1.45
+	local width = 0.62 + t * 1.15
 	local col = if t < 0.45
-		then Color3.fromRGB(92, 238, 86):Lerp(Color3.fromRGB(255, 224, 48), t / 0.45)
-		else Color3.fromRGB(255, 224, 48):Lerp(Color3.fromRGB(255, 44, 34), (t - 0.45) / 0.55)
-	table.insert(chargeSegs, makeFXPart(fxFolder, Vector3.new(0.72, width, 0.35), col, Enum.Material.Neon, Enum.PartType.Block, 1))
+		then Color3.fromRGB(72, 208, 68):Lerp(Color3.fromRGB(245, 202, 42), t / 0.45)
+		else Color3.fromRGB(245, 202, 42):Lerp(Color3.fromRGB(232, 46, 36), (t - 0.45) / 0.55)
+	table.insert(chargeSegs, makeFXPart(fxFolder, Vector3.new(0.4, width, 0.3), col, Enum.Material.SmoothPlastic, Enum.PartType.Block, 1))
 end
 
 -- Ambient wind specks drifting across 2.5D plane
@@ -1347,54 +1409,50 @@ RunService.RenderStepped:Connect(function(dt)
 		local shoulderPos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z + 1.5)
 		local aimAngle = math.atan2(aimDir.Y, aimDir.X)
 
-		-- Crosshair (hidden for Bat, replaced with golden swing range bar!)
+		-- Crosshair (crisp non-blooming BillboardGui; hidden for Bat)
 		local isBat = (currentWeapon == "Bat")
-		local chPos = shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0) * Config.BAZOOKA.AIM_CROSSHAIR_DIST
-		local ringColor = if currentWeapon == "Grenade" then Color3.fromRGB(92, 224, 96) else Color3.fromRGB(240, 42, 42)
-		crossRingRed.Color = ringColor
-		crossDotRed.Color = ringColor
-		for _, tk in crossTicks do
-			tk.Color = ringColor
-			tk.Transparency = if isBat then 1 else 0
-		end
-		crossRingWhite.Transparency = if isBat then 1 else 0
-		crossRingRed.Transparency = if isBat then 1 else 0
-		crossCenter.Transparency = if isBat then 1 else 0
-		crossDotRed.Transparency = if isBat then 1 else 0
+		local crosshairDist = Config.BAZOOKA.AIM_CROSSHAIR_DIST
+		local chPos = shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0) * crosshairDist
+		local ringColor = if currentWeapon == "Grenade" then Color3.fromRGB(48, 178, 66) else Color3.fromRGB(220, 42, 38)
 
+		crosshairGui.Enabled = not isBat
 		if isBat then
 			local bAim = Vector3.new(aimDir.X, math.max(-0.2, aimDir.Y), 0).Unit
 			batArcIndicator.CFrame = CFrame.new(shoulderPos + bAim * (Config.BAT.RANGE * 0.5)) * CFrame.Angles(0, 0, math.atan2(bAim.Y, bAim.X))
-			batArcIndicator.Transparency = 0.45
+			batArcIndicator.Transparency = 0.35
 		else
 			batArcIndicator.Transparency = 1
-			local spin = now * 1.6
-			crossRingWhite.CFrame = CFrame.new(chPos) * CFrame.Angles(0, math.rad(90), 0)
-			crossRingRed.CFrame = CFrame.new(chPos + Vector3.new(0, 0, 0.06)) * CFrame.Angles(0, math.rad(90), 0)
-			crossCenter.CFrame = CFrame.new(chPos + Vector3.new(0, 0, 0.12)) * CFrame.Angles(0, math.rad(90), 0)
-			crossDotRed.CFrame = CFrame.new(chPos + Vector3.new(0, 0, 0.18)) * CFrame.Angles(0, math.rad(90), 0)
-			for i, tk in crossTicks do
-				local a = spin + (i - 1) * (math.pi * 0.5)
-				tk.CFrame = CFrame.new(chPos + Vector3.new(math.cos(a) * 2.05, math.sin(a) * 2.05, 0.15)) * CFrame.Angles(0, 0, a)
+			crosshairAnchor.Position = chPos
+			chOuterRing.BackgroundColor3 = ringColor
+			chCenterDot.BackgroundColor3 = ringColor
+			for _, tk in chTicks do
+				tk.BackgroundColor3 = ringColor
 			end
+			chTickGroup.Rotation = (now * 55) % 360
 		end
 
+		-- Aim dots strictly stay between barrel muzzle (4.8) and BEFORE crosshair edge (crosshairDist - 2.6)!
+		local startDotD = 4.6
+		local endDotD = math.max(startDotD + 1, crosshairDist - 2.8)
 		for i, dot in shortDots do
 			if isCharging or isBat then
 				dot.Transparency = 1
 			else
-				dot.Position = shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0) * (4.6 + i * 1.8)
-				dot.Color = if currentWeapon == "Grenade" then Color3.fromRGB(165, 255, 155) else Color3.fromRGB(255, 250, 210)
-				dot.Transparency = 0.2 + i * 0.11
+				local frac = (i - 1) / math.max(1, #shortDots - 1)
+				local d = startDotD + (endDotD - startDotD) * frac
+				dot.Position = shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0) * d
+				dot.Color = if currentWeapon == "Grenade" then Color3.fromRGB(58, 188, 78) else Color3.fromRGB(240, 232, 185)
+				dot.Transparency = 0.1 + frac * 0.25
 			end
 		end
 
+		-- Power charge wedge capped strictly before crosshair (3.8 .. crosshairDist - 2.4)
 		for i, seg in chargeSegs do
 			local threshold = i / NUM_SEGS
 			if isCharging and not isBat and chargePower >= threshold - (1 / NUM_SEGS) then
-				local d = 4.2 + i * 0.92
+				local d = 3.8 + (i / NUM_SEGS) * (crosshairDist - 6.2)
 				seg.CFrame = CFrame.new(shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0.2) * d) * CFrame.Angles(0, 0, aimAngle)
-				seg.Transparency = 0.06
+				seg.Transparency = 0.05
 			else
 				seg.Transparency = 1
 			end
