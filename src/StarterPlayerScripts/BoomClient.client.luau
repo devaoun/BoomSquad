@@ -914,7 +914,9 @@ local function releaseJumpCharge()
 	spawnDustPuff(Vector3.new(hrp.Position.X, hrp.Position.Y - 1.5, Config.PLANE_Z), 5, Color3.fromRGB(224, 214, 186), 4.5, 1.5)
 	addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.6)
 
-	hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + Vector3.new(facingDir, 0, 0))
+	-- Strict 2.5D facing angle (front -Z snapped to +X right or -X left, zero 3D spin!)
+	local yaw = if facingDir >= 0 then -math.pi * 0.5 else math.pi * 0.5
+	hrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y, Config.PLANE_Z) * CFrame.Angles(0, yaw, 0)
 	humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 	hrp.AssemblyLinearVelocity = Vector3.new(vx, vy, 0)
 	leapActive = true
@@ -1366,12 +1368,26 @@ local function updateWormMovementAndShadows(dt: number)
 			state.airTime += dt
 		end
 
-		if p == player and not isJumpCharging then
-			if humanoid.MoveDirection.X > 0.1 then
-				facingDir = 1
-			elseif humanoid.MoveDirection.X < -0.1 then
-				facingDir = -1
+		if p == player then
+			if not isJumpCharging then
+				if humanoid.MoveDirection.X > 0.1 then
+					facingDir = 1
+				elseif humanoid.MoveDirection.X < -0.1 then
+					facingDir = -1
+				elseif moveMag < 0.05 then
+					-- Flip cleanly to face crosshair side when standing still
+					if aimDir.X > 0.2 then
+						facingDir = 1
+					elseif aimDir.X < -0.2 then
+						facingDir = -1
+					end
+				end
 			end
+
+			-- Strict 2.5D instant flip: never spin in 3D toward/away from camera!
+			local desiredYaw = if facingDir >= 0 then -math.pi * 0.5 else math.pi * 0.5
+			local pos = hrp.Position
+			hrp.CFrame = CFrame.new(pos.X, pos.Y, Config.PLANE_Z) * CFrame.Angles(0, desiredYaw, 0)
 		end
 
 		local localJumpCharging = (p == player and isJumpCharging)

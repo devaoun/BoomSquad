@@ -322,6 +322,7 @@ local function setupCharacter(player: Player, character: Model)
 		humanoid.WalkSpeed = Config.MOVEMENT.BASE_WALK_SPEED
 		humanoid.UseJumpPower = true
 		humanoid.JumpPower = Config.MOVEMENT.JUMP_POWER
+		humanoid.AutoRotate = false -- strict 2.5D instant left/right flip controlled by client
 	end
 
 	-- Wait briefly so Roblox's initial SpawnLocation placement doesn't overwrite our spawn X back to 0
