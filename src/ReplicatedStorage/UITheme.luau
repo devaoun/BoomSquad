@@ -19,8 +19,9 @@ UITheme.Colors = {
 }
 
 UITheme.Fonts = {
-	Display = Enum.Font.FredokaOne,
-	Body = Enum.Font.GothamBold,
+	-- SourceSansBold renders Thai vowels & tone marks noticeably larger and crisper than FredokaOne/Gotham
+	Display = Enum.Font.SourceSansBold,
+	Body = Enum.Font.SourceSansBold,
 }
 
 UITheme.Radii = {

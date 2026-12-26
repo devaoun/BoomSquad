@@ -259,18 +259,18 @@ local function createGrenadeModel(position: Vector3): (Model, TextLabel, Part)
 	weldTo(body, beacon, CFrame.new(0, 1.2, 0))
 
 	local bGui = Instance.new("BillboardGui")
-	bGui.Size = UDim2.new(0, 64, 0, 36)
-	bGui.StudsOffset = Vector3.new(0, 2.4, 0)
+	bGui.Size = UDim2.new(0, 76, 0, 48)
+	bGui.StudsOffset = Vector3.new(0, 2.7, 0)
 	bGui.AlwaysOnTop = true
 	bGui.Parent = body
 
 	local timerLabel = Instance.new("TextLabel")
 	timerLabel.Size = UDim2.new(1, 0, 1, 0)
 	timerLabel.BackgroundTransparency = 1
-	timerLabel.Font = Enum.Font.FredokaOne
-	timerLabel.TextSize = 24
+	timerLabel.Font = Enum.Font.SourceSansBold
+	timerLabel.TextSize = 36
 	timerLabel.TextColor3 = Color3.fromRGB(255, 240, 96)
-	timerLabel.TextStrokeColor3 = Color3.fromRGB(16, 12, 16)
+	timerLabel.TextStrokeColor3 = Color3.fromRGB(10, 10, 14)
 	timerLabel.TextStrokeTransparency = 0
 	timerLabel.Text = "3"
 	timerLabel.Parent = bGui
@@ -435,6 +435,7 @@ local function fireGrenade(player: Player, char: Model, hrp: BasePart, dir2D: Ve
 	local pos = startPos
 	local spin = 0
 	local elapsed = 0
+	local settled = false
 	local lastBounceTime = 0
 	local conn: RBXScriptConnection? = nil
 
@@ -453,38 +454,51 @@ local function fireGrenade(player: Player, char: Model, hrp: BasePart, dir2D: Ve
 			return
 		end
 
-		vel = Vector3.new(vel.X, vel.Y - cfg.GRAVITY * dt, 0)
-		local step = vel * dt
-		local hit = workspace:Spherecast(pos, cfg.PROJECTILE_RADIUS, step, rayParams)
-		if hit then
-			local n = Vector3.new(hit.Normal.X, hit.Normal.Y, 0)
-			if n.Magnitude > 0.01 then
-				n = n.Unit
-				local dot = vel:Dot(n)
-				if dot < 0 then
-					local reflected = (vel - 2 * dot * n)
-					local tangent = Vector3.new(-n.Y, n.X, 0)
-					local vt = reflected:Dot(tangent) * cfg.BOUNCE_FRICTION
-					local vn = math.max(0, reflected:Dot(n)) * cfg.BOUNCE_RESTITUTION
-					if vn < 5 then
-						vn = 0
-					end
-					vel = tangent * vt + n * vn
-					pos = Vector3.new(hit.Position.X, hit.Position.Y, Config.PLANE_Z) + n * (cfg.PROJECTILE_RADIUS + 0.12)
-					if os.clock() - lastBounceTime > 0.14 and vn > 8 then
-						lastBounceTime = os.clock()
-						if feedbackFXRemote then
-							feedbackFXRemote:FireAllClients("bounce", pos)
+		if not settled then
+			vel = Vector3.new(vel.X, vel.Y - cfg.GRAVITY * dt, 0)
+			local step = vel * dt
+			local hit = workspace:Spherecast(pos, cfg.PROJECTILE_RADIUS, step, rayParams)
+			if hit then
+				local n = Vector3.new(hit.Normal.X, hit.Normal.Y, 0)
+				if n.Magnitude > 0.01 then
+					n = n.Unit
+					local dot = vel:Dot(n)
+					if dot < 0 then
+						local reflected = vel - 2 * dot * n
+						local tangent = Vector3.new(-n.Y, n.X, 0)
+						local vt = reflected:Dot(tangent) * cfg.BOUNCE_FRICTION
+						local vn = math.max(0, reflected:Dot(n)) * cfg.BOUNCE_RESTITUTION
+						pos = Vector3.new(hit.Position.X, hit.Position.Y, Config.PLANE_Z) + n * (cfg.PROJECTILE_RADIUS + 0.08)
+
+						-- Classic Worms "sitter": stops dead once vertical bounce & slide die out
+						if vn < cfg.SETTLE_VN and math.abs(vt) < cfg.SETTLE_VT then
+							vel = Vector3.zero
+							settled = true
+						elseif vn < cfg.SETTLE_VN and n.Y > 0.45 then
+							-- Small gentle slide along grass instead of endless rubber bouncing
+							vel = tangent * vt
+							if math.abs(vt) < cfg.SETTLE_VT then
+								vel = Vector3.zero
+								settled = true
+							end
+						else
+							vel = tangent * vt + n * vn
+							if os.clock() - lastBounceTime > 0.16 and vn > 12 then
+								lastBounceTime = os.clock()
+								if feedbackFXRemote then
+									feedbackFXRemote:FireAllClients("bounce", pos)
+								end
+							end
 						end
 					end
 				end
+			else
+				pos += step
 			end
-		else
-			pos += step
-		end
 
-		spin += vel.X * dt * 0.25
-		grenade:PivotTo(CFrame.new(pos) * CFrame.Angles(0, 0, spin))
+			spin += vel.X * dt * 0.22
+			grenade:PivotTo(CFrame.new(pos) * CFrame.Angles(0, 0, spin))
+		end
 
 		if pos.Y <= Config.WATER_TOP_Y then
 			if conn then conn:Disconnect() end

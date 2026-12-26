@@ -119,7 +119,7 @@ local function spawnFloatingPopup(worldPos: Vector3, text: string, color: Color3
 	anchor.Position = worldPos
 
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.new(0, 140, 0, 52)
+	gui.Size = UDim2.new(0, 190, 0, 62)
 	gui.AlwaysOnTop = true
 	gui.Parent = anchor
 
@@ -128,10 +128,10 @@ local function spawnFloatingPopup(worldPos: Vector3, text: string, color: Color3
 	label.BackgroundTransparency = 1
 	label.Text = text
 	label.TextColor3 = color
-	label.TextStrokeColor3 = Color3.fromRGB(14, 12, 18)
+	label.TextStrokeColor3 = Color3.fromRGB(10, 10, 14)
 	label.TextStrokeTransparency = 0
 	label.Font = UITheme.Fonts.Display
-	label.TextSize = fontSize or 30
+	label.TextSize = fontSize or 38
 	label.Parent = gui
 
 	local endPos = worldPos + Vector3.new(math.random(-3, 3), 9.5, 0)
@@ -287,19 +287,21 @@ local titleBadge = Instance.new("Frame")
 titleBadge.Name = "TitleBadge"
 titleBadge.AnchorPoint = Vector2.new(0, 0)
 titleBadge.Position = UDim2.fromOffset(0, 0)
-titleBadge.Size = UDim2.fromOffset(248, 38)
+titleBadge.Size = UDim2.fromOffset(308, 44)
 titleBadge.BackgroundColor3 = UITheme.Colors.Surface
-titleBadge.BackgroundTransparency = 0.16
+titleBadge.BackgroundTransparency = 0.08
 titleBadge.Parent = topBar
 UITheme.addCorner(titleBadge, UITheme.Radii.Medium)
-UITheme.addStroke(titleBadge, UITheme.Colors.StrokeGold, 1.5, 0.45)
+UITheme.addStroke(titleBadge, UITheme.Colors.StrokeGold, 1.8, 0.3)
 
 local titleText = Instance.new("TextLabel")
 titleText.Size = UDim2.fromScale(1, 1)
 titleText.BackgroundTransparency = 1
 titleText.Font = UITheme.Fonts.Display
-titleText.TextSize = 15
+titleText.TextSize = 22
 titleText.TextColor3 = UITheme.Colors.AccentGold
+titleText.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
+titleText.TextStrokeTransparency = 0.2
 titleText.Text = Config.GAME_TITLE
 titleText.Parent = titleBadge
 
@@ -308,27 +310,29 @@ local windWidget = Instance.new("Frame")
 windWidget.Name = "WindWidget"
 windWidget.AnchorPoint = Vector2.new(0.5, 0)
 windWidget.Position = UDim2.new(0.5, 0, 0, 0)
-windWidget.Size = UDim2.fromOffset(216, 46)
+windWidget.Size = UDim2.fromOffset(248, 54)
 windWidget.BackgroundColor3 = UITheme.Colors.Surface
-windWidget.BackgroundTransparency = 0.14
+windWidget.BackgroundTransparency = 0.08
 windWidget.Parent = topBar
 UITheme.addCorner(windWidget, UITheme.Radii.Medium)
-UITheme.addStroke(windWidget, UITheme.Colors.Stroke, 1.5, 0.5)
+UITheme.addStroke(windWidget, UITheme.Colors.Stroke, 1.8, 0.35)
 
 local windLabel = Instance.new("TextLabel")
-windLabel.Size = UDim2.new(1, 0, 0, 18)
+windLabel.Size = UDim2.new(1, 0, 0, 24)
 windLabel.Position = UDim2.fromOffset(0, 3)
 windLabel.BackgroundTransparency = 1
 windLabel.Font = UITheme.Fonts.Body
-windLabel.TextSize = 12
+windLabel.TextSize = 18
 windLabel.TextColor3 = UITheme.Colors.TextPrimary
+windLabel.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
+windLabel.TextStrokeTransparency = 0.2
 windLabel.Text = "ลม 0.0"
 windLabel.Parent = windWidget
 
 local windTrack = Instance.new("Frame")
 windTrack.AnchorPoint = Vector2.new(0.5, 0)
-windTrack.Position = UDim2.new(0.5, 0, 0, 24)
-windTrack.Size = UDim2.new(1, -24, 0, 14)
+windTrack.Position = UDim2.new(0.5, 0, 0, 30)
+windTrack.Size = UDim2.new(1, -24, 0, 15)
 windTrack.BackgroundColor3 = UITheme.Colors.SurfaceSoft
 windTrack.BorderSizePixel = 0
 windTrack.Parent = windWidget
@@ -387,7 +391,7 @@ local actionRow = Instance.new("Frame")
 actionRow.Name = "ActionRow"
 actionRow.AnchorPoint = Vector2.new(1, 0)
 actionRow.Position = UDim2.fromScale(1, 0)
-actionRow.Size = UDim2.fromOffset(220, 38)
+actionRow.Size = UDim2.fromOffset(268, 44)
 actionRow.BackgroundTransparency = 1
 actionRow.Parent = topBar
 
@@ -399,15 +403,17 @@ actionList.Parent = actionRow
 
 local motionBtn = Instance.new("TextButton")
 motionBtn.Name = "MotionToggle"
-motionBtn.Size = UDim2.fromOffset(88, 36)
+motionBtn.Size = UDim2.fromOffset(106, 42)
 motionBtn.BackgroundColor3 = UITheme.Colors.SurfaceElevated
 motionBtn.Font = UITheme.Fonts.Body
-motionBtn.TextSize = 12
+motionBtn.TextSize = 17
 motionBtn.TextColor3 = UITheme.Colors.TextPrimary
+motionBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
+motionBtn.TextStrokeTransparency = 0.25
 motionBtn.AutoButtonColor = true
 motionBtn.Parent = actionRow
 UITheme.addCorner(motionBtn, UITheme.Radii.Small)
-UITheme.addStroke(motionBtn, UITheme.Colors.Stroke, 1.2, 0.55)
+UITheme.addStroke(motionBtn, UITheme.Colors.Stroke, 1.5, 0.4)
 
 local function refreshMotionBtn()
 	if shakeEnabled and not GuiService.ReducedMotionEnabled then
@@ -430,11 +436,13 @@ refreshMotionBtn()
 
 local resetBtn = Instance.new("TextButton")
 resetBtn.Name = "ResetBtn"
-resetBtn.Size = UDim2.fromOffset(118, 36)
+resetBtn.Size = UDim2.fromOffset(146, 42)
 resetBtn.BackgroundColor3 = UITheme.Colors.Danger
 resetBtn.Font = UITheme.Fonts.Body
-resetBtn.TextSize = 13
+resetBtn.TextSize = 18
 resetBtn.TextColor3 = UITheme.Colors.TextPrimary
+resetBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
+resetBtn.TextStrokeTransparency = 0.25
 resetBtn.Text = "รีเซ็ตเกาะ + ลม"
 resetBtn.AutoButtonColor = true
 resetBtn.Parent = actionRow
@@ -447,8 +455,8 @@ end)
 local bottomDock = Instance.new("Frame")
 bottomDock.Name = "BottomDock"
 bottomDock.AnchorPoint = Vector2.new(0.5, 1)
-bottomDock.Position = UDim2.new(0.5, 0, 1, -8)
-bottomDock.Size = UDim2.new(0, 360, 0, 108)
+bottomDock.Position = UDim2.new(0.5, 0, 1, -10)
+bottomDock.Size = UDim2.new(0, 580, 0, 138)
 bottomDock.BackgroundTransparency = 1
 bottomDock.Parent = hudRoot
 
@@ -456,27 +464,27 @@ local chargeLabel = Instance.new("TextLabel")
 chargeLabel.Name = "ChargeLabel"
 chargeLabel.AnchorPoint = Vector2.new(0.5, 0)
 chargeLabel.Position = UDim2.new(0.5, 0, 0, 0)
-chargeLabel.Size = UDim2.new(1, 0, 0, 18)
+chargeLabel.Size = UDim2.new(1, 0, 0, 26)
 chargeLabel.BackgroundTransparency = 1
 chargeLabel.Font = UITheme.Fonts.Body
-chargeLabel.TextSize = 12
+chargeLabel.TextSize = 22
 chargeLabel.TextColor3 = UITheme.Colors.TextPrimary
-chargeLabel.TextStrokeColor3 = Color3.fromRGB(12, 16, 26)
-chargeLabel.TextStrokeTransparency = 0.25
+chargeLabel.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
+chargeLabel.TextStrokeTransparency = 0
 chargeLabel.Text = ""
 chargeLabel.Parent = bottomDock
 
 local barBg = Instance.new("Frame")
 barBg.Name = "ChargeTrack"
 barBg.AnchorPoint = Vector2.new(0.5, 0)
-barBg.Position = UDim2.new(0.5, 0, 0, 19)
-barBg.Size = UDim2.fromOffset(224, 14)
+barBg.Position = UDim2.new(0.5, 0, 0, 28)
+barBg.Size = UDim2.fromOffset(252, 16)
 barBg.BackgroundColor3 = UITheme.Colors.Surface
-barBg.BackgroundTransparency = 0.16
+barBg.BackgroundTransparency = 0.08
 barBg.Visible = false
 barBg.Parent = bottomDock
 UITheme.addCorner(barBg, UITheme.Radii.Pill)
-UITheme.addStroke(barBg, UITheme.Colors.Stroke, 1.2, 0.5)
+UITheme.addStroke(barBg, UITheme.Colors.Stroke, 1.5, 0.35)
 
 local barFill = Instance.new("Frame")
 barFill.Size = UDim2.fromScale(0, 1)
@@ -488,35 +496,43 @@ UITheme.addCorner(barFill, UITheme.Radii.Pill)
 local weaponBar = Instance.new("Frame")
 weaponBar.Name = "WeaponBar"
 weaponBar.AnchorPoint = Vector2.new(0.5, 0)
-weaponBar.Position = UDim2.new(0.5, 0, 0, 40)
-weaponBar.Size = UDim2.fromOffset(336, 44)
+weaponBar.Position = UDim2.new(0.5, 0, 0, 52)
+weaponBar.Size = UDim2.fromOffset(424, 54)
 weaponBar.BackgroundColor3 = UITheme.Colors.Surface
-weaponBar.BackgroundTransparency = 0.16
+weaponBar.BackgroundTransparency = 0.08
 weaponBar.Parent = bottomDock
 UITheme.addCorner(weaponBar, UITheme.Radii.Medium)
-UITheme.addStroke(weaponBar, UITheme.Colors.Stroke, 1.4, 0.55)
+UITheme.addStroke(weaponBar, UITheme.Colors.Stroke, 1.6, 0.4)
 UITheme.addPadding(weaponBar, 6, 4)
 
 local weaponList = Instance.new("UIListLayout")
 weaponList.FillDirection = Enum.FillDirection.Horizontal
 weaponList.HorizontalAlignment = Enum.HorizontalAlignment.Center
 weaponList.VerticalAlignment = Enum.VerticalAlignment.Center
-weaponList.Padding = UDim.new(0, 6)
+weaponList.Padding = UDim.new(0, 8)
 weaponList.Parent = weaponBar
+
+local hintBg = Instance.new("Frame")
+hintBg.Name = "KeyHintsPill"
+hintBg.AnchorPoint = Vector2.new(0.5, 1)
+hintBg.Position = UDim2.fromScale(0.5, 1)
+hintBg.Size = UDim2.fromOffset(556, 26)
+hintBg.BackgroundColor3 = UITheme.Colors.Surface
+hintBg.BackgroundTransparency = 0.25
+hintBg.Parent = bottomDock
+UITheme.addCorner(hintBg, UITheme.Radii.Small)
 
 local hintLabel = Instance.new("TextLabel")
 hintLabel.Name = "KeyHints"
-hintLabel.AnchorPoint = Vector2.new(0.5, 1)
-hintLabel.Position = UDim2.fromScale(0.5, 1)
-hintLabel.Size = UDim2.new(0, 520, 0, 18)
+hintLabel.Size = UDim2.fromScale(1, 1)
 hintLabel.BackgroundTransparency = 1
 hintLabel.Font = UITheme.Fonts.Body
-hintLabel.TextSize = 11
+hintLabel.TextSize = 16
 hintLabel.TextColor3 = UITheme.Colors.TextPrimary
-hintLabel.TextStrokeColor3 = Color3.fromRGB(12, 16, 26)
+hintLabel.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
 hintLabel.TextStrokeTransparency = 0.25
-hintLabel.Text = "A/D คลาน · Space ค้างโดด · 1/2/3 เปลี่ยนอาวุธ · Scroll ซูม · คลิกซ้ายค้างยิง"
-hintLabel.Parent = bottomDock
+hintLabel.Text = "A/D คลาน · Space ค้างโดด · 1/2/3 อาวุธ · Scroll ซูม · คลิกค้างยิง"
+hintLabel.Parent = hintBg
 
 -- Touch-only action buttons (kept clear of default Roblox thumbstick!)
 local touchControls = Instance.new("Frame")
@@ -537,22 +553,26 @@ touchList.Parent = touchControls
 
 local jumpBtn = Instance.new("TextButton")
 jumpBtn.Name = "JumpBtn"
-jumpBtn.Size = UDim2.fromOffset(88, 56)
+jumpBtn.Size = UDim2.fromOffset(96, 58)
 jumpBtn.BackgroundColor3 = UITheme.Colors.AccentMint
 jumpBtn.Font = UITheme.Fonts.Display
-jumpBtn.TextSize = 22
+jumpBtn.TextSize = 28
 jumpBtn.TextColor3 = UITheme.Colors.TextPrimary
+jumpBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
+jumpBtn.TextStrokeTransparency = 0.2
 jumpBtn.Text = "โดด"
 jumpBtn.Parent = touchControls
 UITheme.addCorner(jumpBtn, UITheme.Radii.Large)
 
 local fireBtn = Instance.new("TextButton")
 fireBtn.Name = "FireBtn"
-fireBtn.Size = UDim2.fromOffset(108, 56)
+fireBtn.Size = UDim2.fromOffset(116, 58)
 fireBtn.BackgroundColor3 = UITheme.Colors.AccentOrange
 fireBtn.Font = UITheme.Fonts.Display
-fireBtn.TextSize = 23
+fireBtn.TextSize = 28
 fireBtn.TextColor3 = UITheme.Colors.TextPrimary
+fireBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
+fireBtn.TextStrokeTransparency = 0.2
 fireBtn.Text = "บึ้ม!"
 fireBtn.Parent = touchControls
 UITheme.addCorner(fireBtn, UITheme.Radii.Large)
@@ -612,11 +632,13 @@ for _, wName in Config.WEAPONS do
 	local wm = UITheme.WeaponsMeta[wName]
 	local btn = Instance.new("TextButton")
 	btn.Name = wName .. "Btn"
-	btn.Size = UDim2.fromOffset(104, 34)
+	btn.Size = UDim2.fromOffset(130, 44)
 	btn.BackgroundColor3 = UITheme.Colors.SurfaceElevated
 	btn.Font = UITheme.Fonts.Body
-	btn.TextSize = 12
+	btn.TextSize = 19
 	btn.TextColor3 = UITheme.Colors.TextPrimary
+	btn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
+	btn.TextStrokeTransparency = 0.2
 	btn.Text = string.format("[%s] %s", wm.Key, wm.Label)
 	btn.AutoButtonColor = false
 	btn.Parent = weaponBar
@@ -632,13 +654,14 @@ refreshWeaponUI()
 -- Responsive composition + PreferredInput awareness (per roblox-ui skill!)
 local function applyResponsiveLayout()
 	local narrow = hudRoot.AbsoluteSize.X < UITheme.Breakpoints.NarrowWidth
-	titleBadge.Visible = not narrow -- keep narrow phone header uncluttered!
-	windWidget.Size = if narrow then UDim2.fromOffset(180, 44) else UDim2.fromOffset(216, 46)
-	weaponBar.Size = if narrow then UDim2.fromOffset(304, 42) else UDim2.fromOffset(336, 44)
+	titleBadge.Visible = not narrow
+	windWidget.Size = if narrow then UDim2.fromOffset(200, 50) else UDim2.fromOffset(248, 54)
+	weaponBar.Size = if narrow then UDim2.fromOffset(338, 48) else UDim2.fromOffset(424, 54)
 	for _, wName in Config.WEAPONS do
 		local btn = weaponButtons[wName]
 		if btn then
-			btn.Size = if narrow then UDim2.fromOffset(92, 32) else UDim2.fromOffset(104, 34)
+			btn.Size = if narrow then UDim2.fromOffset(102, 38) else UDim2.fromOffset(130, 44)
+			btn.TextSize = if narrow then 16 else 19
 		end
 	end
 end
@@ -647,8 +670,8 @@ local function applyInputMode()
 	local pref = UserInputService.PreferredInput
 	local isTouch = (pref == Enum.PreferredInput.Touch)
 	touchControls.Visible = isTouch
-	hintLabel.Visible = not isTouch
-	bottomDock.Position = if isTouch then UDim2.new(0.42, 0, 1, -8) else UDim2.new(0.5, 0, 1, -8)
+	hintBg.Visible = not isTouch
+	bottomDock.Position = if isTouch then UDim2.new(0.40, 0, 1, -10) else UDim2.new(0.5, 0, 1, -10)
 end
 
 hudRoot:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyResponsiveLayout)

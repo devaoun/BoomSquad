@@ -105,38 +105,38 @@ local function attachNameAndHealthTag(player: Player, character: Model, generati
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "WormsTag"
-	gui.Size = UDim2.new(0, 122, 0, 42)
-	gui.StudsOffset = Vector3.new(0, 2.7, 0)
+	gui.Size = UDim2.new(0, 154, 0, 54)
+	gui.StudsOffset = Vector3.new(0, 3.0, 0)
 	gui.AlwaysOnTop = true
 	gui.MaxDistance = 320
 	gui.Parent = head
 
 	local nameLabel = Instance.new("TextLabel")
-	nameLabel.Size = UDim2.new(1, 0, 0, 20)
+	nameLabel.Size = UDim2.new(1, 0, 0, 26)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.Text = player.DisplayName
 	nameLabel.TextColor3 = Color3.fromRGB(255, 240, 120)
-	nameLabel.TextStrokeColor3 = Color3.fromRGB(16, 18, 26)
+	nameLabel.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
 	nameLabel.TextStrokeTransparency = 0
-	nameLabel.Font = Enum.Font.FredokaOne
-	nameLabel.TextSize = 15
+	nameLabel.Font = Enum.Font.SourceSansBold
+	nameLabel.TextSize = 22
 	nameLabel.Parent = gui
 
 	local hpBg = Instance.new("Frame")
 	hpBg.AnchorPoint = Vector2.new(0.5, 0)
-	hpBg.Position = UDim2.new(0.5, 0, 0, 22)
-	hpBg.Size = UDim2.new(0, 76, 0, 15)
-	hpBg.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+	hpBg.Position = UDim2.new(0.5, 0, 0, 28)
+	hpBg.Size = UDim2.new(0, 92, 0, 20)
+	hpBg.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
 	hpBg.BorderSizePixel = 0
 	hpBg.Parent = gui
 
 	local hpBgCorner = Instance.new("UICorner")
-	hpBgCorner.CornerRadius = UDim.new(0, 5)
+	hpBgCorner.CornerRadius = UDim.new(0, 6)
 	hpBgCorner.Parent = hpBg
 
 	local stroke = Instance.new("UIStroke")
 	stroke.Color = Color3.fromRGB(255, 255, 255)
-	stroke.Thickness = 1.5
+	stroke.Thickness = 1.6
 	stroke.Parent = hpBg
 
 	local hpFill = Instance.new("Frame")
@@ -147,7 +147,7 @@ local function attachNameAndHealthTag(player: Player, character: Model, generati
 	hpFill.Parent = hpBg
 
 	local fillCorner = Instance.new("UICorner")
-	fillCorner.CornerRadius = UDim.new(0, 4)
+	fillCorner.CornerRadius = UDim.new(0, 5)
 	fillCorner.Parent = hpFill
 
 	local hpText = Instance.new("TextLabel")
@@ -155,9 +155,9 @@ local function attachNameAndHealthTag(player: Player, character: Model, generati
 	hpText.BackgroundTransparency = 1
 	hpText.TextColor3 = Color3.fromRGB(255, 255, 255)
 	hpText.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-	hpText.TextStrokeTransparency = 0.25
-	hpText.Font = Enum.Font.GothamBold
-	hpText.TextSize = 10
+	hpText.TextStrokeTransparency = 0
+	hpText.Font = Enum.Font.SourceSansBold
+	hpText.TextSize = 15
 	hpText.Text = tostring(math.floor(humanoid.Health))
 	hpText.Parent = hpBg
 

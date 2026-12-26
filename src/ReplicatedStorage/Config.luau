@@ -85,13 +85,15 @@ Config.BAZOOKA = {
 }
 
 Config.GRENADE = {
-	MIN_SPEED = 18,
-	MAX_SPEED = 86,
-	GRAVITY = 72,
+	MIN_SPEED = 20,
+	MAX_SPEED = 88,
+	GRAVITY = 88,             -- snappier, weighty classic Worms arc (less floaty)
 	PROJECTILE_RADIUS = 0.75,
 	FUSE_SECONDS = 3.0,
-	BOUNCE_RESTITUTION = 0.56,
-	BOUNCE_FRICTION = 0.78,
+	BOUNCE_RESTITUTION = 0.30, -- loses 70% vertical speed per bounce (classic Worms MIN/low bounce!)
+	BOUNCE_FRICTION = 0.74,    -- kills extra forward slide so it settles like a "sitter"
+	SETTLE_VN = 12,            -- vertical speed threshold to stop bouncing
+	SETTLE_VT = 9,             -- horizontal speed threshold to stop rolling completely
 	BLAST_RADIUS = 12,
 	SCORCH_THICKNESS = 3.0,
 	DAMAGE_RADIUS = 17.5,
