@@ -19,7 +19,9 @@ for _, modeDef in LobbyConfig.MODES do
 end
 
 local getLobbyDataRF: RemoteFunction? = nil
+local spinWheelRF: RemoteFunction? = nil
 local lobbyUpdatedRE: RemoteEvent? = nil
+local lastFreeSpinAt: { [number]: number } = {}
 local shopActionRE: RemoteEvent? = nil
 local queueActionRE: RemoteEvent? = nil
 local openZoneRE: RemoteEvent? = nil
@@ -164,8 +166,16 @@ local function wirePrompts()
 			local zoneId = desc.Parent and desc.Parent:GetAttribute("ZoneId")
 			if typeof(zoneId) == "string" then
 				desc.Triggered:Connect(function(player)
-					if player:GetAttribute("GameState") == "Lobby" and openZoneRE then
-						openZoneRE:FireClient(player, zoneId)
+					if player:GetAttribute("GameState") == "Lobby" then
+						if zoneId == "PracticeSolo" then
+							removeFromAllQueues(player)
+							broadcastQueues()
+							if onEnterMatchCallback then
+								onEnterMatchCallback(player, "Solo")
+							end
+						elseif openZoneRE then
+							openZoneRE:FireClient(player, zoneId)
+						end
 					end
 				end)
 			end
@@ -205,16 +215,82 @@ function LobbyService.init(remotesFolder: Folder, callbacks: {
 	end
 
 	getLobbyDataRF = ensureRF("GetLobbyData")
+	spinWheelRF = ensureRF("SpinLuckyWheel")
 	lobbyUpdatedRE = ensureRE("LobbyDataUpdated")
 	shopActionRE = ensureRE("ShopAction")
 	queueActionRE = ensureRE("QueueAction")
 	openZoneRE = ensureRE("OpenLobbyZone")
 
 	getLobbyDataRF.OnServerInvoke = function(player: Player)
+		local lastAt = lastFreeSpinAt[player.UserId]
+		local nextFreeIn = 0
+		if lastAt then
+			nextFreeIn = math.max(0, math.ceil(LobbyConfig.WHEEL_FREE_COOLDOWN_SEC - (os.time() - lastAt)))
+		end
 		return {
 			Profile = PlayerDataService.getSnapshot(player),
 			Leaderboard = PlayerDataService.getSortedLeaderboard(),
 			Queues = getQueueSnapshot(),
+			NextFreeSpinIn = nextFreeIn,
+		}
+	end
+
+	spinWheelRF.OnServerInvoke = function(player: Player)
+		if player:GetAttribute("GameState") ~= "Lobby" then
+			return { Ok = false, Message = "หมุนได้เฉพาะในหน้าล็อบบี้เท่านั้น!" }
+		end
+		local now = os.time()
+		local lastAt = lastFreeSpinAt[player.UserId]
+		local remaining = if lastAt then math.max(0, LobbyConfig.WHEEL_FREE_COOLDOWN_SEC - (now - lastAt)) else 0
+		local isFree = (remaining <= 0)
+		local prof = PlayerDataService.get(player)
+		local cost = if isFree then 0 else LobbyConfig.WHEEL_SPIN_COST
+
+		if not isFree and prof.Coins < cost then
+			return {
+				Ok = false,
+				Message = string.format("Coins ไม่พอ (ต้องใช้ %d C)", cost),
+				NextFreeIn = math.ceil(remaining),
+				Profile = PlayerDataService.getSnapshot(player),
+			}
+		end
+
+		if isFree then
+			lastFreeSpinAt[player.UserId] = now
+		end
+
+		-- Weighted random pick from LobbyConfig.WHEEL_PRIZES
+		local prizes = LobbyConfig.WHEEL_PRIZES
+		local totalW = 0
+		for _, p in prizes do
+			totalW += (p.Weight or 1)
+		end
+		local roll = math.random() * totalW
+		local acc = 0
+		local pickIdx = 1
+		for i, p in prizes do
+			acc += (p.Weight or 1)
+			if roll <= acc then
+				pickIdx = i
+				break
+			end
+		end
+
+		local prize = prizes[pickIdx]
+		PlayerDataService.grantReward(player, (prize.Coins or 0) - cost, prize.RP or 0)
+		broadcastLeaderboard()
+
+		local newLast = lastFreeSpinAt[player.UserId]
+		local nextFreeIn = if newLast then math.max(0, math.ceil(LobbyConfig.WHEEL_FREE_COOLDOWN_SEC - (now - newLast))) else 0
+		return {
+			Ok = true,
+			Index = pickIdx,
+			Prize = prize,
+			WasFree = isFree,
+			Cost = cost,
+			NextFreeIn = nextFreeIn,
+			Message = "ได้รับ " .. prize.Name .. "!",
+			Profile = PlayerDataService.getSnapshot(player),
 		}
 	end
 
