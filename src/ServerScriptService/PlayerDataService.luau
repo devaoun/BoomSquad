@@ -510,6 +510,13 @@ function PlayerDataService.getSortedLeaderboard()
 	return entries
 end
 
+function PlayerDataService.grantReward(player: Player, coinsDelta: number, rpDelta: number)
+	local prof = PlayerDataService.get(player)
+	prof.Coins = math.max(0, math.floor(prof.Coins + coinsDelta))
+	prof.RankPoints = math.max(0, math.floor(prof.RankPoints + rpDelta))
+	notifyChanged(player, prof)
+end
+
 function PlayerDataService.cleanup(player: Player)
 	PlayerDataService.save(player)
 	profiles[player.UserId] = nil

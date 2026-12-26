@@ -3,7 +3,7 @@ local LobbyConfig = {}
 
 -- Placed high above and far from the 2.5D Battle Island (Z=0) so explosions & water never affect it
 LobbyConfig.LOBBY_ORIGIN = Vector3.new(0, 120, 600)
-LobbyConfig.PLAZA_RADIUS = 104
+LobbyConfig.PLAZA_RADIUS = 140
 LobbyConfig.LOBBY_WALK_SPEED = 22
 LobbyConfig.LOBBY_JUMP_POWER = 50
 LobbyConfig.LOBBY_FALL_RESET_Y = 72
@@ -595,13 +595,30 @@ LobbyConfig.MOCK_LEADERBOARD = {
 	{ Name = "ต้าวกระเด็น", Wins = 6, RankPoints = 210, Coins = 640, IsBot = true },
 }
 
+-- Lucky Spin Wheel (left of Main Warp Gate; first spin free on session, paid spins use Coins)
+LobbyConfig.WHEEL_SPIN_COST = 150
+LobbyConfig.WHEEL_FREE_COOLDOWN_SEC = 1800 -- 30 minutes
+
+LobbyConfig.WHEEL_PRIZES = {
+	{ Id = "c50", Label = "50 C", Name = "50 Coins", Coins = 50, RP = 0, Weight = 24, Color = Color3.fromRGB(58, 172, 252) },
+	{ Id = "c150", Label = "150 C", Name = "150 Coins", Coins = 150, RP = 0, Weight = 20, Color = Color3.fromRGB(48, 214, 152) },
+	{ Id = "c100", Label = "100 C", Name = "100 Coins", Coins = 100, RP = 0, Weight = 22, Color = Color3.fromRGB(255, 148, 48) },
+	{ Id = "rp20", Label = "+20 RP", Name = "+20 แต้ม RP", Coins = 0, RP = 20, Weight = 12, Color = Color3.fromRGB(168, 112, 248) },
+	{ Id = "c300", Label = "300 C", Name = "300 Coins", Coins = 300, RP = 0, Weight = 10, Color = Color3.fromRGB(255, 206, 52) },
+	{ Id = "rp50", Label = "+50 RP", Name = "+50 แต้ม RP", Coins = 0, RP = 50, Weight = 6, Color = Color3.fromRGB(244, 92, 148) },
+	{ Id = "c500", Label = "500 C", Name = "500 Coins", Coins = 500, RP = 0, Weight = 4, Color = Color3.fromRGB(68, 224, 248) },
+	{ Id = "c1000", Label = "1,000 C!", Name = "แจ็คพอต 1,000 Coins!", Coins = 1000, RP = 0, Weight = 2, Color = Color3.fromRGB(255, 192, 28) },
+}
+
 -- Zone metadata shared between LobbyBuilder (3D world) & LobbyClient (UI modals)
 LobbyConfig.ZONES = {
-	Play = { Id = "Play", Title = "เข้าสนามรบ", Prompt = "เลือกห้อง (สูงสุด 8 คน): เดี่ยว 2/4/8 · ทีม 2vs2/3vs3/4vs4", Offset = Vector3.new(0, 0, -64) },
-	SkinShop = { Id = "SkinShop", Title = "ร้านค้าสกิน", Prompt = "เปิดร้านค้าสกิน", Offset = Vector3.new(-64, 0, -8) },
-	WeaponShop = { Id = "WeaponShop", Title = "ร้านค้าอาวุธ", Prompt = "เปิดร้านค้าอาวุธ", Offset = Vector3.new(64, 0, -8) },
-	Wardrobe = { Id = "Wardrobe", Title = "ห้องแต่งตัว", Prompt = "แต่งตัว & เปลี่ยนสกิน", Offset = Vector3.new(-46, 0, 44) },
-	Leaderboard = { Id = "Leaderboard", Title = "อันดับแร้งค์", Prompt = "ดูบอร์ดอันดับแร้งค์", Offset = Vector3.new(46, 0, -44) },
+	Play = { Id = "Play", Title = "เข้าสนามรบ", Prompt = "เลือกห้อง (สูงสุด 8 คน): เดี่ยว 2/4/8 · ทีม 2vs2/3vs3/4vs4", Offset = Vector3.new(0, 0, -92) },
+	Practice = { Id = "PracticeSolo", Title = "ห้องฝึกซ้อม (SOLO)", Prompt = "กด [E] เพื่อลงสนามฝึกซ้อมทันที", Offset = Vector3.new(66, 0, -70) },
+	LuckyWheel = { Id = "LuckyWheel", Title = "วงล้อนำโชค", Prompt = "กด [E] เพื่อหมุนวงล้อสุ่มรางวัล", Offset = Vector3.new(-66, 0, -70) },
+	SkinShop = { Id = "SkinShop", Title = "ร้านค้าสกิน", Prompt = "เปิดร้านค้าสกิน", Offset = Vector3.new(-84, 0, -28) },
+	WeaponShop = { Id = "WeaponShop", Title = "ร้านค้าอาวุธ", Prompt = "เปิดร้านค้าอาวุธ", Offset = Vector3.new(-82, 0, -20) },
+	Wardrobe = { Id = "Wardrobe", Title = "ห้องแต่งตัว VIP", Prompt = "แต่งตัว & เปลี่ยนสกิน", Offset = Vector3.new(-76, 0, 30) },
+	Leaderboard = { Id = "Leaderboard", Title = "ตารางจัดอันดับ", Prompt = "ดูบอร์ดอันดับแร้งค์", Offset = Vector3.new(82, 0, -22) },
 }
 
 -- Helper lookups
