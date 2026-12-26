@@ -284,6 +284,30 @@ local function attachFallbackVisuals(player: Player, character: Model)
 	print(string.format("[BoomSquad] FallbackVisual built: %d parts on %s at %s", count, character.Name, tostring(character:GetPivot().Position)))
 end
 
+local function attachCartoonOutline(character: Model)
+	local old = character:FindFirstChild("CartoonOutline")
+	if old then
+		old:Destroy()
+	end
+	local hl = Instance.new("Highlight")
+	hl.Name = "CartoonOutline"
+	hl.Adornee = character
+	hl.FillTransparency = 1
+	hl.OutlineColor = Color3.fromRGB(16, 20, 28)
+	hl.OutlineTransparency = 0.08
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Parent = character
+end
+
+local function safeAttachWeapon(player: Player, character: Model)
+	local ok, err = pcall(function()
+		WeaponService.attachWeapon(character, WeaponService.getEquipped(player))
+	end)
+	if not ok then
+		warn("[BoomSquad] attachWeapon FAILED:", err)
+	end
+end
+
 local function setupCharacter(player: Player, character: Model)
 	local gen = (charGens[player.UserId] or 0) + 1
 	charGens[player.UserId] = gen
@@ -299,17 +323,24 @@ local function setupCharacter(player: Player, character: Model)
 		humanoid.UseJumpPower = true
 		humanoid.JumpPower = Config.MOVEMENT.JUMP_POWER
 	end
+
+	-- Wait briefly so Roblox's initial SpawnLocation placement doesn't overwrite our spawn X back to 0
+	task.wait(0.15)
+	if not hrp.Parent or player.Character ~= character or charGens[player.UserId] ~= gen then
+		return
+	end
 	hrp.CFrame = CFrame.new(getSpawnPosition())
 	hrp.AssemblyLinearVelocity = Vector3.zero
 
 	task.spawn(attachNameAndHealthTag, player, character, gen)
+	task.spawn(attachCartoonOutline, character)
 	task.spawn(function()
 		character:WaitForChild("Head", 3)
 		if player.Character == character and charGens[player.UserId] == gen then
 			attachFallbackVisuals(player, character)
 		end
 	end)
-	task.spawn(WeaponService.attachWeapon, character, WeaponService.getEquipped(player))
+	task.spawn(safeAttachWeapon, player, character)
 end
 
 local function onPlayerAdded(player: Player)
@@ -320,7 +351,8 @@ local function onPlayerAdded(player: Player)
 	player.CharacterAppearanceLoaded:Connect(function(char)
 		if player.Character == char then
 			attachFallbackVisuals(player, char)
-			WeaponService.attachWeapon(char, WeaponService.getEquipped(player))
+			attachCartoonOutline(char)
+			safeAttachWeapon(player, char)
 		end
 	end)
 	if player.Character then

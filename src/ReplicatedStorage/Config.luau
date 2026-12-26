@@ -43,13 +43,13 @@ Config.MOVEMENT = {
 	SURGE_SPEED = 7.8,
 	CYCLE_HZ = 2.4,
 	JUMP_POWER = 0, -- replaced by hold-to-charge forward leap
-	BELLY_Y_OFFSET = -1.55,
-	ARCH_Y_AMP = 0.52,
-	IDLE_PITCH_DEG = 76,
+	BELLY_Y_OFFSET = -0.82,
+	ARCH_Y_AMP = 0.55,
+	IDLE_PITCH_DEG = 74,
 	CRAWL_PITCH_AMP_DEG = 14,
 	HEAD_LIFT_DEG = 64,
 	SQUISH_ANIM_SPEED = 0.28,
-	BAZOOKA_OFFSET_Y = 0.05,
+	BAZOOKA_OFFSET_Y = 0.45,
 }
 
 -- Hold-to-Charge Forward Jump (compact classic Worms hop/leap!)
