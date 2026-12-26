@@ -2,7 +2,7 @@
 
 - **Game:** *Boom Squad: มิตรภาพจบตรงนี้* (Roblox 2.5D Turn-based Artillery, player Avatar, Code + Rojo).
 - **Rojo Live Sync:** When the user starts working on code or testing in this project, check if `localhost:34872` is already listening. If not, automatically start `rojo serve default.project.json` in the background (`IsDaemon: true`).
-  - Use `rojo` from PATH, or fallback to `C:\Users\MyPC\AppData\Local\Microsoft\WinGet\Packages\Rojo.Rojo_Microsoft.Winget.Source_8wekyb3d8bbwe\rojo.exe`.
+  - Use `rojo` from PATH, or fallback to `%LOCALAPPDATA%\Microsoft\WinGet\Packages\Rojo.Rojo_Microsoft.Winget.Source_8wekyb3d8bbwe\rojo.exe`.
 - **Build & Sync:** Keep `src/` as the source of truth; verify builds with `rojo build -o places\BoomSquad.rbxl` (`places/*.rbxl` is gitignored so teammates never hit binary merge conflicts).
 - **Collaboration:** Safe `git pull` on start; split feature work across separate files or branches when multiple developers push simultaneously.
 - **Security:** Keep damage, turns, currency, economy, and explosion positions validated server-side.

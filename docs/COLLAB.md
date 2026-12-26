@@ -3,7 +3,9 @@
 โปรเจกต์นี้ใช้ **GitHub + Rojo (`src/` เป็นตัวจริง)** เพื่อไม่ให้ไฟล์ `.rbxl` ชนกันเวลาทำหลายคนพร้อมกันครับ
 
 ## 1. ตั้งค่าเครื่องเพื่อน (ทำแค่ครั้งแรก)
-1. เจ้าของ Repo เพิ่มชื่อ GitHub เพื่อนที่ **Settings → Collaborators → Add people**
+> **ทางลัดแบบให้ AI ติดตั้งให้หมดจาก 0:** เปิดไฟล์ [`docs/FRIEND_SETUP_PROMPT.md`](./FRIEND_SETUP_PROMPT.md) ก๊อป Prompt ข้างในไปวางให้ **Gemini Helium (High)** จัดการทั้งหมดอัตโนมัติได้เลย!
+
+1. เจ้าของ Repo เพิ่มชื่อ GitHub เพื่อนที่ **Settings → Collaborators → Add people** (`imsoyombri1702` เชิญแล้ว!)
 2. เพื่อนติดตั้ง:
    - **Git**
    - **Roblox Studio**
