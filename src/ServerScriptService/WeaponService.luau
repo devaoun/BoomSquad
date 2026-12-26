@@ -8,13 +8,25 @@ local TerrainService = require(script.Parent.TerrainService)
 local WeaponService = {}
 
 local lastFireTime: { [number]: number } = {}
+local equippedWeapon: { [number]: string } = {}
 local explosionFXRemote: RemoteEvent? = nil
+local feedbackFXRemote: RemoteEvent? = nil
 local rocketStateRemote: RemoteEvent? = nil
-local activeRocketId = 0
+local activeProjectileId = 0
 
-function WeaponService.init(fxRemote: RemoteEvent, stateRemote: RemoteEvent)
+local validWeapons: { [string]: boolean } = {}
+for _, w in Config.WEAPONS do
+	validWeapons[w] = true
+end
+
+function WeaponService.init(fxRemote: RemoteEvent, fbRemote: RemoteEvent, stateRemote: RemoteEvent)
 	explosionFXRemote = fxRemote
+	feedbackFXRemote = fbRemote
 	rocketStateRemote = stateRemote
+end
+
+function WeaponService.getEquipped(player: Player): string
+	return equippedWeapon[player.UserId] or "Bazooka"
 end
 
 local function makePart(parent: Instance, name: string, size: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
@@ -41,29 +53,30 @@ local function weldTo(root: BasePart, part: BasePart, offset: CFrame)
 	weld.Parent = part
 end
 
--- Attach a chunky cartoon Bazooka tube onto a player's Avatar (aimed with a Motor6D so client/server can tilt it!)
-function WeaponService.attachBazooka(character: Model)
-	local existing = character:FindFirstChild("BoomBazooka")
+-- Attach visible cartoon weapon model matching player's currently equipped weapon!
+function WeaponService.attachWeapon(character: Model, weaponName: string?)
+	local existing = character:FindFirstChild("BoomWeapon")
 	if existing then
 		existing:Destroy()
 	end
 	local hrp = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
-	if not hrp then
+	if not hrp or not character.Parent then
 		return
 	end
 
+	local wName = weaponName or "Bazooka"
+	local offsetY = Config.MOVEMENT.BAZOOKA_OFFSET_Y
+
 	local model = Instance.new("Model")
-	model.Name = "BoomBazooka"
+	model.Name = "BoomWeapon"
+	model:SetAttribute("WeaponName", wName)
 	model.Parent = character
 
-	-- Invisible pivot resting right above the crawling Avatar's back
-	local offsetY = Config.MOVEMENT.BAZOOKA_OFFSET_Y
 	local pivot = makePart(model, "Pivot", Vector3.new(0.4, 0.4, 0.4), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
 	pivot.Transparency = 1
 	pivot.CFrame = hrp.CFrame * CFrame.new(0, offsetY, 1.35)
 	model.PrimaryPart = pivot
 
-	-- Motor6D connects pivot to HumanoidRootPart so we can rotate cleanly in world XY plane
 	local motor = Instance.new("Motor6D")
 	motor.Name = "AimMotor"
 	motor.Part0 = hrp
@@ -72,32 +85,36 @@ function WeaponService.attachBazooka(character: Model)
 	motor.C1 = CFrame.new()
 	motor.Parent = pivot
 
-	-- Olive green cartoon barrel (aligned along +X in local space!)
-	local barrel = makePart(model, "Barrel", Vector3.new(4.6, 1.05, 1.05), Color3.fromRGB(82, 114, 58), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-	weldTo(pivot, barrel, CFrame.new(1.1, 0, 0))
-
-	-- Bright yellow caution stripe
-	local stripe = makePart(model, "Stripe", Vector3.new(0.65, 1.16, 1.16), Color3.fromRGB(250, 210, 48), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-	weldTo(pivot, stripe, CFrame.new(2.3, 0, 0))
-
-	-- Flared dark muzzle ring (+X end)
-	local muzzle = makePart(model, "Muzzle", Vector3.new(0.7, 1.48, 1.48), Color3.fromRGB(48, 52, 58), Enum.Material.Metal, Enum.PartType.Cylinder)
-	weldTo(pivot, muzzle, CFrame.new(3.35, 0, 0))
-
-	-- Dark rear exhaust ring (-X end)
-	local rear = makePart(model, "Rear", Vector3.new(0.55, 1.3, 1.3), Color3.fromRGB(48, 52, 58), Enum.Material.Metal, Enum.PartType.Cylinder)
-	weldTo(pivot, rear, CFrame.new(-1.15, 0, 0))
-
-	-- Small red rocket tip peeking out of the muzzle!
-	local peek = makePart(model, "RocketTip", Vector3.new(0.95, 0.72, 0.72), Color3.fromRGB(232, 56, 48), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-	weldTo(pivot, peek, CFrame.new(3.65, 0, 0))
-
-	-- Sight scope stub on top
-	local sight = makePart(model, "Sight", Vector3.new(1.2, 0.45, 0.45), Color3.fromRGB(44, 48, 54), Enum.Material.Metal)
-	weldTo(pivot, sight, CFrame.new(0.9, 0.72, 0))
+	if wName == "Bazooka" then
+		weldTo(pivot, makePart(model, "Barrel", Vector3.new(4.6, 1.05, 1.05), Color3.fromRGB(82, 114, 58), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(1.1, 0, 0))
+		weldTo(pivot, makePart(model, "Stripe", Vector3.new(0.65, 1.16, 1.16), Color3.fromRGB(250, 210, 48), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(2.3, 0, 0))
+		weldTo(pivot, makePart(model, "Muzzle", Vector3.new(0.7, 1.48, 1.48), Color3.fromRGB(48, 52, 58), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(3.35, 0, 0))
+		weldTo(pivot, makePart(model, "Rear", Vector3.new(0.55, 1.3, 1.3), Color3.fromRGB(48, 52, 58), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(-1.15, 0, 0))
+		weldTo(pivot, makePart(model, "RocketTip", Vector3.new(0.95, 0.72, 0.72), Color3.fromRGB(232, 56, 48), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(3.65, 0, 0))
+		weldTo(pivot, makePart(model, "Sight", Vector3.new(1.2, 0.45, 0.45), Color3.fromRGB(44, 48, 54), Enum.Material.Metal), CFrame.new(0.9, 0.72, 0))
+	elseif wName == "Grenade" then
+		weldTo(pivot, makePart(model, "Body", Vector3.new(1.5, 1.85, 1.5), Color3.fromRGB(78, 128, 62), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(1.4, 0.1, 0))
+		weldTo(pivot, makePart(model, "Band", Vector3.new(1.58, 0.42, 1.58), Color3.fromRGB(250, 210, 48), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(1.4, 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)))
+		weldTo(pivot, makePart(model, "Pin", Vector3.new(0.45, 0.45, 0.45), Color3.fromRGB(235, 58, 48), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(1.4, 1.15, 0))
+	elseif wName == "Bat" then
+		weldTo(pivot, makePart(model, "Handle", Vector3.new(1.4, 0.48, 0.48), Color3.fromRGB(58, 42, 34), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(0.6, 0, 0))
+		weldTo(pivot, makePart(model, "Club", Vector3.new(3.4, 0.92, 0.92), Color3.fromRGB(224, 174, 88), Enum.Material.Wood, Enum.PartType.Cylinder), CFrame.new(2.7, 0, 0))
+		weldTo(pivot, makePart(model, "Tip", Vector3.new(0.55, 0.98, 0.98), Color3.fromRGB(235, 62, 52), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(4.2, 0, 0))
+	end
 end
 
--- Update character's Bazooka aim rotation in world 2.5D XY plane (never flips when Avatar turns!)
+function WeaponService.selectWeapon(player: Player, weaponName: string)
+	if typeof(weaponName) ~= "string" or not validWeapons[weaponName] then
+		return
+	end
+	equippedWeapon[player.UserId] = weaponName
+	player:SetAttribute("Weapon", weaponName)
+	if player.Character then
+		WeaponService.attachWeapon(player.Character, weaponName)
+	end
+end
+
+-- Update character's weapon rotation in world 2.5D XY plane (never flips when Avatar turns!)
 function WeaponService.updateAim(player: Player, aimDir: Vector2)
 	if typeof(aimDir) ~= "Vector2" or aimDir.Magnitude < 0.01 then
 		return
@@ -107,7 +124,7 @@ function WeaponService.updateAim(player: Player, aimDir: Vector2)
 	end
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local model = char and char:FindFirstChild("BoomBazooka")
+	local model = char and char:FindFirstChild("BoomWeapon")
 	local pivot = model and model:FindFirstChild("Pivot")
 	local motor = pivot and pivot:FindFirstChild("AimMotor") :: Motor6D?
 	if motor and hrp then
@@ -120,13 +137,11 @@ function WeaponService.updateAim(player: Player, aimDir: Vector2)
 	end
 end
 
--- Build iconic chunky cartoon rocket (oriented so +X = nose forward!)
 local function createRocketModel(position: Vector3, velocity: Vector3): Model
 	local rocket = Instance.new("Model")
 	rocket.Name = "BazookaRocket"
 	rocket.Parent = workspace
 
-	-- Root cylinder pointing along +X (nose)
 	local body = Instance.new("Part")
 	body.Name = "Body"
 	body.Shape = Enum.PartType.Cylinder
@@ -140,39 +155,29 @@ local function createRocketModel(position: Vector3, velocity: Vector3): Model
 	body.Parent = rocket
 	rocket.PrimaryPart = body
 
-	local function addRocketPiece(name: string, size: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType, offset: CFrame): Part
+	local function addPiece(name: string, size: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType, offset: CFrame): Part
 		local p = makePart(rocket, name, size, color, material, shape)
-		p.Anchored = false
 		weldTo(body, p, offset)
 		return p
 	end
 
-	-- Bold red center racing band (classic cartoon rocket readability)
-	addRocketPiece("Band", Vector3.new(0.75, 1.22, 1.22), Color3.fromRGB(228, 48, 44), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, CFrame.new(0.25, 0, 0))
+	addPiece("Band", Vector3.new(0.75, 1.22, 1.22), Color3.fromRGB(228, 48, 44), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, CFrame.new(0.25, 0, 0))
+	addPiece("Nose", Vector3.new(1.55, 1.16, 1.16), Color3.fromRGB(235, 52, 42), Enum.Material.SmoothPlastic, Enum.PartType.Ball, CFrame.new(1.4, 0, 0))
+	addPiece("NoseTip", Vector3.new(0.75, 0.56, 0.56), Color3.fromRGB(255, 224, 92), Enum.Material.Neon, Enum.PartType.Ball, CFrame.new(2.05, 0, 0))
 
-	-- Chunky red warhead nose cone (rounded cartoon cone illusion)
-	local nose = addRocketPiece("Nose", Vector3.new(1.55, 1.16, 1.16), Color3.fromRGB(235, 52, 42), Enum.Material.SmoothPlastic, Enum.PartType.Ball, CFrame.new(1.4, 0, 0))
-	local noseTip = addRocketPiece("NoseTip", Vector3.new(0.75, 0.56, 0.56), Color3.fromRGB(255, 224, 92), Enum.Material.Neon, Enum.PartType.Ball, CFrame.new(2.05, 0, 0))
-	nose.Transparency = 0
-	noseTip.Transparency = 0
-
-	-- 4 cartoon red tail fins
 	local finColor = Color3.fromRGB(215, 42, 40)
-	addRocketPiece("FinTop", Vector3.new(1.15, 1.15, 0.22), finColor, Enum.Material.SmoothPlastic, Enum.PartType.Block, CFrame.new(-1.15, 0.72, 0) * CFrame.Angles(0, 0, math.rad(-22)))
-	addRocketPiece("FinBot", Vector3.new(1.15, 1.15, 0.22), finColor, Enum.Material.SmoothPlastic, Enum.PartType.Block, CFrame.new(-1.15, -0.72, 0) * CFrame.Angles(0, 0, math.rad(22)))
-	addRocketPiece("FinFront", Vector3.new(1.15, 0.22, 1.15), finColor, Enum.Material.SmoothPlastic, Enum.PartType.Block, CFrame.new(-1.15, 0, 0.72) * CFrame.Angles(0, math.rad(22), 0))
-	addRocketPiece("FinBack", Vector3.new(1.15, 0.22, 1.15), finColor, Enum.Material.SmoothPlastic, Enum.PartType.Block, CFrame.new(-1.15, 0, -0.72) * CFrame.Angles(0, math.rad(-22), 0))
+	addPiece("FinTop", Vector3.new(1.15, 1.15, 0.22), finColor, Enum.Material.SmoothPlastic, Enum.PartType.Block, CFrame.new(-1.15, 0.72, 0) * CFrame.Angles(0, 0, math.rad(-22)))
+	addPiece("FinBot", Vector3.new(1.15, 1.15, 0.22), finColor, Enum.Material.SmoothPlastic, Enum.PartType.Block, CFrame.new(-1.15, -0.72, 0) * CFrame.Angles(0, 0, math.rad(22)))
+	addPiece("FinFront", Vector3.new(1.15, 0.22, 1.15), finColor, Enum.Material.SmoothPlastic, Enum.PartType.Block, CFrame.new(-1.15, 0, 0.72) * CFrame.Angles(0, math.rad(22), 0))
+	addPiece("FinBack", Vector3.new(1.15, 0.22, 1.15), finColor, Enum.Material.SmoothPlastic, Enum.PartType.Block, CFrame.new(-1.15, 0, -0.72) * CFrame.Angles(0, math.rad(-22), 0))
 
-	-- Glowing exhaust nozzle at tail (-X)
-	local nozzle = addRocketPiece("Nozzle", Vector3.new(0.65, 0.85, 0.85), Color3.fromRGB(255, 185, 45), Enum.Material.Neon, Enum.PartType.Ball, CFrame.new(-1.62, 0, 0))
-
+	local nozzle = addPiece("Nozzle", Vector3.new(0.65, 0.85, 0.85), Color3.fromRGB(255, 185, 45), Enum.Material.Neon, Enum.PartType.Ball, CFrame.new(-1.62, 0, 0))
 	local light = Instance.new("PointLight")
 	light.Color = Color3.fromRGB(255, 175, 60)
 	light.Brightness = 3.5
 	light.Range = 18
 	light.Parent = nozzle
 
-	-- Iconic thick puffy white cartoon smoke trail (classic Worms!)
 	local smokeAtt = Instance.new("Attachment")
 	smokeAtt.Position = Vector3.new(-1.75, 0, 0)
 	smokeAtt.Parent = body
@@ -184,15 +189,15 @@ local function createRocketModel(position: Vector3, velocity: Vector3): Model
 	smoke.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1.3),
 		NumberSequenceKeypoint.new(0.35, 2.8),
-		NumberSequenceKeypoint.new(1, 4.4),
+		NumberSequenceKeypoint.new(1, 4.6),
 	})
 	smoke.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.08),
 		NumberSequenceKeypoint.new(0.65, 0.35),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	smoke.Lifetime = NumberRange.new(1.1, 1.7)
-	smoke.Rate = 52
+	smoke.Lifetime = NumberRange.new(1.15, 1.75)
+	smoke.Rate = 56
 	smoke.Speed = NumberRange.new(2, 6)
 	smoke.SpreadAngle = Vector2.new(24, 24)
 	smoke.RotSpeed = NumberRange.new(-40, 40)
@@ -201,7 +206,6 @@ local function createRocketModel(position: Vector3, velocity: Vector3): Model
 	smoke.Acceleration = Vector3.new((ReplicatedStorage:GetAttribute("Wind") or 0) * 0.45, 2.5, 0)
 	smoke.Parent = smokeAtt
 
-	-- Bright orange exhaust flame puffs
 	local flame = Instance.new("ParticleEmitter")
 	flame.Name = "ExhaustFlame"
 	flame.Texture = "rbxasset://textures/particles/fire_main.dds"
@@ -220,26 +224,69 @@ local function createRocketModel(position: Vector3, velocity: Vector3): Model
 	})
 	flame.LightEmission = 0.85
 	flame.Lifetime = NumberRange.new(0.12, 0.22)
-	flame.Rate = 60
+	flame.Rate = 62
 	flame.Speed = NumberRange.new(6, 12)
 	flame.SpreadAngle = Vector2.new(14, 14)
 	flame.EmissionDirection = Enum.NormalId.Left
 	flame.Parent = smokeAtt
 
-	local angle = math.atan2(velocity.Y, velocity.X)
-	rocket:PivotTo(CFrame.new(position) * CFrame.Angles(0, 0, angle))
+	rocket:PivotTo(CFrame.new(position) * CFrame.Angles(0, 0, math.atan2(velocity.Y, velocity.X)))
 	return rocket
 end
 
-local function detonate(hitPos: Vector3, shooter: Player?)
-	local cfg = Config.BAZOOKA
+local function createGrenadeModel(position: Vector3): (Model, TextLabel, Part)
+	local grenade = Instance.new("Model")
+	grenade.Name = "BoomGrenade"
+	grenade.Parent = workspace
+
+	local body = Instance.new("Part")
+	body.Name = "Body"
+	body.Shape = Enum.PartType.Ball
+	body.Size = Vector3.new(1.85, 2.15, 1.85)
+	body.Color = Color3.fromRGB(72, 134, 62)
+	body.Material = Enum.Material.SmoothPlastic
+	body.Anchored = true
+	body.CanCollide = false
+	body.CanQuery = false
+	body.CanTouch = false
+	body.Parent = grenade
+	grenade.PrimaryPart = body
+
+	local band = makePart(grenade, "Band", Vector3.new(0.45, 1.98, 1.98), Color3.fromRGB(250, 210, 48), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	weldTo(body, band, CFrame.Angles(0, 0, math.rad(90)))
+
+	local beacon = makePart(grenade, "Beacon", Vector3.new(0.65, 0.65, 0.65), Color3.fromRGB(255, 62, 52), Enum.Material.Neon, Enum.PartType.Ball)
+	weldTo(body, beacon, CFrame.new(0, 1.2, 0))
+
+	local bGui = Instance.new("BillboardGui")
+	bGui.Size = UDim2.new(0, 64, 0, 36)
+	bGui.StudsOffset = Vector3.new(0, 2.4, 0)
+	bGui.AlwaysOnTop = true
+	bGui.Parent = body
+
+	local timerLabel = Instance.new("TextLabel")
+	timerLabel.Size = UDim2.new(1, 0, 1, 0)
+	timerLabel.BackgroundTransparency = 1
+	timerLabel.Font = Enum.Font.FredokaOne
+	timerLabel.TextSize = 24
+	timerLabel.TextColor3 = Color3.fromRGB(255, 240, 96)
+	timerLabel.TextStrokeColor3 = Color3.fromRGB(16, 12, 16)
+	timerLabel.TextStrokeTransparency = 0
+	timerLabel.Text = "3"
+	timerLabel.Parent = bGui
+
+	grenade:PivotTo(CFrame.new(position))
+	return grenade, timerLabel, beacon
+end
+
+local function detonate(hitPos: Vector3, cfg: any, shooter: Player?, isWater: boolean)
 	local explosionPos = Vector3.new(hitPos.X, hitPos.Y, Config.PLANE_Z)
-
-	-- Carve scorched crater in terrain & blast nearby trees/signs
-	TerrainService.carveCrater(explosionPos, cfg.BLAST_RADIUS)
-
-	-- Apply damage & knockback to all nearby players and collect popup hits
 	local damageHits = {}
+
+	if not isWater then
+		TerrainService.carveCrater(explosionPos, cfg.BLAST_RADIUS, cfg.SCORCH_THICKNESS)
+	end
+
 	for _, player in Players:GetPlayers() do
 		local char = player.Character
 		if not char then
@@ -256,8 +303,9 @@ local function detonate(hitPos: Vector3, shooter: Player?)
 		if dist <= cfg.DAMAGE_RADIUS then
 			local falloff = math.clamp(1 - (dist / cfg.DAMAGE_RADIUS), 0.18, 1)
 			local damage = math.floor(cfg.MAX_DAMAGE * falloff + 0.5)
-			humanoid:TakeDamage(damage)
-
+			if not isWater then
+				humanoid:TakeDamage(damage)
+			end
 			local pushDir = if dist > 0.1 then delta.Unit else Vector3.new(0, 1, 0)
 			local launch = (pushDir + Vector3.new(0, 0.72, 0)).Unit * (cfg.MAX_KNOCKBACK * falloff)
 			hrp.AssemblyLinearVelocity = Vector3.new(
@@ -265,22 +313,232 @@ local function detonate(hitPos: Vector3, shooter: Player?)
 				math.max(hrp.AssemblyLinearVelocity.Y * 0.18, 0) + launch.Y,
 				0
 			)
-
-			table.insert(damageHits, {
-				pos = hrp.Position + Vector3.new(0, 3.2, 0),
-				amount = damage,
-				userId = player.UserId,
-			})
+			if not isWater then
+				table.insert(damageHits, {
+					pos = hrp.Position + Vector3.new(0, 3.2, 0),
+					amount = damage,
+					userId = player.UserId,
+				})
+			end
 		end
 	end
 
-	-- Tell clients to render big juicy cartoon explosion FX + damage popups + camera shake!
 	if explosionFXRemote then
-		explosionFXRemote:FireAllClients(explosionPos, cfg.BLAST_RADIUS, shooter and shooter.UserId or 0, damageHits)
+		explosionFXRemote:FireAllClients(explosionPos, cfg.BLAST_RADIUS, shooter and shooter.UserId or 0, damageHits, isWater)
 	end
 end
 
-function WeaponService.fireBazooka(player: Player, aimDir: Vector2, power: number)
+local function fadeProjectile(proj: Model, id: number, finalPos: Vector3)
+	for _, desc in proj:GetDescendants() do
+		if desc:IsA("ParticleEmitter") or desc:IsA("PointLight") or desc:IsA("BillboardGui") then
+			desc.Enabled = false
+		elseif desc:IsA("BasePart") then
+			desc.Transparency = 1
+		end
+	end
+	if rocketStateRemote then
+		rocketStateRemote:FireAllClients("explode", id, finalPos)
+	end
+	task.delay(1.8, function()
+		if proj.Parent then
+			proj:Destroy()
+		end
+	end)
+end
+
+local function fireBazooka(player: Player, char: Model, hrp: BasePart, dir2D: Vector2, clampedPower: number)
+	local cfg = Config.BAZOOKA
+	local speed = cfg.MIN_SPEED + (cfg.MAX_SPEED - cfg.MIN_SPEED) * clampedPower
+	local muzzlePos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z) + Vector3.new(dir2D.X, dir2D.Y, 0) * 4.4
+	local vel = Vector3.new(dir2D.X * speed, dir2D.Y * speed, 0)
+	local windAccel = if Config.WIND.ENABLED then (ReplicatedStorage:GetAttribute("Wind") or 0) else 0
+
+	activeProjectileId += 1
+	local myId = activeProjectileId
+	local rocket = createRocketModel(muzzlePos, vel)
+
+	if feedbackFXRemote then
+		feedbackFXRemote:FireAllClients("backblast", muzzlePos, Vector3.new(dir2D.X, dir2D.Y, 0))
+	end
+	if rocketStateRemote then
+		rocketStateRemote:FireAllClients("launch", myId, muzzlePos, rocket)
+	end
+
+	-- Swept Spherecast prevents tunneling through thin grass lips & torsos (per roblox-physics)
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.FilterDescendantsInstances = { char, rocket }
+	rayParams.IgnoreWater = true
+	rayParams.RespectCanCollide = true
+
+	local pos = muzzlePos
+	local selfHitEnabled = false
+	local elapsed = 0
+	local conn: RBXScriptConnection? = nil
+
+	conn = RunService.Heartbeat:Connect(function(dt)
+		elapsed += dt
+		if not selfHitEnabled and elapsed > 0.55 then
+			local curHrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if not curHrp or (pos - curHrp.Position).Magnitude > 7.5 then
+				selfHitEnabled = true
+				rayParams.FilterDescendantsInstances = { rocket }
+			end
+		end
+
+		vel = Vector3.new(vel.X + windAccel * dt, vel.Y - cfg.GRAVITY * dt, 0)
+		local step = vel * dt
+		local hit = workspace:Spherecast(pos, cfg.PROJECTILE_RADIUS, step, rayParams)
+		if hit then
+			if conn then conn:Disconnect() end
+			fadeProjectile(rocket, myId, hit.Position)
+			detonate(hit.Position, cfg, player, false)
+			return
+		end
+
+		pos += step
+		rocket:PivotTo(CFrame.new(pos) * CFrame.Angles(0, 0, math.atan2(vel.Y, vel.X)))
+
+		if pos.Y <= Config.WATER_TOP_Y then
+			if conn then conn:Disconnect() end
+			local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+			fadeProjectile(rocket, myId, wp)
+			detonate(wp, cfg, player, true)
+		elseif math.abs(pos.X) > 220 or elapsed >= cfg.MAX_LIFETIME then
+			if conn then conn:Disconnect() end
+			fadeProjectile(rocket, myId, pos)
+			detonate(pos, cfg, player, false)
+		end
+	end)
+end
+
+local function fireGrenade(player: Player, char: Model, hrp: BasePart, dir2D: Vector2, clampedPower: number)
+	local cfg = Config.GRENADE
+	local speed = cfg.MIN_SPEED + (cfg.MAX_SPEED - cfg.MIN_SPEED) * clampedPower
+	local startPos = Vector3.new(hrp.Position.X, hrp.Position.Y + 0.8, Config.PLANE_Z) + Vector3.new(dir2D.X, dir2D.Y, 0) * 3.6
+	local vel = Vector3.new(dir2D.X * speed, dir2D.Y * speed, 0)
+
+	activeProjectileId += 1
+	local myId = activeProjectileId
+	local grenade, timerLabel, beacon = createGrenadeModel(startPos)
+
+	if rocketStateRemote then
+		rocketStateRemote:FireAllClients("launch", myId, startPos, grenade)
+	end
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.FilterDescendantsInstances = { char, grenade }
+	rayParams.IgnoreWater = true
+	rayParams.RespectCanCollide = true
+
+	local pos = startPos
+	local spin = 0
+	local elapsed = 0
+	local lastBounceTime = 0
+	local conn: RBXScriptConnection? = nil
+
+	conn = RunService.Heartbeat:Connect(function(dt)
+		elapsed += dt
+		local remaining = math.max(0, cfg.FUSE_SECONDS - elapsed)
+		timerLabel.Text = tostring(math.max(1, math.ceil(remaining)))
+		local blink = math.sin(elapsed * (8 + (cfg.FUSE_SECONDS - remaining) * 10)) > 0
+		beacon.Color = if blink then Color3.fromRGB(255, 240, 110) else Color3.fromRGB(240, 46, 38)
+		timerLabel.TextColor3 = if remaining < 1.1 then Color3.fromRGB(255, 92, 68) else Color3.fromRGB(255, 240, 96)
+
+		if remaining <= 0 then
+			if conn then conn:Disconnect() end
+			fadeProjectile(grenade, myId, pos)
+			detonate(pos, cfg, player, false)
+			return
+		end
+
+		vel = Vector3.new(vel.X, vel.Y - cfg.GRAVITY * dt, 0)
+		local step = vel * dt
+		local hit = workspace:Spherecast(pos, cfg.PROJECTILE_RADIUS, step, rayParams)
+		if hit then
+			local n = Vector3.new(hit.Normal.X, hit.Normal.Y, 0)
+			if n.Magnitude > 0.01 then
+				n = n.Unit
+				local dot = vel:Dot(n)
+				if dot < 0 then
+					local reflected = (vel - 2 * dot * n)
+					local tangent = Vector3.new(-n.Y, n.X, 0)
+					local vt = reflected:Dot(tangent) * cfg.BOUNCE_FRICTION
+					local vn = math.max(0, reflected:Dot(n)) * cfg.BOUNCE_RESTITUTION
+					if vn < 5 then
+						vn = 0
+					end
+					vel = tangent * vt + n * vn
+					pos = Vector3.new(hit.Position.X, hit.Position.Y, Config.PLANE_Z) + n * (cfg.PROJECTILE_RADIUS + 0.12)
+					if os.clock() - lastBounceTime > 0.14 and vn > 8 then
+						lastBounceTime = os.clock()
+						if feedbackFXRemote then
+							feedbackFXRemote:FireAllClients("bounce", pos)
+						end
+					end
+				end
+			end
+		else
+			pos += step
+		end
+
+		spin += vel.X * dt * 0.25
+		grenade:PivotTo(CFrame.new(pos) * CFrame.Angles(0, 0, spin))
+
+		if pos.Y <= Config.WATER_TOP_Y then
+			if conn then conn:Disconnect() end
+			local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+			fadeProjectile(grenade, myId, wp)
+			detonate(wp, cfg, player, true)
+		end
+	end)
+end
+
+local function swingBat(player: Player, char: Model, hrp: BasePart, dir2D: Vector2)
+	local cfg = Config.BAT
+	local aim = Vector3.new(dir2D.X, math.max(-0.2, dir2D.Y), 0).Unit
+	local center = Vector3.new(hrp.Position.X, hrp.Position.Y, Config.PLANE_Z) + aim * (cfg.RANGE * 0.55)
+
+	if feedbackFXRemote then
+		feedbackFXRemote:FireAllClients("bat_swing", center, aim)
+	end
+
+	-- Overlap check deduplicated by Model (per roblox-physics)
+	local overlapParams = OverlapParams.new()
+	overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+	overlapParams.FilterDescendantsInstances = { char }
+	overlapParams.MaxParts = 48
+
+	local seen: { [Model]: boolean } = {}
+	local damageHits = {}
+	for _, part in workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.new(cfg.RANGE, 7.5, 10), overlapParams) do
+		local model = part:FindFirstAncestorOfClass("Model")
+		if model and not seen[model] then
+			seen[model] = true
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+			local targetHrp = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if humanoid and targetHrp and humanoid.Health > 0 then
+				humanoid:TakeDamage(cfg.DAMAGE)
+				local launchDir = Vector3.new(aim.X, math.max(cfg.UP_BIAS, aim.Y + 0.35), 0).Unit
+				targetHrp.AssemblyLinearVelocity = launchDir * cfg.KNOCKBACK_SPEED
+				local targetPlayer = Players:GetPlayerFromCharacter(model)
+				table.insert(damageHits, {
+					pos = targetHrp.Position + Vector3.new(0, 3.4, 0),
+					amount = cfg.DAMAGE,
+					label = "โฮมรัน!",
+					userId = targetPlayer and targetPlayer.UserId or 0,
+				})
+			end
+		end
+	end
+
+	if #damageHits > 0 and feedbackFXRemote then
+		feedbackFXRemote:FireAllClients("bat_hit", center, damageHits)
+	end
+end
+
+function WeaponService.fire(player: Player, aimDir: Vector2, power: number)
 	if typeof(aimDir) ~= "Vector2" or typeof(power) ~= "number" then
 		return
 	end
@@ -291,8 +549,9 @@ function WeaponService.fireBazooka(player: Player, aimDir: Vector2, power: numbe
 		return
 	end
 
+	local wName = WeaponService.getEquipped(player)
+	local cfg = if wName == "Grenade" then Config.GRENADE elseif wName == "Bat" then Config.BAT else Config.BAZOOKA
 	local now = os.clock()
-	local cfg = Config.BAZOOKA
 	if now - (lastFireTime[player.UserId] or 0) < cfg.COOLDOWN then
 		return
 	end
@@ -308,91 +567,21 @@ function WeaponService.fireBazooka(player: Player, aimDir: Vector2, power: numbe
 		return
 	end
 
-	local clampedPower = math.clamp(power, cfg.MIN_POWER, 1)
 	local dir2D = aimDir.Unit
 	WeaponService.updateAim(player, dir2D)
 
-	local speed = cfg.MIN_SPEED + (cfg.MAX_SPEED - cfg.MIN_SPEED) * clampedPower
-	local pos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z) + Vector3.new(dir2D.X, dir2D.Y, 0) * 4.4
-	local vel = Vector3.new(dir2D.X * speed, dir2D.Y * speed, 0)
-	local windAccel = if Config.WIND.ENABLED then (ReplicatedStorage:GetAttribute("Wind") or 0) else 0
-
-	activeRocketId += 1
-	local myRocketId = activeRocketId
-	local rocket = createRocketModel(pos, vel)
-
-	-- Notify clients so camera smoothly follows the rocket in flight!
-	if rocketStateRemote then
-		rocketStateRemote:FireAllClients("launch", myRocketId, pos, rocket)
+	if wName == "Bat" then
+		swingBat(player, char, hrp, dir2D)
+	elseif wName == "Grenade" then
+		fireGrenade(player, char, hrp, dir2D, math.clamp(power, Config.GRENADE.MIN_POWER, 1))
+	else
+		fireBazooka(player, char, hrp, dir2D, math.clamp(power, Config.BAZOOKA.MIN_POWER, 1))
 	end
-
-	local rayParams = RaycastParams.new()
-	rayParams.FilterType = Enum.RaycastFilterType.Exclude
-	rayParams.FilterDescendantsInstances = { char, rocket }
-	rayParams.IgnoreWater = true
-	rayParams.RespectCanCollide = true
-
-	local selfHitEnabled = false
-	local elapsed = 0
-	local conn: RBXScriptConnection? = nil
-	local function stop(finalPos: Vector3)
-		if conn then
-			conn:Disconnect()
-			conn = nil
-		end
-		-- Let smoke linger smoothly for 1.5s before removing rocket model
-		for _, desc in rocket:GetDescendants() do
-			if desc:IsA("ParticleEmitter") or desc:IsA("PointLight") then
-				desc.Enabled = false
-			elseif desc:IsA("BasePart") then
-				desc.Transparency = 1
-			end
-		end
-		if rocketStateRemote then
-			rocketStateRemote:FireAllClients("explode", myRocketId, finalPos)
-		end
-		task.delay(1.8, function()
-			if rocket.Parent then
-				rocket:Destroy()
-			end
-		end)
-	end
-
-	conn = RunService.Heartbeat:Connect(function(dt)
-		elapsed += dt
-		-- Only enable self-hit once the rocket has cleared the shooter (no invisible head-clips!)
-		if not selfHitEnabled and elapsed > 0.55 then
-			local curHrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if not curHrp or (pos - curHrp.Position).Magnitude > 7.5 then
-				selfHitEnabled = true
-				rayParams.FilterDescendantsInstances = { rocket }
-			end
-		end
-
-		vel = Vector3.new(vel.X + windAccel * dt, vel.Y - cfg.GRAVITY * dt, 0)
-		local step = vel * dt
-		local hit = workspace:Raycast(pos, step, rayParams)
-		if hit then
-			local hitPos = hit.Position
-			print("[BoomSquad] Rocket hit:", hit.Instance:GetFullName(), hitPos)
-			stop(hitPos)
-			detonate(hitPos, player)
-			return
-		end
-
-		pos += step
-		local angle = math.atan2(vel.Y, vel.X)
-		rocket:PivotTo(CFrame.new(pos) * CFrame.Angles(0, 0, angle))
-
-		if pos.Y <= Config.WATER_TOP_Y or math.abs(pos.X) > 220 or elapsed >= cfg.MAX_LIFETIME then
-			stop(pos)
-			detonate(pos, player)
-		end
-	end)
 end
 
 Players.PlayerRemoving:Connect(function(player)
 	lastFireTime[player.UserId] = nil
+	equippedWeapon[player.UserId] = nil
 end)
 
 return WeaponService

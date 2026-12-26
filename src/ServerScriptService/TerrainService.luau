@@ -32,38 +32,45 @@ local function fillRoundColumn(x: number, bottomY: number, topY: number, zDepth:
 	fillBox(Vector3.new(x, cy, Config.PLANE_Z), Vector3.new(6.5, h, zDepth), material)
 end
 
--- Sculpt a vivid, bright daylight sky + punchy cartoon color grading
+-- Sculpt a vivid, bright daylight sky + restrained bloom + punchy cartoon color grading (per game-visuals)
 local function setupAtmosphereAndSky()
 	for _, child in Lighting:GetChildren() do
-		if child.Name == "BoomSky" or child.Name == "BoomAtmosphere" or child.Name == "BoomColorGrade" then
+		if child.Name == "BoomSky" or child.Name == "BoomAtmosphere" or child.Name == "BoomColorGrade" or child.Name == "BoomBloom" then
 			child:Destroy()
 		end
 	end
 
 	local sky = Instance.new("Sky")
 	sky.Name = "BoomSky"
-	sky.CelestialBodiesShown = true
-	sky.SunAngularSize = 18
+	sky.CelestialBodiesShown = false -- drawn cleanly inside backdrop so it frames the 2.5D diorama
 	sky.StarCount = 0
 	sky.Parent = Lighting
 
 	local atmo = Instance.new("Atmosphere")
 	atmo.Name = "BoomAtmosphere"
-	atmo.Density = 0.22
-	atmo.Offset = 0.35
-	atmo.Color = Color3.fromRGB(165, 220, 255)
-	atmo.Decay = Color3.fromRGB(120, 190, 250)
-	atmo.Glare = 0.15
-	atmo.Haze = 0.6
+	atmo.Density = 0.2
+	atmo.Offset = 0.3
+	atmo.Color = Color3.fromRGB(168, 224, 255)
+	atmo.Decay = Color3.fromRGB(122, 194, 252)
+	atmo.Glare = 0.12
+	atmo.Haze = 0.5
 	atmo.Parent = Lighting
 
 	local cc = Instance.new("ColorCorrectionEffect")
 	cc.Name = "BoomColorGrade"
-	cc.Brightness = 0.03
-	cc.Contrast = 0.12
-	cc.Saturation = 0.26
-	cc.TintColor = Color3.fromRGB(255, 252, 244)
+	cc.Brightness = 0.02
+	cc.Contrast = 0.14
+	cc.Saturation = 0.28
+	cc.TintColor = Color3.fromRGB(255, 252, 242)
 	cc.Parent = Lighting
+
+	-- Restrained Bloom: ONLY bright flashes/sun glow softly; grass stays crisp!
+	local bloom = Instance.new("BloomEffect")
+	bloom.Name = "BoomBloom"
+	bloom.Intensity = 0.42
+	bloom.Size = 22
+	bloom.Threshold = 1.35
+	bloom.Parent = Lighting
 end
 
 local function makeDecorPart(parent: Instance, size: Vector3, pos: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType?, transparency: number?): Part
@@ -83,13 +90,14 @@ local function makeDecorPart(parent: Instance, size: Vector3, pos: Vector3, colo
 	return p
 end
 
-local function buildCartoonCloud(parent: Instance, center: Vector3, scale: number)
+local function buildCartoonCloud(parent: Instance, center: Vector3, scale: number, driftFactor: number)
 	local cloud = Instance.new("Model")
 	cloud.Name = "Cloud"
+	cloud:SetAttribute("DriftFactor", driftFactor)
 	cloud.Parent = parent
 
 	local col = Color3.fromRGB(250, 252, 255)
-	local shade = Color3.fromRGB(220, 234, 248)
+	local shade = Color3.fromRGB(216, 232, 248)
 	local puffs = {
 		{ Vector3.new(0, 0, 0), Vector3.new(18, 8, 8) * scale, col },
 		{ Vector3.new(-7 * scale, 1 * scale, 0), Vector3.new(11, 7, 7) * scale, col },
@@ -112,59 +120,66 @@ local function buildBackdrop()
 	folder.Parent = workspace
 	backdropFolder = folder
 
-	-- Vivid turquoise waterline + white cartoon foam edge along front of 2.5D plane
+	-- Stylized sunlit diorama sun disc with soft halo (upper-left focal anchor)
+	makeDecorPart(folder, Vector3.new(36, 36, 2), Vector3.new(-108, 62, -182), Color3.fromRGB(255, 242, 165), Enum.Material.Neon, Enum.PartType.Ball, 0.55)
+	makeDecorPart(folder, Vector3.new(20, 20, 2), Vector3.new(-108, 62, -180), Color3.fromRGB(255, 250, 205), Enum.Material.Neon, Enum.PartType.Ball, 0.08)
+
+	-- Vivid turquoise waterline + white cartoon foam edge (tagged FoamWave for gentle shimmer)
 	local frontZ = Config.ISLAND_THICKNESS_Z * 0.5 + 1.2
-	makeDecorPart(
+	local foam = makeDecorPart(
 		folder,
-		Vector3.new(Config.OCEAN_HALF_X * 2, 1.0, 2.2),
-		Vector3.new(0, Config.WATER_TOP_Y + 0.15, frontZ),
-		Color3.fromRGB(225, 250, 255),
+		Vector3.new(Config.OCEAN_HALF_X * 2, 1.15, 2.2),
+		Vector3.new(0, Config.WATER_TOP_Y + 0.2, frontZ),
+		Color3.fromRGB(232, 252, 255),
 		Enum.Material.Neon,
 		Enum.PartType.Block,
-		0.15
+		0.14
 	)
+	foam.Name = "FoamWave"
 	makeDecorPart(
 		folder,
 		Vector3.new(Config.OCEAN_HALF_X * 2, 18, 2.0),
 		Vector3.new(0, Config.WATER_TOP_Y - 9, frontZ + 0.2),
-		Color3.fromRGB(36, 178, 224),
+		Color3.fromRGB(28, 172, 224),
 		Enum.Material.SmoothPlastic,
 		Enum.PartType.Block,
-		0.32
+		0.3
 	)
 
-	-- Distant parallax silhouette islands (classic Worms layered sky backdrop)
-	local farColor = Color3.fromRGB(130, 178, 220)
-	local midColor = Color3.fromRGB(96, 152, 198)
-	local midGrass = Color3.fromRGB(108, 178, 158)
+	-- Quiet 2-layer parallax silhouette islands so foreground pops with unmistakable contrast
+	local farColor = Color3.fromRGB(142, 190, 228)
+	local midColor = Color3.fromRGB(102, 160, 206)
+	local midGrass = Color3.fromRGB(116, 186, 162)
 
 	local farIslands = {
-		{ Vector3.new(-155, -8, -145), Vector3.new(95, 36, 16), farColor },
-		{ Vector3.new(-35, -12, -165), Vector3.new(125, 42, 16), farColor },
-		{ Vector3.new(120, -6, -150), Vector3.new(110, 44, 16), farColor },
-		{ Vector3.new(-195, -10, -105), Vector3.new(58, 30, 14), midColor },
-		{ Vector3.new(175, -10, -105), Vector3.new(64, 34, 14), midColor },
-		{ Vector3.new(5, -15, -108), Vector3.new(76, 26, 14), midColor },
+		{ Vector3.new(-155, -8, -150), Vector3.new(95, 36, 16), farColor, false },
+		{ Vector3.new(-35, -12, -172), Vector3.new(125, 44, 16), farColor, false },
+		{ Vector3.new(120, -6, -154), Vector3.new(112, 46, 16), farColor, false },
+		{ Vector3.new(-195, -10, -108), Vector3.new(58, 30, 14), midColor, true },
+		{ Vector3.new(175, -10, -108), Vector3.new(64, 34, 14), midColor, true },
+		{ Vector3.new(5, -15, -110), Vector3.new(76, 26, 14), midColor, true },
 	}
 	for _, info in farIslands do
 		local p = info[1]
 		local s = info[2]
 		local c = info[3]
 		makeDecorPart(folder, s, p, c, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-		makeDecorPart(folder, Vector3.new(s.X * 0.72, 4, s.Z * 0.8), p + Vector3.new(0, s.Y * 0.44, 0), midGrass, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		if info[4] then
+			makeDecorPart(folder, Vector3.new(s.X * 0.72, 4, s.Z * 0.8), p + Vector3.new(0, s.Y * 0.44, 0), midGrass, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		end
 	end
 
-	-- Distant fluffy cartoon clouds (animated gently by client script too!)
+	-- Layered cartoon clouds (closer = larger & faster parallax drift!)
 	local cloudSpots = {
-		{ Vector3.new(-125, 48, -95), 1.35 },
-		{ Vector3.new(-42, 62, -110), 1.65 },
-		{ Vector3.new(56, 54, -92), 1.45 },
-		{ Vector3.new(138, 42, -105), 1.25 },
-		{ Vector3.new(-86, 28, -125), 1.1 },
-		{ Vector3.new(94, 24, -120), 1.15 },
+		{ Vector3.new(-125, 48, -90), 1.4, 1.3 },
+		{ Vector3.new(-42, 64, -120), 1.7, 0.75 },
+		{ Vector3.new(56, 54, -92), 1.45, 1.2 },
+		{ Vector3.new(138, 42, -112), 1.25, 0.9 },
+		{ Vector3.new(-86, 28, -135), 1.05, 0.6 },
+		{ Vector3.new(94, 24, -126), 1.15, 0.7 },
 	}
 	for _, info in cloudSpots do
-		buildCartoonCloud(folder, info[1], info[2])
+		buildCartoonCloud(folder, info[1], info[2], info[3])
 	end
 end
 
@@ -246,13 +261,14 @@ local function buildIslandGeometry()
 	fillBox(Vector3.new(0, 12, -(halfZ + 12.2)), trimSize, Enum.Material.Air)
 end
 
--- Find exact grass surface Y at X using raycast
+-- Reused terrain query params (per roblox-physics)
+local surfaceRayParams = RaycastParams.new()
+surfaceRayParams.FilterType = Enum.RaycastFilterType.Include
+surfaceRayParams.FilterDescendantsInstances = { terrain }
+surfaceRayParams.IgnoreWater = true
+
 local function findSurfaceY(x: number, startY: number?): number?
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { terrain }
-	params.IgnoreWater = true
-	local hit = workspace:Raycast(Vector3.new(x, startY or 60, Config.PLANE_Z), Vector3.new(0, -85, 0), params)
+	local hit = workspace:Raycast(Vector3.new(x, startY or 60, Config.PLANE_Z), Vector3.new(0, -85, 0), surfaceRayParams)
 	return hit and hit.Position.Y or nil
 end
 
@@ -456,12 +472,13 @@ function TerrainService.blastProps(center: Vector3, radius: number)
 	end
 end
 
-function TerrainService.carveCrater(position: Vector3, radius: number)
+function TerrainService.carveCrater(position: Vector3, radius: number, scorchThickness: number?)
 	local r = math.max(2.5, radius)
+	local scorch = scorchThickness or Config.BAZOOKA.SCORCH_THICKNESS
 	local center = Vector3.new(position.X, position.Y, Config.PLANE_Z)
 
 	-- 1) Scorch surrounding solid terrain into dark charred Basalt
-	paintScorchRim(center, r, r + Config.BAZOOKA.SCORCH_THICKNESS)
+	paintScorchRim(center, r, r + scorch)
 
 	-- 2) Punch clean hole straight through the 2.5D island slab
 	terrain:FillBall(center, r, Enum.Material.Air)

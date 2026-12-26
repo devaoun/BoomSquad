@@ -9,36 +9,7 @@ Config.CAMERA_Z = 128
 Config.CAMERA_MIN_Z = 72
 Config.CAMERA_MAX_Z = 185
 Config.CAMERA_OFFSET_Y = 6
-Config.CAMERA_ROCKET_HOLD = 0.75
-
--- Belly-Crawl Inchworm Movement (Avatar lies flat & crawls slowly like a worm!)
-Config.MOVEMENT = {
-	BASE_WALK_SPEED = 3.6,
-	COIL_SPEED = 0.8,         -- brief pause while arching/coiling
-	SURGE_SPEED = 7.8,        -- short belly-scoot push forward
-	CYCLE_HZ = 2.4,           -- ~2.4 crawls per second
-	JUMP_POWER = 0,           -- disabled; replaced by hold-to-charge forward leap!
-	BELLY_Y_OFFSET = -1.55,   -- drops torso flat onto the grass
-	ARCH_Y_AMP = 0.52,        -- caterpillar back-arch lift while crawling
-	IDLE_PITCH_DEG = 76,      -- resting belly-down tilt (0 = upright, 90 = flat)
-	CRAWL_PITCH_AMP_DEG = 14, -- squirm tilt wave while crawling
-	HEAD_LIFT_DEG = 64,       -- crane head up so Avatar looks ahead while crawling!
-	SQUISH_ANIM_SPEED = 0.28, -- slow goofy paddling limbs
-	BAZOOKA_OFFSET_Y = 0.05,  -- sits snugly on crawling Avatar's back
-}
-
--- Hold-to-Charge Forward Jump (stops instantly while charging, leaps in facing direction!)
-Config.JUMP_CHARGE = {
-	CHARGE_RATE = 1.15, -- full charge in ~0.87s
-	MIN_POWER = 0.18,
-	MIN_VX = 14,
-	MAX_VX = 48,
-	MIN_VY = 30,
-	MAX_VY = 72,
-	COOLDOWN = 0.25,
-	PREVIEW_DOTS = 10,
-	PREVIEW_STEP = 0.075,
-}
+Config.CAMERA_ROCKET_HOLD = 0.85
 
 -- Island & Water Bounds (World studs)
 Config.ISLAND_HALF_WIDTH = 74
@@ -62,31 +33,102 @@ Config.WIND = {
 	MAX_ACCEL = 22, -- studs/s^2
 }
 
--- Weapon: Bazooka (Classic Worms-inspired arcade rocket)
+-- Belly-Crawl Inchworm Movement (Avatar lies flat & crawls slowly like a worm!)
+Config.MOVEMENT = {
+	BASE_WALK_SPEED = 3.6,
+	COIL_SPEED = 0.8,
+	SURGE_SPEED = 7.8,
+	CYCLE_HZ = 2.4,
+	JUMP_POWER = 0, -- replaced by hold-to-charge forward leap
+	BELLY_Y_OFFSET = -1.55,
+	ARCH_Y_AMP = 0.52,
+	IDLE_PITCH_DEG = 76,
+	CRAWL_PITCH_AMP_DEG = 14,
+	HEAD_LIFT_DEG = 64,
+	SQUISH_ANIM_SPEED = 0.28,
+	BAZOOKA_OFFSET_Y = 0.05,
+}
+
+-- Hold-to-Charge Forward Jump (stops instantly while charging, leaps in facing direction!)
+Config.JUMP_CHARGE = {
+	CHARGE_RATE = 1.15,
+	MIN_POWER = 0.18,
+	MIN_VX = 14,
+	MAX_VX = 48,
+	MIN_VY = 30,
+	MAX_VY = 72,
+	COOLDOWN = 0.25,
+	PREVIEW_DOTS = 11,
+	PREVIEW_STEP = 0.072,
+}
+
+-- Weapons (All 3 MVP weapons!)
+Config.WEAPONS = { "Bazooka", "Grenade", "Bat" }
+
 Config.BAZOOKA = {
 	MIN_SPEED = 24,
 	MAX_SPEED = 116,
 	GRAVITY = 64,
+	PROJECTILE_RADIUS = 0.72, -- used by Spherecast (no tunneling!)
 	BLAST_RADIUS = 11,
 	SCORCH_THICKNESS = 2.8,
 	DAMAGE_RADIUS = 16,
 	MAX_DAMAGE = 40,
-	MAX_KNOCKBACK = 76,
-	CHARGE_RATE = 1.0, -- full charge in ~1.0s
+	MAX_KNOCKBACK = 78,
+	CHARGE_RATE = 1.0,
 	MIN_POWER = 0.14,
 	COOLDOWN = 0.75,
 	MAX_LIFETIME = 8,
 	RESET_COOLDOWN = 2.0,
 	AIM_CROSSHAIR_DIST = 11.5,
 	PREVIEW_DOTS = 6,
-	PREVIEW_STEP = 0.065,
+}
+
+Config.GRENADE = {
+	MIN_SPEED = 18,
+	MAX_SPEED = 86,
+	GRAVITY = 72,
+	PROJECTILE_RADIUS = 0.75,
+	FUSE_SECONDS = 3.0,
+	BOUNCE_RESTITUTION = 0.56,
+	BOUNCE_FRICTION = 0.78,
+	BLAST_RADIUS = 12,
+	SCORCH_THICKNESS = 3.0,
+	DAMAGE_RADIUS = 17.5,
+	MAX_DAMAGE = 46,
+	MAX_KNOCKBACK = 84,
+	CHARGE_RATE = 1.05,
+	MIN_POWER = 0.16,
+	COOLDOWN = 0.85,
+}
+
+Config.BAT = {
+	RANGE = 11.5,
+	DAMAGE = 22,
+	KNOCKBACK_SPEED = 98,
+	UP_BIAS = 0.52,
+	COOLDOWN = 0.65,
+}
+
+-- Game Feel (trauma-based shake tiers from game-feel skill)
+Config.FEEDBACK = {
+	SHAKE_DECAY = 1.65,
+	MAX_OFFSET = 3.8,
+	MAX_ROLL_DEG = 2.2,
+	TIER_TRAUMA = {
+		small = 0.16,
+		medium = 0.42,
+		large = 0.88,
+	},
 }
 
 -- Remote names
 Config.REMOTES_FOLDER = "Remotes"
 Config.REMOTE_FIRE = "FireWeapon"
+Config.REMOTE_SELECT_WEAPON = "SelectWeapon"
 Config.REMOTE_RESET = "ResetIsland"
 Config.REMOTE_EXPLOSION_FX = "ExplosionFX"
+Config.REMOTE_FEEDBACK_FX = "FeedbackFX"
 Config.REMOTE_ROCKET_STATE = "RocketState"
 Config.REMOTE_AIM_UPDATE = "AimUpdate"
 

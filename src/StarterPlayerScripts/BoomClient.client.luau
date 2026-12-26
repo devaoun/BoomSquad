@@ -4,12 +4,18 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 
-local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
+
 local remotes = ReplicatedStorage:WaitForChild(Config.REMOTES_FOLDER)
 local fireRemote = remotes:WaitForChild(Config.REMOTE_FIRE) :: RemoteEvent
+local selectWeaponRemote = remotes:WaitForChild(Config.REMOTE_SELECT_WEAPON) :: RemoteEvent
 local resetRemote = remotes:WaitForChild(Config.REMOTE_RESET) :: RemoteEvent
 local explosionFXRemote = remotes:WaitForChild(Config.REMOTE_EXPLOSION_FX) :: RemoteEvent
+local feedbackFXRemote = remotes:WaitForChild(Config.REMOTE_FEEDBACK_FX) :: RemoteEvent
 local rocketStateRemote = remotes:WaitForChild(Config.REMOTE_ROCKET_STATE) :: RemoteEvent
 local aimUpdateRemote = remotes:WaitForChild(Config.REMOTE_AIM_UPDATE) :: RemoteEvent
 
@@ -23,256 +29,47 @@ ContextActionService:BindAction("BoomBlockDepth", function()
 end, false, Enum.KeyCode.W, Enum.KeyCode.S, Enum.KeyCode.Up, Enum.KeyCode.Down)
 
 -- State
+local currentWeapon = "Bazooka"
 local aimDir = Vector2.new(1, 0.45).Unit
 local isCharging = false
 local chargePower = 0
 local isJumpCharging = false
 local jumpCharge = 0
 local lastJumpTime = 0
-local facingDir = 1 -- +1 = right (+X), -1 = left (-X)
+local facingDir = 1 -- +1 right, -1 left
 local leapActive = false
 local leapVx = 0
 local leapStartTime = 0
 local leapLastY = 0
-local shakeIntensity = 0
 local camFocus = Vector3.new(0, 12, Config.PLANE_Z)
 local targetCamZ = Config.CAMERA_Z
 local currentCamZ = Config.CAMERA_Z
+local zoomPunch = 0
 local lastAimSend = 0
 
--- Rocket follow camera state
-local trackedRocket: Model? = nil
-local trackedRocketId = 0
+-- Accessibility: trauma-shake strength & reduce motion (per game-feel & roblox-ui)
+local shakeEnabled = not GuiService.ReducedMotionEnabled
+local trauma = 0
+local shakeTime = 0
+
+-- Rocket/grenade follow camera state
+local trackedProjectile: Model? = nil
+local trackedProjId = 0
 local holdPos: Vector3? = nil
 local holdUntil = 0
+
+-- Reusable terrain query params (per roblox-physics)
+local terrainRayParams = RaycastParams.new()
+terrainRayParams.FilterType = Enum.RaycastFilterType.Include
+terrainRayParams.FilterDescendantsInstances = { workspace.Terrain }
+terrainRayParams.IgnoreWater = true
 
 -- Local FX container
 local fxFolder = Instance.new("Folder")
 fxFolder.Name = "BoomLocalFX"
 fxFolder.Parent = workspace
 
--- ==========================================================
--- HUD (Classic Worms-inspired clean cartoon HUD)
--- ==========================================================
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "BoomSquadHUD"
-screenGui.ResetOnSpawn = false
-screenGui.IgnoreGuiInset = true
-screenGui.Parent = playerGui
-
--- Compact title badge top-left
-local titlePill = Instance.new("TextLabel")
-titlePill.Position = UDim2.new(0, 16, 0, 14)
-titlePill.Size = UDim2.new(0, 270, 0, 34)
-titlePill.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
-titlePill.BackgroundTransparency = 0.22
-titlePill.TextColor3 = Color3.fromRGB(255, 232, 92)
-titlePill.Font = Enum.Font.FredokaOne
-titlePill.TextSize = 17
-titlePill.Text = Config.GAME_TITLE
-titlePill.Parent = screenGui
-local titleCorner = Instance.new("UICorner")
-titleCorner.CornerRadius = UDim.new(0, 10)
-titleCorner.Parent = titlePill
-local titleStroke = Instance.new("UIStroke")
-titleStroke.Color = Color3.fromRGB(255, 210, 68)
-titleStroke.Thickness = 1.5
-titleStroke.Transparency = 0.4
-titleStroke.Parent = titlePill
-
--- Iconic Worms-style Wind Bar (top-center!)
-local windFrame = Instance.new("Frame")
-windFrame.AnchorPoint = Vector2.new(0.5, 0)
-windFrame.Position = UDim2.new(0.5, 0, 0, 14)
-windFrame.Size = UDim2.new(0, 224, 0, 44)
-windFrame.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
-windFrame.BackgroundTransparency = 0.2
-windFrame.Parent = screenGui
-local wfCorner = Instance.new("UICorner")
-wfCorner.CornerRadius = UDim.new(0, 10)
-wfCorner.Parent = windFrame
-local wfStroke = Instance.new("UIStroke")
-wfStroke.Color = Color3.fromRGB(220, 236, 255)
-wfStroke.Thickness = 1.5
-wfStroke.Transparency = 0.45
-wfStroke.Parent = windFrame
-
-local windLabel = Instance.new("TextLabel")
-windLabel.Size = UDim2.new(1, 0, 0, 18)
-windLabel.Position = UDim2.new(0, 0, 0, 2)
-windLabel.BackgroundTransparency = 1
-windLabel.Font = Enum.Font.GothamBold
-windLabel.TextSize = 12
-windLabel.TextColor3 = Color3.fromRGB(235, 244, 255)
-windLabel.Text = "WIND 0.0"
-windLabel.Parent = windFrame
-
-local windTrack = Instance.new("Frame")
-windTrack.AnchorPoint = Vector2.new(0.5, 0)
-windTrack.Position = UDim2.new(0.5, 0, 0, 22)
-windTrack.Size = UDim2.new(0, 196, 0, 14)
-windTrack.BackgroundColor3 = Color3.fromRGB(36, 44, 62)
-windTrack.BorderSizePixel = 0
-windTrack.Parent = windFrame
-local wtCorner = Instance.new("UICorner")
-wtCorner.CornerRadius = UDim.new(1, 0)
-wtCorner.Parent = windTrack
-
-local windDivider = Instance.new("Frame")
-windDivider.AnchorPoint = Vector2.new(0.5, 0.5)
-windDivider.Position = UDim2.new(0.5, 0, 0.5, 0)
-windDivider.Size = UDim2.new(0, 2, 1, 2)
-windDivider.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-windDivider.BorderSizePixel = 0
-windDivider.ZIndex = 3
-windDivider.Parent = windTrack
-
-local windLeftFill = Instance.new("Frame")
-windLeftFill.AnchorPoint = Vector2.new(1, 0)
-windLeftFill.Position = UDim2.new(0.5, 0, 0, 1)
-windLeftFill.Size = UDim2.new(0, 0, 1, -2)
-windLeftFill.BackgroundColor3 = Color3.fromRGB(68, 178, 255)
-windLeftFill.BorderSizePixel = 0
-windLeftFill.Parent = windTrack
-local wlCorner = Instance.new("UICorner")
-wlCorner.CornerRadius = UDim.new(1, 0)
-wlCorner.Parent = windLeftFill
-
-local windRightFill = Instance.new("Frame")
-windRightFill.AnchorPoint = Vector2.new(0, 0)
-windRightFill.Position = UDim2.new(0.5, 0, 0, 1)
-windRightFill.Size = UDim2.new(0, 0, 1, -2)
-windRightFill.BackgroundColor3 = Color3.fromRGB(255, 92, 68)
-windRightFill.BorderSizePixel = 0
-windRightFill.Parent = windTrack
-local wrCorner = Instance.new("UICorner")
-wrCorner.CornerRadius = UDim.new(1, 0)
-wrCorner.Parent = windRightFill
-
-local function refreshWindUI()
-	local w = ReplicatedStorage:GetAttribute("Wind") or 0
-	local maxW = math.max(1, Config.WIND.MAX_ACCEL)
-	local ratio = math.clamp(math.abs(w) / maxW, 0, 1) * 0.5
-	if w < -0.1 then
-		windLeftFill.Size = UDim2.new(ratio, 0, 1, -2)
-		windRightFill.Size = UDim2.new(0, 0, 1, -2)
-		windLabel.Text = string.format("◀ ลม %.1f", math.abs(w))
-	elseif w > 0.1 then
-		windLeftFill.Size = UDim2.new(0, 0, 1, -2)
-		windRightFill.Size = UDim2.new(ratio, 0, 1, -2)
-		windLabel.Text = string.format("ลม %.1f ▶", math.abs(w))
-	else
-		windLeftFill.Size = UDim2.new(0, 0, 1, -2)
-		windRightFill.Size = UDim2.new(0, 0, 1, -2)
-		windLabel.Text = "ลมอ่อน 0.0"
-	end
-end
-
-ReplicatedStorage:GetAttributeChangedSignal("Wind"):Connect(refreshWindUI)
-refreshWindUI()
-
--- Reset button top-right
-local resetButton = Instance.new("TextButton")
-resetButton.AnchorPoint = Vector2.new(1, 0)
-resetButton.Position = UDim2.new(1, -16, 0, 14)
-resetButton.Size = UDim2.new(0, 128, 0, 36)
-resetButton.BackgroundColor3 = Color3.fromRGB(228, 76, 56)
-resetButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-resetButton.Font = Enum.Font.GothamBold
-resetButton.TextSize = 14
-resetButton.Text = "รีเซ็ตเกาะ + ลม"
-resetButton.Parent = screenGui
-local resetCorner = Instance.new("UICorner")
-resetCorner.CornerRadius = UDim.new(0, 10)
-resetCorner.Parent = resetButton
-resetButton.Activated:Connect(function()
-	resetRemote:FireServer()
-end)
-
--- Bottom hint
-local hintLabel = Instance.new("TextLabel")
-hintLabel.AnchorPoint = Vector2.new(0.5, 1)
-hintLabel.Position = UDim2.new(0.5, 0, 1, -10)
-hintLabel.Size = UDim2.new(0, 480, 0, 20)
-hintLabel.BackgroundTransparency = 1
-hintLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-hintLabel.TextStrokeColor3 = Color3.fromRGB(16, 20, 30)
-hintLabel.TextStrokeTransparency = 0.25
-hintLabel.Font = Enum.Font.GothamBold
-hintLabel.TextSize = 12
-hintLabel.Text = "A/D คลาน · Space ค้างชาร์จโดดไปข้างหน้า · Scroll ซูม · คลิกซ้ายค้างยิง"
-hintLabel.Parent = screenGui
-
--- Compact numeric power bar bottom-center (backup to the world-space Worms power wedge!)
-local barBg = Instance.new("Frame")
-barBg.AnchorPoint = Vector2.new(0.5, 1)
-barBg.Position = UDim2.new(0.5, 0, 1, -34)
-barBg.Size = UDim2.new(0, 210, 0, 16)
-barBg.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
-barBg.BackgroundTransparency = 0.22
-barBg.Parent = screenGui
-local barBgCorner = Instance.new("UICorner")
-barBgCorner.CornerRadius = UDim.new(1, 0)
-barBgCorner.Parent = barBg
-local barFill = Instance.new("Frame")
-barFill.Size = UDim2.new(0, 0, 1, 0)
-barFill.BackgroundColor3 = Color3.fromRGB(255, 210, 50)
-barFill.BorderSizePixel = 0
-barFill.Parent = barBg
-local barFillCorner = Instance.new("UICorner")
-barFillCorner.CornerRadius = UDim.new(1, 0)
-barFillCorner.Parent = barFill
-
-local barLabel = Instance.new("TextLabel")
-barLabel.AnchorPoint = Vector2.new(0.5, 1)
-barLabel.Position = UDim2.new(0.5, 0, 0, -2)
-barLabel.Size = UDim2.new(0, 180, 0, 16)
-barLabel.BackgroundTransparency = 1
-barLabel.Font = Enum.Font.GothamBold
-barLabel.TextSize = 11
-barLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-barLabel.TextStrokeColor3 = Color3.fromRGB(16, 20, 30)
-barLabel.TextStrokeTransparency = 0.25
-barLabel.Text = ""
-barLabel.Parent = barBg
-
-local fireBtn = Instance.new("TextButton")
-fireBtn.AnchorPoint = Vector2.new(1, 1)
-fireBtn.Position = UDim2.new(1, -22, 1, -24)
-fireBtn.Size = UDim2.new(0, 112, 0, 54)
-fireBtn.BackgroundColor3 = Color3.fromRGB(255, 116, 32)
-fireBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-fireBtn.Font = Enum.Font.FredokaOne
-fireBtn.TextSize = 24
-fireBtn.Text = "บึ้ม!"
-fireBtn.Visible = UserInputService.TouchEnabled
-fireBtn.Parent = screenGui
-local fireCorner = Instance.new("UICorner")
-fireCorner.CornerRadius = UDim.new(0, 14)
-fireCorner.Parent = fireBtn
-
-local jumpBtn = Instance.new("TextButton")
-jumpBtn.AnchorPoint = Vector2.new(1, 1)
-jumpBtn.Position = UDim2.new(1, -144, 1, -24)
-jumpBtn.Size = UDim2.new(0, 92, 0, 54)
-jumpBtn.BackgroundColor3 = Color3.fromRGB(48, 198, 152)
-jumpBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-jumpBtn.Font = Enum.Font.FredokaOne
-jumpBtn.TextSize = 22
-jumpBtn.Text = "โดด"
-jumpBtn.Visible = UserInputService.TouchEnabled
-jumpBtn.Parent = screenGui
-local jumpCorner = Instance.new("UICorner")
-jumpCorner.CornerRadius = UDim.new(0, 14)
-jumpCorner.Parent = jumpBtn
-
--- ==========================================================
--- Classic Worms Orbiting Bullseye Crosshair + Power Wedge
--- ==========================================================
-local crosshairModel = Instance.new("Model")
-crosshairModel.Name = "WormsCrosshair"
-crosshairModel.Parent = fxFolder
-
+-- Helper for non-physical FX parts
 local function makeFXPart(parent: Instance, size: Vector3, color: Color3, material: Enum.Material?, shape: Enum.PartType?, transparency: number?): Part
 	local p = Instance.new("Part")
 	p.Size = size
@@ -289,69 +86,40 @@ local function makeFXPart(parent: Instance, size: Vector3, color: Color3, materi
 	return p
 end
 
-local crossRingWhite = makeFXPart(crosshairModel, Vector3.new(0.18, 3.4, 3.4), Color3.fromRGB(255, 255, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
-local crossRingRed = makeFXPart(crosshairModel, Vector3.new(0.22, 2.65, 2.65), Color3.fromRGB(240, 42, 42), Enum.Material.Neon, Enum.PartType.Cylinder)
-local crossCenter = makeFXPart(crosshairModel, Vector3.new(0.26, 1.4, 1.4), Color3.fromRGB(255, 255, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
-local crossDotRed = makeFXPart(crosshairModel, Vector3.new(0.30, 0.72, 0.72), Color3.fromRGB(240, 42, 42), Enum.Material.Neon, Enum.PartType.Cylinder)
-
--- 4 radiating crosshair ticks
-local crossTicks = {}
-for _ = 1, 4 do
-	table.insert(crossTicks, makeFXPart(crosshairModel, Vector3.new(1.15, 0.34, 0.34), Color3.fromRGB(245, 48, 48), Enum.Material.Neon))
-end
-
--- Short subtle directional aim dots from barrel
-local shortDots = {}
-for i = 1, Config.BAZOOKA.PREVIEW_DOTS do
-	local sz = math.max(0.35, 0.72 - i * 0.05)
-	table.insert(shortDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), Color3.fromRGB(255, 250, 210), Enum.Material.Neon, Enum.PartType.Ball, 0.2 + i * 0.1))
-end
-
--- Cyan/lime dotted jump preview arc while holding Space!
-local jumpDots = {}
-for i = 1, Config.JUMP_CHARGE.PREVIEW_DOTS do
-	local sz = math.max(0.38, 0.86 - i * 0.045)
-	local col = Color3.fromRGB(72, 248, 178):Lerp(Color3.fromRGB(160, 255, 255), i / Config.JUMP_CHARGE.PREVIEW_DOTS)
-	table.insert(jumpDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), col, Enum.Material.Neon, Enum.PartType.Ball, 1))
-end
-
--- Classic Worms growing segmented power bar straight out of the barrel while charging!
-local chargeSegs = {}
-local NUM_SEGS = 12
-for i = 1, NUM_SEGS do
-	local t = i / NUM_SEGS
-	local width = 0.75 + t * 1.45
-	local col = if t < 0.45
-		then Color3.fromRGB(92, 238, 86):Lerp(Color3.fromRGB(255, 224, 48), t / 0.45)
-		else Color3.fromRGB(255, 224, 48):Lerp(Color3.fromRGB(255, 44, 34), (t - 0.45) / 0.55)
-	local seg = makeFXPart(fxFolder, Vector3.new(0.72, width, 0.35), col, Enum.Material.Neon, Enum.PartType.Block, 1)
-	table.insert(chargeSegs, seg)
-end
-
--- Subtle ambient wind specks drifting across the 2.5D view so players FEEL the wind!
-local windSpecks = {}
-for _ = 1, 22 do
-	local sp = makeFXPart(
-		fxFolder,
-		Vector3.new(1.6, 0.16, 0.16),
-		Color3.fromRGB(255, 255, 255),
-		Enum.Material.Neon,
-		Enum.PartType.Block,
-		0.55
-	)
-	sp.Position = Vector3.new(math.random(-120, 120), math.random(-16, 48), Config.PLANE_Z + math.random(6, 12))
-	table.insert(windSpecks, sp)
-end
-
 -- ==========================================================
--- Multi-layered Cartoon Explosion FX & Floating Damage Popups
+-- Game Feel: Trauma Shake & Tiered Feedback (per game-feel skill)
 -- ==========================================================
-local function spawnFloatingPopup(worldPos: Vector3, text: string, color: Color3)
+local function addTrauma(amount: number)
+	if not shakeEnabled or GuiService.ReducedMotionEnabled then
+		return
+	end
+	trauma = math.min(1, trauma + math.max(0, amount))
+end
+
+local function spawnDustPuff(pos: Vector3, count: number, color: Color3, spread: number, rise: number)
+	for i = 1, count do
+		local p = makeFXPart(fxFolder, Vector3.new(1.1, 1.1, 1.1), color, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0.2)
+		local dirX = ((i / math.max(1, count)) - 0.5) * 2
+		p.Position = pos + Vector3.new(dirX * 0.8, 0.2, 1.4)
+		local dest = pos + Vector3.new(dirX * spread + (math.random() - 0.5) * 2, rise + math.random() * 2, 1.6)
+		local sz = 2.2 + math.random() * 2.0
+		TweenService:Create(p, TweenInfo.new(0.45 + math.random() * 0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = dest,
+			Size = Vector3.new(sz, sz, sz),
+			Transparency = 1,
+		}):Play()
+		task.delay(0.7, function()
+			p:Destroy()
+		end)
+	end
+end
+
+local function spawnFloatingPopup(worldPos: Vector3, text: string, color: Color3, fontSize: number?)
 	local anchor = makeFXPart(fxFolder, Vector3.new(0.2, 0.2, 0.2), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
 	anchor.Position = worldPos
 
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.new(0, 120, 0, 50)
+	gui.Size = UDim2.new(0, 140, 0, 52)
 	gui.AlwaysOnTop = true
 	gui.Parent = anchor
 
@@ -360,58 +128,93 @@ local function spawnFloatingPopup(worldPos: Vector3, text: string, color: Color3
 	label.BackgroundTransparency = 1
 	label.Text = text
 	label.TextColor3 = color
-	label.TextStrokeColor3 = Color3.fromRGB(16, 12, 16)
+	label.TextStrokeColor3 = Color3.fromRGB(14, 12, 18)
 	label.TextStrokeTransparency = 0
-	label.Font = Enum.Font.FredokaOne
-	label.TextSize = 30
+	label.Font = UITheme.Fonts.Display
+	label.TextSize = fontSize or 30
 	label.Parent = gui
 
-	local endPos = worldPos + Vector3.new(math.random(-3, 3), 9, 0)
-	TweenService:Create(anchor, TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = endPos }):Play()
+	local endPos = worldPos + Vector3.new(math.random(-3, 3), 9.5, 0)
+	TweenService:Create(anchor, TweenInfo.new(1.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = endPos }):Play()
 	TweenService:Create(label, TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-	task.delay(1.2, function()
+	task.delay(1.25, function()
 		anchor:Destroy()
 	end)
 end
 
-local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: any)
-	-- 1) Blinding white-yellow cartoon flash core
-	local core = makeFXPart(fxFolder, Vector3.new(2, 2, 2), Color3.fromRGB(255, 250, 190), Enum.Material.Neon, Enum.PartType.Ball, 0)
-	core.Position = pos + Vector3.new(0, 0, 1.5)
-	TweenService:Create(core, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(radius * 2.1, radius * 2.1, radius * 1.4),
-		Color = Color3.fromRGB(255, 118, 28),
-		Transparency = 1,
-	}):Play()
-	task.delay(0.32, function()
-		core:Destroy()
-	end)
+local function spawnWaterSplash(pos: Vector3)
+	addTrauma(Config.FEEDBACK.TIER_TRAUMA.medium)
+	-- Tall white foam plume + turquoise droplets
+	for i = 1, 12 do
+		local sz = 2.0 + math.random() * 2.2
+		local col = if i % 2 == 0 then Color3.fromRGB(232, 252, 255) else Color3.fromRGB(64, 198, 245)
+		local drop = makeFXPart(fxFolder, Vector3.new(sz, sz, sz), col, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0.08)
+		drop.Position = pos + Vector3.new((math.random() - 0.5) * 4, 0.5, 1.8)
+		local vx = (math.random() - 0.5) * 28
+		local vy = 16 + math.random() * 24
+		TweenService:Create(drop, TweenInfo.new(0.75 + math.random() * 0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = pos + Vector3.new(vx * 0.55, vy * 0.65, 2.2),
+			Size = Vector3.new(sz * 1.4, sz * 1.4, sz * 1.4),
+			Transparency = 1,
+		}):Play()
+		task.delay(1.05, function()
+			drop:Destroy()
+		end)
+	end
+	spawnFloatingPopup(pos + Vector3.new(0, 8, 2), "ตูม! ตกน้ำ!", Color3.fromRGB(115, 232, 255), 28)
+end
 
-	-- 2) Crisp expanding orange shockwave ring (oriented facing the 2.5D camera!)
-	local ring = makeFXPart(fxFolder, Vector3.new(0.55, 2, 2), Color3.fromRGB(255, 210, 72), Enum.Material.Neon, Enum.PartType.Cylinder, 0.1)
+local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: any, isWater: boolean?)
+	if isWater then
+		spawnWaterSplash(pos)
+		return
+	end
+
+	-- Tier: large feedback bundle
+	addTrauma(Config.FEEDBACK.TIER_TRAUMA.large)
+	if not GuiService.ReducedMotionEnabled and shakeEnabled then
+		zoomPunch = math.max(zoomPunch, 7.5)
+	end
+
+	-- 1) Flash core (subtle when ReducedMotionEnabled)
+	if not GuiService.ReducedMotionEnabled then
+		local core = makeFXPart(fxFolder, Vector3.new(2, 2, 2), Color3.fromRGB(255, 252, 198), Enum.Material.Neon, Enum.PartType.Ball, 0)
+		core.Position = pos + Vector3.new(0, 0, 1.6)
+		TweenService:Create(core, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(radius * 2.2, radius * 2.2, radius * 1.4),
+			Color = Color3.fromRGB(255, 118, 28),
+			Transparency = 1,
+		}):Play()
+		task.delay(0.32, function()
+			core:Destroy()
+		end)
+	end
+
+	-- 2) Crisp expanding shockwave ring
+	local ring = makeFXPart(fxFolder, Vector3.new(0.55, 2, 2), Color3.fromRGB(255, 214, 72), Enum.Material.Neon, Enum.PartType.Cylinder, 0.1)
 	ring.CFrame = CFrame.new(pos + Vector3.new(0, 0, 2.2)) * CFrame.Angles(0, math.rad(90), 0)
 	TweenService:Create(ring, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.2, radius * 3.1, radius * 3.1),
+		Size = Vector3.new(0.2, radius * 3.2, radius * 3.2),
 		Transparency = 1,
 	}):Play()
 	task.delay(0.46, function()
 		ring:Destroy()
 	end)
 
-	-- 3) Billowing dark-gray cartoon smoke puffs burst
-	for i = 1, 10 do
-		local ang = (i / 10) * math.pi * 2 + (math.random() - 0.5) * 0.4
+	-- 3) Billowing cartoon dark-gray smoke cloud burst
+	for i = 1, 12 do
+		local ang = (i / 12) * math.pi * 2 + (math.random() - 0.5) * 0.35
 		local puff = makeFXPart(
 			fxFolder,
-			Vector3.new(3.5, 3.5, 3.5),
-			if i % 2 == 0 then Color3.fromRGB(68, 68, 72) else Color3.fromRGB(118, 118, 124),
+			Vector3.new(3.6, 3.6, 3.6),
+			if i % 2 == 0 then Color3.fromRGB(64, 66, 72) else Color3.fromRGB(118, 122, 130),
 			Enum.Material.SmoothPlastic,
 			Enum.PartType.Ball,
 			0.1
 		)
 		puff.Position = pos + Vector3.new(math.cos(ang) * 2, math.sin(ang) * 2, 1.8)
-		local targetSize = math.random(9, 14)
-		local targetPos = pos + Vector3.new(math.cos(ang) * (radius * 1.15), math.sin(ang) * (radius * 1.15) + 4, 2.2)
+		local targetSize = math.random(9, 15)
+		local targetPos = pos + Vector3.new(math.cos(ang) * (radius * 1.18), math.sin(ang) * (radius * 1.18) + 4.5, 2.2)
 		TweenService:Create(puff, TweenInfo.new(0.75 + math.random() * 0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 			Position = targetPos,
 			Size = Vector3.new(targetSize, targetSize, targetSize),
@@ -422,29 +225,27 @@ local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: a
 		end)
 	end
 
-	-- 4) Flying cartoon dirt/rock/grass debris chunks with gravity!
+	-- 4) Flying cartoon dirt/rock/grass debris chunks
 	local debrisColors = {
 		Color3.fromRGB(118, 78, 46),
 		Color3.fromRGB(92, 96, 104),
 		Color3.fromRGB(68, 178, 66),
 		Color3.fromRGB(255, 168, 48),
 	}
-	for i = 1, 14 do
+	for i = 1, 16 do
 		local sz = math.random(10, 22) * 0.1
 		local chunk = makeFXPart(fxFolder, Vector3.new(sz, sz, sz), debrisColors[(i % #debrisColors) + 1], Enum.Material.SmoothPlastic)
 		chunk.Position = pos + Vector3.new((math.random() - 0.5) * 4, (math.random() - 0.5) * 4, 1.2)
 		chunk.Anchored = false
-		chunk.CanCollide = false
 		local ang = math.random() * math.pi * 1.1 - math.pi * 0.05
-		local spd = math.random(28, 62)
-		chunk.AssemblyLinearVelocity = Vector3.new(math.cos(ang) * spd * (if math.random() < 0.5 then -1 else 1), math.sin(ang) * spd + 14, (math.random() - 0.5) * 8)
+		local spd = math.random(28, 66)
+		chunk.AssemblyLinearVelocity = Vector3.new(math.cos(ang) * spd * (if math.random() < 0.5 then -1 else 1), math.sin(ang) * spd + 14, (math.random() - 0.5) * 6)
 		chunk.AssemblyAngularVelocity = Vector3.new(math.random(-12, 12), math.random(-12, 12), math.random(-12, 12))
-		task.delay(1.1, function()
+		task.delay(1.15, function()
 			chunk:Destroy()
 		end)
 	end
 
-	-- 5) Classic Worms floating damage numbers!
 	if type(damageHits) == "table" then
 		for _, hit in damageHits do
 			if hit and hit.pos and hit.amount then
@@ -452,30 +253,512 @@ local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: a
 			end
 		end
 	end
-
-	-- Comic callout on big blasts
-	spawnFloatingPopup(pos + Vector3.new(0, radius * 0.65, 2), "บึ้ม!", Color3.fromRGB(255, 232, 82))
+	spawnFloatingPopup(pos + Vector3.new(0, radius * 0.65, 2), "บึ้ม!", UITheme.Colors.AccentGold, 32)
 end
 
-explosionFXRemote.OnClientEvent:Connect(function(pos: Vector3, radius: number, _shooterId: number, damageHits: any)
-	shakeIntensity = math.max(shakeIntensity, math.clamp(radius * 0.22, 1.4, 3.4))
-	spawnCartoonExplosion(pos, radius, damageHits)
+-- ==========================================================
+-- Responsive HUD (CoreUISafeInsets + UITheme + PreferredInput)
+-- ==========================================================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "BoomSquadHUD"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = false
+screenGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = playerGui
+
+local hudRoot = Instance.new("Frame")
+hudRoot.Name = "Root"
+hudRoot.Size = UDim2.fromScale(1, 1)
+hudRoot.BackgroundTransparency = 1
+hudRoot.Parent = screenGui
+
+-- TopBar container (flexible layout, zero overlap with Roblox Topbar!)
+local topBar = Instance.new("Frame")
+topBar.Name = "TopBar"
+topBar.AnchorPoint = Vector2.new(0.5, 0)
+topBar.Position = UDim2.new(0.5, 0, 0, 8)
+topBar.Size = UDim2.new(1, -24, 0, 48)
+topBar.BackgroundTransparency = 1
+topBar.Parent = hudRoot
+
+-- Title Badge (left)
+local titleBadge = Instance.new("Frame")
+titleBadge.Name = "TitleBadge"
+titleBadge.AnchorPoint = Vector2.new(0, 0)
+titleBadge.Position = UDim2.fromOffset(0, 0)
+titleBadge.Size = UDim2.fromOffset(248, 38)
+titleBadge.BackgroundColor3 = UITheme.Colors.Surface
+titleBadge.BackgroundTransparency = 0.16
+titleBadge.Parent = topBar
+UITheme.addCorner(titleBadge, UITheme.Radii.Medium)
+UITheme.addStroke(titleBadge, UITheme.Colors.StrokeGold, 1.5, 0.45)
+
+local titleText = Instance.new("TextLabel")
+titleText.Size = UDim2.fromScale(1, 1)
+titleText.BackgroundTransparency = 1
+titleText.Font = UITheme.Fonts.Display
+titleText.TextSize = 15
+titleText.TextColor3 = UITheme.Colors.AccentGold
+titleText.Text = Config.GAME_TITLE
+titleText.Parent = titleBadge
+
+-- Wind Widget (center)
+local windWidget = Instance.new("Frame")
+windWidget.Name = "WindWidget"
+windWidget.AnchorPoint = Vector2.new(0.5, 0)
+windWidget.Position = UDim2.new(0.5, 0, 0, 0)
+windWidget.Size = UDim2.fromOffset(216, 46)
+windWidget.BackgroundColor3 = UITheme.Colors.Surface
+windWidget.BackgroundTransparency = 0.14
+windWidget.Parent = topBar
+UITheme.addCorner(windWidget, UITheme.Radii.Medium)
+UITheme.addStroke(windWidget, UITheme.Colors.Stroke, 1.5, 0.5)
+
+local windLabel = Instance.new("TextLabel")
+windLabel.Size = UDim2.new(1, 0, 0, 18)
+windLabel.Position = UDim2.fromOffset(0, 3)
+windLabel.BackgroundTransparency = 1
+windLabel.Font = UITheme.Fonts.Body
+windLabel.TextSize = 12
+windLabel.TextColor3 = UITheme.Colors.TextPrimary
+windLabel.Text = "ลม 0.0"
+windLabel.Parent = windWidget
+
+local windTrack = Instance.new("Frame")
+windTrack.AnchorPoint = Vector2.new(0.5, 0)
+windTrack.Position = UDim2.new(0.5, 0, 0, 24)
+windTrack.Size = UDim2.new(1, -24, 0, 14)
+windTrack.BackgroundColor3 = UITheme.Colors.SurfaceSoft
+windTrack.BorderSizePixel = 0
+windTrack.Parent = windWidget
+UITheme.addCorner(windTrack, UITheme.Radii.Pill)
+
+local windDivider = Instance.new("Frame")
+windDivider.AnchorPoint = Vector2.new(0.5, 0.5)
+windDivider.Position = UDim2.fromScale(0.5, 0.5)
+windDivider.Size = UDim2.new(0, 2, 1, 2)
+windDivider.BackgroundColor3 = UITheme.Colors.TextPrimary
+windDivider.BorderSizePixel = 0
+windDivider.ZIndex = 3
+windDivider.Parent = windTrack
+
+local windLeftFill = Instance.new("Frame")
+windLeftFill.AnchorPoint = Vector2.new(1, 0)
+windLeftFill.Position = UDim2.new(0.5, 0, 0, 1)
+windLeftFill.Size = UDim2.new(0, 0, 1, -2)
+windLeftFill.BackgroundColor3 = UITheme.Colors.AccentBlue
+windLeftFill.BorderSizePixel = 0
+windLeftFill.Parent = windTrack
+UITheme.addCorner(windLeftFill, UITheme.Radii.Pill)
+
+local windRightFill = Instance.new("Frame")
+windRightFill.AnchorPoint = Vector2.new(0, 0)
+windRightFill.Position = UDim2.new(0.5, 0, 0, 1)
+windRightFill.Size = UDim2.new(0, 0, 1, -2)
+windRightFill.BackgroundColor3 = UITheme.Colors.AccentRed
+windRightFill.BorderSizePixel = 0
+windRightFill.Parent = windTrack
+UITheme.addCorner(windRightFill, UITheme.Radii.Pill)
+
+local function refreshWindUI()
+	local w = ReplicatedStorage:GetAttribute("Wind") or 0
+	local maxW = math.max(1, Config.WIND.MAX_ACCEL)
+	local ratio = math.clamp(math.abs(w) / maxW, 0, 1) * 0.5
+	if w < -0.1 then
+		windLeftFill.Size = UDim2.new(ratio, 0, 1, -2)
+		windRightFill.Size = UDim2.new(0, 0, 1, -2)
+		windLabel.Text = string.format("◀ ลม %.1f", math.abs(w))
+	elseif w > 0.1 then
+		windLeftFill.Size = UDim2.new(0, 0, 1, -2)
+		windRightFill.Size = UDim2.new(ratio, 0, 1, -2)
+		windLabel.Text = string.format("ลม %.1f ▶", math.abs(w))
+	else
+		windLeftFill.Size = UDim2.new(0, 0, 1, -2)
+		windRightFill.Size = UDim2.new(0, 0, 1, -2)
+		windLabel.Text = "ลมสงบ 0.0"
+	end
+end
+ReplicatedStorage:GetAttributeChangedSignal("Wind"):Connect(refreshWindUI)
+refreshWindUI()
+
+-- Action Row (right: Motion toggle + Reset Island)
+local actionRow = Instance.new("Frame")
+actionRow.Name = "ActionRow"
+actionRow.AnchorPoint = Vector2.new(1, 0)
+actionRow.Position = UDim2.fromScale(1, 0)
+actionRow.Size = UDim2.fromOffset(220, 38)
+actionRow.BackgroundTransparency = 1
+actionRow.Parent = topBar
+
+local actionList = Instance.new("UIListLayout")
+actionList.FillDirection = Enum.FillDirection.Horizontal
+actionList.HorizontalAlignment = Enum.HorizontalAlignment.Right
+actionList.Padding = UDim.new(0, 8)
+actionList.Parent = actionRow
+
+local motionBtn = Instance.new("TextButton")
+motionBtn.Name = "MotionToggle"
+motionBtn.Size = UDim2.fromOffset(88, 36)
+motionBtn.BackgroundColor3 = UITheme.Colors.SurfaceElevated
+motionBtn.Font = UITheme.Fonts.Body
+motionBtn.TextSize = 12
+motionBtn.TextColor3 = UITheme.Colors.TextPrimary
+motionBtn.AutoButtonColor = true
+motionBtn.Parent = actionRow
+UITheme.addCorner(motionBtn, UITheme.Radii.Small)
+UITheme.addStroke(motionBtn, UITheme.Colors.Stroke, 1.2, 0.55)
+
+local function refreshMotionBtn()
+	if shakeEnabled and not GuiService.ReducedMotionEnabled then
+		motionBtn.Text = "สั่น: เปิด"
+		motionBtn.BackgroundColor3 = UITheme.Colors.SurfaceElevated
+	else
+		motionBtn.Text = "สั่น: ปิด"
+		motionBtn.BackgroundColor3 = UITheme.Colors.SurfaceSoft
+	end
+end
+motionBtn.Activated:Connect(function()
+	shakeEnabled = not shakeEnabled
+	if not shakeEnabled then
+		trauma = 0
+		zoomPunch = 0
+	end
+	refreshMotionBtn()
+end)
+refreshMotionBtn()
+
+local resetBtn = Instance.new("TextButton")
+resetBtn.Name = "ResetBtn"
+resetBtn.Size = UDim2.fromOffset(118, 36)
+resetBtn.BackgroundColor3 = UITheme.Colors.Danger
+resetBtn.Font = UITheme.Fonts.Body
+resetBtn.TextSize = 13
+resetBtn.TextColor3 = UITheme.Colors.TextPrimary
+resetBtn.Text = "รีเซ็ตเกาะ + ลม"
+resetBtn.AutoButtonColor = true
+resetBtn.Parent = actionRow
+UITheme.addCorner(resetBtn, UITheme.Radii.Small)
+resetBtn.Activated:Connect(function()
+	resetRemote:FireServer()
 end)
 
-rocketStateRemote.OnClientEvent:Connect(function(state: string, rocketId: number, pos: Vector3, rocketModel: Model?)
-	if state == "launch" and rocketModel then
-		trackedRocketId = rocketId
-		trackedRocket = rocketModel
+-- Bottom Dock: Weapon Bar + Charge Gauge + Contextual Hint
+local bottomDock = Instance.new("Frame")
+bottomDock.Name = "BottomDock"
+bottomDock.AnchorPoint = Vector2.new(0.5, 1)
+bottomDock.Position = UDim2.new(0.5, 0, 1, -8)
+bottomDock.Size = UDim2.new(0, 360, 0, 108)
+bottomDock.BackgroundTransparency = 1
+bottomDock.Parent = hudRoot
+
+local chargeLabel = Instance.new("TextLabel")
+chargeLabel.Name = "ChargeLabel"
+chargeLabel.AnchorPoint = Vector2.new(0.5, 0)
+chargeLabel.Position = UDim2.new(0.5, 0, 0, 0)
+chargeLabel.Size = UDim2.new(1, 0, 0, 18)
+chargeLabel.BackgroundTransparency = 1
+chargeLabel.Font = UITheme.Fonts.Body
+chargeLabel.TextSize = 12
+chargeLabel.TextColor3 = UITheme.Colors.TextPrimary
+chargeLabel.TextStrokeColor3 = Color3.fromRGB(12, 16, 26)
+chargeLabel.TextStrokeTransparency = 0.25
+chargeLabel.Text = ""
+chargeLabel.Parent = bottomDock
+
+local barBg = Instance.new("Frame")
+barBg.Name = "ChargeTrack"
+barBg.AnchorPoint = Vector2.new(0.5, 0)
+barBg.Position = UDim2.new(0.5, 0, 0, 19)
+barBg.Size = UDim2.fromOffset(224, 14)
+barBg.BackgroundColor3 = UITheme.Colors.Surface
+barBg.BackgroundTransparency = 0.16
+barBg.Visible = false
+barBg.Parent = bottomDock
+UITheme.addCorner(barBg, UITheme.Radii.Pill)
+UITheme.addStroke(barBg, UITheme.Colors.Stroke, 1.2, 0.5)
+
+local barFill = Instance.new("Frame")
+barFill.Size = UDim2.fromScale(0, 1)
+barFill.BackgroundColor3 = UITheme.Colors.AccentGold
+barFill.BorderSizePixel = 0
+barFill.Parent = barBg
+UITheme.addCorner(barFill, UITheme.Radii.Pill)
+
+local weaponBar = Instance.new("Frame")
+weaponBar.Name = "WeaponBar"
+weaponBar.AnchorPoint = Vector2.new(0.5, 0)
+weaponBar.Position = UDim2.new(0.5, 0, 0, 40)
+weaponBar.Size = UDim2.fromOffset(336, 44)
+weaponBar.BackgroundColor3 = UITheme.Colors.Surface
+weaponBar.BackgroundTransparency = 0.16
+weaponBar.Parent = bottomDock
+UITheme.addCorner(weaponBar, UITheme.Radii.Medium)
+UITheme.addStroke(weaponBar, UITheme.Colors.Stroke, 1.4, 0.55)
+UITheme.addPadding(weaponBar, 6, 4)
+
+local weaponList = Instance.new("UIListLayout")
+weaponList.FillDirection = Enum.FillDirection.Horizontal
+weaponList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+weaponList.VerticalAlignment = Enum.VerticalAlignment.Center
+weaponList.Padding = UDim.new(0, 6)
+weaponList.Parent = weaponBar
+
+local hintLabel = Instance.new("TextLabel")
+hintLabel.Name = "KeyHints"
+hintLabel.AnchorPoint = Vector2.new(0.5, 1)
+hintLabel.Position = UDim2.fromScale(0.5, 1)
+hintLabel.Size = UDim2.new(0, 520, 0, 18)
+hintLabel.BackgroundTransparency = 1
+hintLabel.Font = UITheme.Fonts.Body
+hintLabel.TextSize = 11
+hintLabel.TextColor3 = UITheme.Colors.TextPrimary
+hintLabel.TextStrokeColor3 = Color3.fromRGB(12, 16, 26)
+hintLabel.TextStrokeTransparency = 0.25
+hintLabel.Text = "A/D คลาน · Space ค้างโดด · 1/2/3 เปลี่ยนอาวุธ · Scroll ซูม · คลิกซ้ายค้างยิง"
+hintLabel.Parent = bottomDock
+
+-- Touch-only action buttons (kept clear of default Roblox thumbstick!)
+local touchControls = Instance.new("Frame")
+touchControls.Name = "TouchControls"
+touchControls.AnchorPoint = Vector2.new(1, 1)
+touchControls.Position = UDim2.new(1, -12, 1, -20)
+touchControls.Size = UDim2.fromOffset(210, 60)
+touchControls.BackgroundTransparency = 1
+touchControls.Visible = false
+touchControls.Parent = hudRoot
+
+local touchList = Instance.new("UIListLayout")
+touchList.FillDirection = Enum.FillDirection.Horizontal
+touchList.HorizontalAlignment = Enum.HorizontalAlignment.Right
+touchList.VerticalAlignment = Enum.VerticalAlignment.Bottom
+touchList.Padding = UDim.new(0, 10)
+touchList.Parent = touchControls
+
+local jumpBtn = Instance.new("TextButton")
+jumpBtn.Name = "JumpBtn"
+jumpBtn.Size = UDim2.fromOffset(88, 56)
+jumpBtn.BackgroundColor3 = UITheme.Colors.AccentMint
+jumpBtn.Font = UITheme.Fonts.Display
+jumpBtn.TextSize = 22
+jumpBtn.TextColor3 = UITheme.Colors.TextPrimary
+jumpBtn.Text = "โดด"
+jumpBtn.Parent = touchControls
+UITheme.addCorner(jumpBtn, UITheme.Radii.Large)
+
+local fireBtn = Instance.new("TextButton")
+fireBtn.Name = "FireBtn"
+fireBtn.Size = UDim2.fromOffset(108, 56)
+fireBtn.BackgroundColor3 = UITheme.Colors.AccentOrange
+fireBtn.Font = UITheme.Fonts.Display
+fireBtn.TextSize = 23
+fireBtn.TextColor3 = UITheme.Colors.TextPrimary
+fireBtn.Text = "บึ้ม!"
+fireBtn.Parent = touchControls
+UITheme.addCorner(fireBtn, UITheme.Radii.Large)
+
+-- Build Weapon Buttons cleanly with active tween pop!
+local weaponButtons: { [string]: TextButton } = {}
+local activeBtnTweens: { [string]: Tween } = {}
+
+local function refreshWeaponUI()
+	local meta = UITheme.WeaponsMeta[currentWeapon]
+	if meta then
+		fireBtn.Text = meta.Short
+		fireBtn.BackgroundColor3 = meta.Color
+	end
+	for _, wName in Config.WEAPONS do
+		local btn = weaponButtons[wName]
+		local wm = UITheme.WeaponsMeta[wName]
+		local selected = (wName == currentWeapon)
+		if btn and wm then
+			if activeBtnTweens[wName] then
+				activeBtnTweens[wName]:Cancel()
+			end
+			local targetBg = if selected then wm.Color else UITheme.Colors.SurfaceElevated
+			local targetStroke = btn:FindFirstChildOfClass("UIStroke")
+			if targetStroke then
+				targetStroke.Transparency = if selected then 0 else 0.72
+				targetStroke.Color = if selected then UITheme.Colors.TextPrimary else UITheme.Colors.Stroke
+			end
+			if GuiService.ReducedMotionEnabled then
+				btn.BackgroundColor3 = targetBg
+			else
+				local tw = TweenService:Create(btn, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					BackgroundColor3 = targetBg,
+				})
+				activeBtnTweens[wName] = tw
+				tw:Play()
+			end
+		end
+	end
+end
+
+local function selectWeapon(wName: string)
+	if currentWeapon == wName or not UITheme.WeaponsMeta[wName] then
+		return
+	end
+	currentWeapon = wName
+	isCharging = false
+	chargePower = 0
+	barBg.Visible = false
+	chargeLabel.Text = ""
+	addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.4)
+	selectWeaponRemote:FireServer(wName)
+	refreshWeaponUI()
+end
+
+for _, wName in Config.WEAPONS do
+	local wm = UITheme.WeaponsMeta[wName]
+	local btn = Instance.new("TextButton")
+	btn.Name = wName .. "Btn"
+	btn.Size = UDim2.fromOffset(104, 34)
+	btn.BackgroundColor3 = UITheme.Colors.SurfaceElevated
+	btn.Font = UITheme.Fonts.Body
+	btn.TextSize = 12
+	btn.TextColor3 = UITheme.Colors.TextPrimary
+	btn.Text = string.format("[%s] %s", wm.Key, wm.Label)
+	btn.AutoButtonColor = false
+	btn.Parent = weaponBar
+	UITheme.addCorner(btn, UITheme.Radii.Small)
+	UITheme.addStroke(btn, UITheme.Colors.Stroke, 1.5, 0.72)
+	btn.Activated:Connect(function()
+		selectWeapon(wName)
+	end)
+	weaponButtons[wName] = btn
+end
+refreshWeaponUI()
+
+-- Responsive composition + PreferredInput awareness (per roblox-ui skill!)
+local function applyResponsiveLayout()
+	local narrow = hudRoot.AbsoluteSize.X < UITheme.Breakpoints.NarrowWidth
+	titleBadge.Visible = not narrow -- keep narrow phone header uncluttered!
+	windWidget.Size = if narrow then UDim2.fromOffset(180, 44) else UDim2.fromOffset(216, 46)
+	weaponBar.Size = if narrow then UDim2.fromOffset(304, 42) else UDim2.fromOffset(336, 44)
+	for _, wName in Config.WEAPONS do
+		local btn = weaponButtons[wName]
+		if btn then
+			btn.Size = if narrow then UDim2.fromOffset(92, 32) else UDim2.fromOffset(104, 34)
+		end
+	end
+end
+
+local function applyInputMode()
+	local pref = UserInputService.PreferredInput
+	local isTouch = (pref == Enum.PreferredInput.Touch)
+	touchControls.Visible = isTouch
+	hintLabel.Visible = not isTouch
+	bottomDock.Position = if isTouch then UDim2.new(0.42, 0, 1, -8) else UDim2.new(0.5, 0, 1, -8)
+end
+
+hudRoot:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyResponsiveLayout)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyInputMode)
+applyResponsiveLayout()
+applyInputMode()
+
+-- ==========================================================
+-- World-Space Aiming Reticle, Charge Wedge & Jump Arc
+-- ==========================================================
+local crosshairModel = Instance.new("Model")
+crosshairModel.Name = "WormsCrosshair"
+crosshairModel.Parent = fxFolder
+
+local crossRingWhite = makeFXPart(crosshairModel, Vector3.new(0.18, 3.4, 3.4), Color3.fromRGB(255, 255, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
+local crossRingRed = makeFXPart(crosshairModel, Vector3.new(0.22, 2.65, 2.65), Color3.fromRGB(240, 42, 42), Enum.Material.Neon, Enum.PartType.Cylinder)
+local crossCenter = makeFXPart(crosshairModel, Vector3.new(0.26, 1.4, 1.4), Color3.fromRGB(255, 255, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
+local crossDotRed = makeFXPart(crosshairModel, Vector3.new(0.30, 0.72, 0.72), Color3.fromRGB(240, 42, 42), Enum.Material.Neon, Enum.PartType.Cylinder)
+local crossTicks = {}
+for _ = 1, 4 do
+	table.insert(crossTicks, makeFXPart(crosshairModel, Vector3.new(1.15, 0.34, 0.34), Color3.fromRGB(245, 48, 48), Enum.Material.Neon))
+end
+
+local shortDots = {}
+for i = 1, Config.BAZOOKA.PREVIEW_DOTS do
+	local sz = math.max(0.35, 0.72 - i * 0.05)
+	table.insert(shortDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), Color3.fromRGB(255, 250, 210), Enum.Material.Neon, Enum.PartType.Ball, 0.2 + i * 0.1))
+end
+
+local jumpDots = {}
+for i = 1, Config.JUMP_CHARGE.PREVIEW_DOTS do
+	local sz = math.max(0.38, 0.86 - i * 0.045)
+	local col = UITheme.Colors.AccentMint:Lerp(Color3.fromRGB(170, 255, 255), i / Config.JUMP_CHARGE.PREVIEW_DOTS)
+	table.insert(jumpDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), col, Enum.Material.Neon, Enum.PartType.Ball, 1))
+end
+
+local batArcIndicator = makeFXPart(fxFolder, Vector3.new(Config.BAT.RANGE, 0.5, 0.5), UITheme.Colors.AccentGold, Enum.Material.Neon, Enum.PartType.Block, 1)
+
+local chargeSegs = {}
+local NUM_SEGS = 12
+for i = 1, NUM_SEGS do
+	local t = i / NUM_SEGS
+	local width = 0.75 + t * 1.45
+	local col = if t < 0.45
+		then Color3.fromRGB(92, 238, 86):Lerp(Color3.fromRGB(255, 224, 48), t / 0.45)
+		else Color3.fromRGB(255, 224, 48):Lerp(Color3.fromRGB(255, 44, 34), (t - 0.45) / 0.55)
+	table.insert(chargeSegs, makeFXPart(fxFolder, Vector3.new(0.72, width, 0.35), col, Enum.Material.Neon, Enum.PartType.Block, 1))
+end
+
+-- Ambient wind specks drifting across 2.5D plane
+local windSpecks = {}
+for _ = 1, 22 do
+	local sp = makeFXPart(fxFolder, Vector3.new(1.6, 0.16, 0.16), Color3.fromRGB(255, 255, 255), Enum.Material.Neon, Enum.PartType.Block, 0.55)
+	sp.Position = Vector3.new(math.random(-120, 120), math.random(-16, 48), Config.PLANE_Z + math.random(6, 12))
+	table.insert(windSpecks, sp)
+end
+
+-- ==========================================================
+-- Network FX Listeners
+-- ==========================================================
+explosionFXRemote.OnClientEvent:Connect(function(pos: Vector3, radius: number, _shooterId: number, damageHits: any, isWater: boolean?)
+	spawnCartoonExplosion(pos, radius, damageHits, isWater)
+end)
+
+feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any)
+	if kind == "backblast" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small)
+		spawnDustPuff(a, 5, Color3.fromRGB(245, 245, 248), 5.5, 2.5)
+		spawnDustPuff(a - b * 5.2, 4, Color3.fromRGB(215, 215, 222), 4.5, 2.0)
+	elseif kind == "bounce" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.8)
+		spawnDustPuff(a, 3, Color3.fromRGB(255, 232, 130), 3.2, 2.2)
+	elseif kind == "splash" and typeof(a) == "Vector3" then
+		spawnWaterSplash(a)
+	elseif kind == "bat_swing" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small)
+		local slash = makeFXPart(fxFolder, Vector3.new(10, 4.5, 0.4), Color3.fromRGB(255, 245, 165), Enum.Material.Neon, Enum.PartType.Block, 0.15)
+		slash.CFrame = CFrame.new(a + Vector3.new(0, 0, 2.0)) * CFrame.Angles(0, 0, math.atan2(b.Y, b.X))
+		TweenService:Create(slash, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(14, 0.8, 0.2),
+			Transparency = 1,
+		}):Play()
+		task.delay(0.24, function()
+			slash:Destroy()
+		end)
+	elseif kind == "bat_hit" and typeof(a) == "Vector3" and type(b) == "table" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.large * 0.85)
+		for _, hit in b do
+			if hit and hit.pos then
+				spawnFloatingPopup(hit.pos, hit.label or "โฮมรัน!", UITheme.Colors.AccentGold, 30)
+				spawnFloatingPopup(hit.pos + Vector3.new(0, 2.2, 0), string.format("-%d", hit.amount or 0), Color3.fromRGB(255, 82, 68), 24)
+			end
+		end
+	end
+end)
+
+rocketStateRemote.OnClientEvent:Connect(function(state: string, projId: number, pos: Vector3, model: Model?)
+	if state == "launch" and model then
+		trackedProjId = projId
+		trackedProjectile = model
 		holdPos = nil
-	elseif state == "explode" and rocketId == trackedRocketId then
-		trackedRocket = nil
+	elseif state == "explode" and projId == trackedProjId then
+		trackedProjectile = nil
 		holdPos = pos
 		holdUntil = os.clock() + Config.CAMERA_ROCKET_HOLD
 	end
 end)
 
 -- ==========================================================
--- Input & Aiming
+-- Input: Charge Jump (Space), Fire (LMB/Touch), Weapon Keys (1/2/3), Zoom
 -- ==========================================================
 local function beginJumpCharge()
 	if isJumpCharging then
@@ -487,15 +770,11 @@ local function beginJumpCharge()
 	local char = player.Character
 	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not humanoid or not hrp or humanoid.Health <= 0 then
-		return
-	end
-	if humanoid.FloorMaterial == Enum.Material.Air then
+	if not humanoid or not hrp or humanoid.Health <= 0 or humanoid.FloorMaterial == Enum.Material.Air then
 		return
 	end
 	isJumpCharging = true
 	jumpCharge = Config.JUMP_CHARGE.MIN_POWER
-	-- Stop horizontal movement immediately!
 	humanoid.WalkSpeed = 0
 	local v = hrp.AssemblyLinearVelocity
 	hrp.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
@@ -514,8 +793,9 @@ local function releaseJumpCharge()
 		dot.Transparency = 1
 	end
 	if not isCharging then
-		barFill.Size = UDim2.new(0, 0, 1, 0)
-		barLabel.Text = ""
+		barBg.Visible = false
+		barFill.Size = UDim2.fromScale(0, 1)
+		chargeLabel.Text = ""
 	end
 
 	local char = player.Character
@@ -524,11 +804,14 @@ local function releaseJumpCharge()
 	if not humanoid or not hrp or humanoid.Health <= 0 then
 		return
 	end
+
 	local cfg = Config.JUMP_CHARGE
 	local vx = facingDir * (cfg.MIN_VX + (cfg.MAX_VX - cfg.MIN_VX) * power)
 	local vy = cfg.MIN_VY + (cfg.MAX_VY - cfg.MIN_VY) * power
 
-	-- Orient Avatar toward facing direction and launch cleanly along exact parabola!
+	spawnDustPuff(Vector3.new(hrp.Position.X, hrp.Position.Y - 1.5, Config.PLANE_Z), 5, Color3.fromRGB(224, 214, 186), 4.5, 1.5)
+	addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.6)
+
 	hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + Vector3.new(facingDir, 0, 0))
 	humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 	hrp.AssemblyLinearVelocity = Vector3.new(vx, vy, 0)
@@ -537,12 +820,6 @@ local function releaseJumpCharge()
 	leapStartTime = os.clock()
 	leapLastY = vy
 end
-
--- Keep horizontal velocity EXACT during a charge leap so Roblox Humanoid air-braking can't ruin the arc!
-local leapRayParams = RaycastParams.new()
-leapRayParams.FilterType = Enum.RaycastFilterType.Include
-leapRayParams.FilterDescendantsInstances = { workspace.Terrain }
-leapRayParams.IgnoreWater = true
 
 RunService.PreSimulation:Connect(function()
 	if not leapActive then
@@ -558,30 +835,24 @@ RunService.PreSimulation:Connect(function()
 
 	local elapsed = os.clock() - leapStartTime
 	local vel = hrp.AssemblyLinearVelocity
-
-	-- Stop tracking when we land back on terrain
 	if elapsed > 0.16 and humanoid.FloorMaterial ~= Enum.Material.Air then
 		leapActive = false
+		spawnDustPuff(Vector3.new(hrp.Position.X, hrp.Position.Y - 1.5, Config.PLANE_Z), 6, Color3.fromRGB(205, 190, 155), 5.0, 1.6)
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.75)
 		return
 	end
-	-- Stop if hit by a blast knockback
 	if elapsed > 0.08 and (vel.Y > leapLastY + 14 or (math.abs(vel.X - leapVx) > 28 and math.abs(vel.X) > 2)) then
 		leapActive = false
 		return
 	end
-	-- Stop if colliding straight into a cliff/wall ahead
-	local wallHit = workspace:Raycast(hrp.Position, Vector3.new(facingDir * 2.2, 0, 0), leapRayParams)
-	if wallHit then
+	if workspace:Raycast(hrp.Position, Vector3.new(facingDir * 2.2, 0, 0), terrainRayParams) then
 		leapActive = false
 		return
 	end
-
-	-- Preserve exact horizontal leap speed (prevents Humanoid air-controller damping!)
 	hrp.AssemblyLinearVelocity = Vector3.new(leapVx, vel.Y, 0)
 	leapLastY = vel.Y
 end)
 
--- Override Space to become hold-to-charge forward jump (sinks default vertical Jump)
 ContextActionService:BindAction("BoomChargeJump", function(_name, inputState)
 	if inputState == Enum.UserInputState.Begin then
 		beginJumpCharge()
@@ -591,28 +862,27 @@ ContextActionService:BindAction("BoomChargeJump", function(_name, inputState)
 	return Enum.ContextActionResult.Sink
 end, false, Enum.KeyCode.Space)
 
-jumpBtn.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch then
-		beginJumpCharge()
+local function beginFireCharge()
+	if currentWeapon == "Bat" then
+		fireRemote:FireServer(aimDir, 1)
+		return
 	end
-end)
-jumpBtn.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch then
-		releaseJumpCharge()
-	end
-end)
+	isCharging = true
+	chargePower = if currentWeapon == "Grenade" then Config.GRENADE.MIN_POWER else Config.BAZOOKA.MIN_POWER
+end
 
 local function releaseShot()
 	if not isCharging then
 		return
 	end
 	isCharging = false
-	local powerToSend = math.max(Config.BAZOOKA.MIN_POWER, chargePower)
-	fireRemote:FireServer(aimDir, powerToSend)
+	local minP = if currentWeapon == "Grenade" then Config.GRENADE.MIN_POWER else Config.BAZOOKA.MIN_POWER
+	fireRemote:FireServer(aimDir, math.max(minP, chargePower))
 	chargePower = 0
 	if not isJumpCharging then
-		barFill.Size = UDim2.new(0, 0, 1, 0)
-		barLabel.Text = ""
+		barBg.Visible = false
+		barFill.Size = UDim2.fromScale(0, 1)
+		chargeLabel.Text = ""
 	end
 end
 
@@ -621,8 +891,13 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		isCharging = true
-		chargePower = Config.BAZOOKA.MIN_POWER
+		beginFireCharge()
+	elseif input.KeyCode == Enum.KeyCode.One then
+		selectWeapon("Bazooka")
+	elseif input.KeyCode == Enum.KeyCode.Two then
+		selectWeapon("Grenade")
+	elseif input.KeyCode == Enum.KeyCode.Three then
+		selectWeapon("Bat")
 	end
 end)
 
@@ -632,7 +907,6 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
--- Scroll wheel zoom (tight close-up <-> full-island tactical overview!)
 UserInputService.InputChanged:Connect(function(input, gameProcessed)
 	if gameProcessed then
 		return
@@ -644,13 +918,22 @@ end)
 
 fireBtn.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch then
-		isCharging = true
-		chargePower = Config.BAZOOKA.MIN_POWER
+		beginFireCharge()
 	end
 end)
 fireBtn.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch then
 		releaseShot()
+	end
+end)
+jumpBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		beginJumpCharge()
+	end
+end)
+jumpBtn.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		releaseJumpCharge()
 	end
 end)
 
@@ -679,9 +962,8 @@ UserInputService.TouchMoved:Connect(function(touch, gameProcessed)
 	end
 end)
 
--- Instant client-side bazooka rotation (mirrors WeaponService world-space C0 math)
-local function applyLocalBazookaAim(char: Model, hrp: BasePart)
-	local model = char:FindFirstChild("BoomBazooka")
+local function applyLocalWeaponAim(char: Model, hrp: BasePart)
+	local model = char:FindFirstChild("BoomWeapon")
 	local pivot = model and model:FindFirstChild("Pivot")
 	local motor = pivot and pivot:FindFirstChild("AimMotor") :: Motor6D?
 	if motor then
@@ -693,11 +975,11 @@ local function applyLocalBazookaAim(char: Model, hrp: BasePart)
 end
 
 -- ==========================================================
--- Belly-Crawl Inchworm Movement (Motor6D + AnimationConstraint!)
+-- Belly-Crawl Rig (Motor6D + AnimationConstraint) + Ground Contact Shadows
 -- ==========================================================
 type RigJoint = {
 	inst: Instance,
-	kind: string, -- "Motor6D" | "AnimationConstraint"
+	kind: string,
 	baseCF: CFrame,
 }
 
@@ -705,8 +987,8 @@ type WormAnimState = {
 	phase: number,
 	root: RigJoint?,
 	neck: RigJoint?,
+	shadow: Part?,
 	airTime: number,
-	logged: boolean,
 }
 local wormStates: { [Model]: WormAnimState } = {}
 
@@ -725,10 +1007,9 @@ end
 local function getJointCF(j: RigJoint): CFrame
 	if j.kind == "Motor6D" then
 		return (j.inst :: Motor6D).C0
-	else
-		local att = (j.inst :: AnimationConstraint).Attachment0
-		return if att then att.CFrame else j.baseCF
 	end
+	local att = (j.inst :: AnimationConstraint).Attachment0
+	return if att then att.CFrame else j.baseCF
 end
 
 local function setJointCF(j: RigJoint, cf: CFrame)
@@ -746,16 +1027,12 @@ local function findRootJoint(char: Model): RigJoint?
 	local lower = char:FindFirstChild("LowerTorso")
 	if lower then
 		local r = wrapJoint(lower:FindFirstChild("Root"))
-		if r then
-			return r
-		end
+		if r then return r end
 	end
 	local hrp = char:FindFirstChild("HumanoidRootPart")
 	if hrp then
 		local r = wrapJoint(hrp:FindFirstChild("RootJoint"))
-		if r then
-			return r
-		end
+		if r then return r end
 	end
 	for _, desc in char:GetDescendants() do
 		if (desc.Name == "Root" or desc.Name == "RootJoint") and (desc:IsA("Motor6D") or desc:IsA("AnimationConstraint")) then
@@ -769,16 +1046,12 @@ local function findNeckJoint(char: Model): RigJoint?
 	local head = char:FindFirstChild("Head")
 	if head then
 		local n = wrapJoint(head:FindFirstChild("Neck"))
-		if n then
-			return n
-		end
+		if n then return n end
 	end
 	local torso = char:FindFirstChild("Torso")
 	if torso then
 		local n = wrapJoint(torso:FindFirstChild("Neck"))
-		if n then
-			return n
-		end
+		if n then return n end
 	end
 	for _, desc in char:GetDescendants() do
 		if desc.Name == "Neck" and (desc:IsA("Motor6D") or desc:IsA("AnimationConstraint")) then
@@ -788,7 +1061,25 @@ local function findNeckJoint(char: Model): RigJoint?
 	return nil
 end
 
-local function updateWormMovement(dt: number)
+local function clearWormState(char: Model)
+	local st = wormStates[char]
+	if st then
+		if st.shadow then
+			st.shadow:Destroy()
+		end
+		wormStates[char] = nil
+	end
+end
+
+-- Character-scoped cleanup (per roblox-characters skill)
+for _, p in Players:GetPlayers() do
+	p.CharacterRemoving:Connect(clearWormState)
+end
+Players.PlayerAdded:Connect(function(p)
+	p.CharacterRemoving:Connect(clearWormState)
+end)
+
+local function updateWormMovementAndShadows(dt: number)
 	local mv = Config.MOVEMENT
 	local idlePitchRad = math.rad(mv.IDLE_PITCH_DEG)
 	local ampPitchRad = math.rad(mv.CRAWL_PITCH_AMP_DEG)
@@ -807,26 +1098,32 @@ local function updateWormMovement(dt: number)
 
 		local state = wormStates[char]
 		if not state then
+			local shadow = makeFXPart(fxFolder, Vector3.new(0.18, 4.4, 2.8), Color3.fromRGB(16, 22, 18), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 0.58)
 			state = {
 				phase = 0,
 				root = findRootJoint(char),
 				neck = findNeckJoint(char),
+				shadow = shadow,
 				airTime = 0,
-				logged = false,
 			}
 			wormStates[char] = state
 		else
-			if not state.root then
-				state.root = findRootJoint(char)
-			end
-			if not state.neck then
-				state.neck = findNeckJoint(char)
-			end
+			if not state.root then state.root = findRootJoint(char) end
+			if not state.neck then state.neck = findNeckJoint(char) end
 		end
 
-		if p == player and not state.logged and state.root then
-			state.logged = true
-			print("[BoomSquad] Worm rig ready -> root=" .. state.root.kind .. ":" .. state.root.inst:GetFullName())
+		-- Soft contact drop shadow directly beneath every Avatar (readability during jumps!)
+		if state.shadow then
+			local hit = workspace:Raycast(hrp.Position, Vector3.new(0, -45, 0), terrainRayParams)
+			if hit then
+				local dist = math.clamp(hrp.Position.Y - hit.Position.Y, 0, 35)
+				local shrink = math.clamp(1 - dist / 40, 0.35, 1)
+				state.shadow.CFrame = CFrame.new(hit.Position.X, hit.Position.Y + 0.14, Config.PLANE_Z) * CFrame.Angles(0, 0, math.rad(90))
+				state.shadow.Size = Vector3.new(0.14, 4.6 * shrink, 2.8 * shrink)
+				state.shadow.Transparency = math.clamp(0.54 + dist * 0.012, 0.54, 0.92)
+			else
+				state.shadow.Transparency = 1
+			end
 		end
 
 		local moveMag = humanoid.MoveDirection.Magnitude
@@ -837,7 +1134,6 @@ local function updateWormMovement(dt: number)
 			state.airTime += dt
 		end
 
-		-- Track facing direction from movement when NOT charging jump
 		if p == player and not isJumpCharging then
 			if humanoid.MoveDirection.X > 0.1 then
 				facingDir = 1
@@ -850,33 +1146,27 @@ local function updateWormMovement(dt: number)
 		local isCrawling = (not localJumpCharging) and moveMag > 0.1 and state.airTime < 0.35
 
 		if localJumpCharging then
-			-- Stop dead in place and coil up like a loaded spring!
 			state.phase = 0
 			humanoid.WalkSpeed = 0
 			local v = hrp.AssemblyLinearVelocity
 			hrp.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
-
 			if state.root then
 				local shiver = math.sin(os.clock() * 48) * 0.08 * jumpCharge
 				local yOff = mv.BELLY_Y_OFFSET - 0.16 + jumpCharge * 0.34
-				local pitch = -math.rad(idlePitchRad * 180 / math.pi + 8 + jumpCharge * 8)
+				local pitch = -math.rad(mv.IDLE_PITCH_DEG + 8 + jumpCharge * 8)
 				local targetCF = CFrame.new(shiver, yOff, 0.25 * jumpCharge) * CFrame.Angles(pitch, 0, 0) * state.root.baseCF
 				setJointCF(state.root, getJointCF(state.root):Lerp(targetCF, math.clamp(dt * 18, 0, 1)))
 			end
 			if state.neck then
-				local targetNeck = CFrame.Angles(headLiftRad + math.rad(12 * jumpCharge), 0, 0) * state.neck.baseCF
-				setJointCF(state.neck, getJointCF(state.neck):Lerp(targetNeck, math.clamp(dt * 16, 0, 1)))
+				setJointCF(state.neck, getJointCF(state.neck):Lerp(CFrame.Angles(headLiftRad + math.rad(12 * jumpCharge), 0, 0) * state.neck.baseCF, math.clamp(dt * 16, 0, 1)))
 			end
 		elseif isCrawling then
 			state.phase = (state.phase + dt * mv.CYCLE_HZ * math.pi * 2) % (math.pi * 2)
 			local s = math.sin(state.phase)
 			local arch = (s + 1) * 0.5
-
 			if p == player then
-				local push = 1 - arch
-				humanoid.WalkSpeed = mv.COIL_SPEED + (mv.SURGE_SPEED - mv.COIL_SPEED) * (push ^ 1.25)
+				humanoid.WalkSpeed = mv.COIL_SPEED + (mv.SURGE_SPEED - mv.COIL_SPEED) * ((1 - arch) ^ 1.25)
 			end
-
 			local animator = humanoid:FindFirstChildOfClass("Animator")
 			if animator then
 				for _, track in animator:GetPlayingAnimationTracks() do
@@ -886,19 +1176,14 @@ local function updateWormMovement(dt: number)
 					end
 				end
 			end
-
 			if state.root then
 				local yOff = mv.BELLY_Y_OFFSET + arch * mv.ARCH_Y_AMP
 				local zScoot = -s * 0.38
 				local pitch = -(idlePitchRad + s * ampPitchRad)
-				local targetCF = CFrame.new(0, yOff, zScoot) * CFrame.Angles(pitch, 0, 0) * state.root.baseCF
-				setJointCF(state.root, getJointCF(state.root):Lerp(targetCF, math.clamp(dt * 18, 0, 1)))
+				setJointCF(state.root, getJointCF(state.root):Lerp(CFrame.new(0, yOff, zScoot) * CFrame.Angles(pitch, 0, 0) * state.root.baseCF, math.clamp(dt * 18, 0, 1)))
 			end
-
 			if state.neck then
-				local nod = math.rad(s * 10)
-				local targetNeck = CFrame.Angles(headLiftRad + nod, 0, 0) * state.neck.baseCF
-				setJointCF(state.neck, getJointCF(state.neck):Lerp(targetNeck, math.clamp(dt * 14, 0, 1)))
+				setJointCF(state.neck, getJointCF(state.neck):Lerp(CFrame.Angles(headLiftRad + math.rad(s * 10), 0, 0) * state.neck.baseCF, math.clamp(dt * 14, 0, 1)))
 			end
 		else
 			state.phase = 0
@@ -908,20 +1193,18 @@ local function updateWormMovement(dt: number)
 			if state.root then
 				local targetPitch = if state.airTime > 0.35 then -math.rad(32) else -idlePitchRad
 				local targetY = if state.airTime > 0.35 then -0.5 else mv.BELLY_Y_OFFSET
-				local targetCF = CFrame.new(0, targetY, 0) * CFrame.Angles(targetPitch, 0, 0) * state.root.baseCF
-				setJointCF(state.root, getJointCF(state.root):Lerp(targetCF, math.clamp(dt * 10, 0, 1)))
+				setJointCF(state.root, getJointCF(state.root):Lerp(CFrame.new(0, targetY, 0) * CFrame.Angles(targetPitch, 0, 0) * state.root.baseCF, math.clamp(dt * 10, 0, 1)))
 			end
 			if state.neck then
 				local targetLift = if state.airTime > 0.35 then math.rad(20) else headLiftRad
-				local targetNeck = CFrame.Angles(targetLift, 0, 0) * state.neck.baseCF
-				setJointCF(state.neck, getJointCF(state.neck):Lerp(targetNeck, math.clamp(dt * 10, 0, 1)))
+				setJointCF(state.neck, getJointCF(state.neck):Lerp(CFrame.Angles(targetLift, 0, 0) * state.neck.baseCF, math.clamp(dt * 10, 0, 1)))
 			end
 		end
 	end
 
 	for char in wormStates do
 		if not char.Parent then
-			wormStates[char] = nil
+			clearWormState(char)
 		end
 	end
 end
@@ -932,51 +1215,44 @@ end
 RunService.RenderStepped:Connect(function(dt)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = Config.CAMERA_FOV
-	updateWormMovement(dt)
+	updateWormMovementAndShadows(dt)
 
 	local now = os.clock()
 	local wind = ReplicatedStorage:GetAttribute("Wind") or 0
 
-	-- Animate drifting background clouds & ambient wind specks!
+	-- Parallax clouds & gentle waterline foam shimmer (per game-visuals)
 	local backdrop = workspace:FindFirstChild("WormsBackdrop")
 	if backdrop then
-		local driftSpeed = if math.abs(wind) > 0.2 then wind * 0.45 else 2.2
+		local baseDrift = if math.abs(wind) > 0.2 then wind * 0.45 else 2.2
 		for _, child in backdrop:GetChildren() do
 			if child.Name == "Cloud" and child:IsA("Model") then
+				local factor = child:GetAttribute("DriftFactor") or 1
 				local p = child:GetPivot()
-				local nx = p.Position.X + driftSpeed * dt
-				if nx > 210 then
-					nx = -210
-				elseif nx < -210 then
-					nx = 210
-				end
+				local nx = p.Position.X + baseDrift * factor * dt
+				if nx > 215 then nx = -215 elseif nx < -215 then nx = 215 end
 				child:PivotTo(CFrame.new(nx, p.Position.Y, p.Position.Z))
+			elseif child.Name == "FoamWave" and child:IsA("BasePart") then
+				child.Position = Vector3.new(0, Config.WATER_TOP_Y + 0.2 + math.sin(now * 2.2) * 0.16, child.Position.Z)
 			end
 		end
 	end
+
 	for _, sp in windSpecks do
 		local p = sp.Position
-		local speed = wind * 1.4
-		local nx = p.X + speed * dt
-		if nx > 125 then
-			nx = -125
-		elseif nx < -125 then
-			nx = 125
-		end
+		local nx = p.X + wind * 1.4 * dt
+		if nx > 125 then nx = -125 elseif nx < -125 then nx = 125 end
 		sp.Position = Vector3.new(nx, p.Y, p.Z)
-		sp.Transparency = if math.abs(wind) > 0.8 then 0.5 else 0.92
+		sp.Transparency = if math.abs(wind) > 0.8 then 0.52 else 0.92
 		sp.Size = Vector3.new(math.clamp(math.abs(wind) * 0.22, 0.8, 3.6), 0.14, 0.14)
 	end
 
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 
-	-- Determine camera target: active rocket > explosion crater hold > player Avatar
 	local desiredFocus = camFocus
 	local desiredZ = targetCamZ
-
-	if trackedRocket and trackedRocket.Parent and trackedRocket.PrimaryPart then
-		local rp = trackedRocket.PrimaryPart.Position
+	if trackedProjectile and trackedProjectile.Parent and trackedProjectile.PrimaryPart then
+		local rp = trackedProjectile.PrimaryPart.Position
 		desiredFocus = Vector3.new(rp.X, math.max(rp.Y, -8), Config.PLANE_Z)
 		desiredZ = math.clamp(targetCamZ * 0.92, Config.CAMERA_MIN_Z + 12, 132)
 	elseif holdPos and now < holdUntil then
@@ -985,16 +1261,15 @@ RunService.RenderStepped:Connect(function(dt)
 		desiredFocus = Vector3.new(hrp.Position.X, math.max(hrp.Position.Y, -8) + Config.CAMERA_OFFSET_Y, Config.PLANE_Z)
 	end
 
-	local lerpRate = if trackedRocket then 7.5 else 4.5
-	camFocus = camFocus:Lerp(desiredFocus, math.clamp(dt * lerpRate, 0, 1))
-	currentCamZ = currentCamZ + (desiredZ - currentCamZ) * math.clamp(dt * 4, 0, 1)
+	camFocus = camFocus:Lerp(desiredFocus, math.clamp(dt * (if trackedProjectile then 7.5 else 4.5), 0, 1))
+	zoomPunch = math.max(0, zoomPunch - dt * 18)
+	currentCamZ = currentCamZ + ((desiredZ - zoomPunch) - currentCamZ) * math.clamp(dt * 4.5, 0, 1)
 
 	if hrp and char then
-		if not UserInputService.TouchEnabled then
+		if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
 			updateAimFromScreenPos(UserInputService:GetMouseLocation(), hrp.Position)
 		end
-
-		applyLocalBazookaAim(char, hrp)
+		applyLocalWeaponAim(char, hrp)
 		if now - lastAimSend > 0.1 then
 			lastAimSend = now
 			aimUpdateRemote:FireServer(aimDir)
@@ -1002,11 +1277,11 @@ RunService.RenderStepped:Connect(function(dt)
 
 		if isJumpCharging then
 			jumpCharge = math.min(1, jumpCharge + Config.JUMP_CHARGE.CHARGE_RATE * dt)
-			barFill.Size = UDim2.new(jumpCharge, 0, 1, 0)
-			barFill.BackgroundColor3 = Color3.fromRGB(56, 238, 168):Lerp(Color3.fromRGB(165, 255, 110), jumpCharge)
-			barLabel.Text = string.format("แรงโดด %d%%", math.floor(jumpCharge * 100 + 0.5))
+			barBg.Visible = true
+			barFill.Size = UDim2.fromScale(jumpCharge, 1)
+			barFill.BackgroundColor3 = UITheme.Colors.AccentMint:Lerp(UITheme.Colors.AccentLime, jumpCharge)
+			chargeLabel.Text = string.format("แรงโดด %d%%", math.floor(jumpCharge * 100 + 0.5))
 
-			-- Draw exact parabolic forward leap preview arc (clipped cleanly at terrain impact!)
 			local jcfg = Config.JUMP_CHARGE
 			local power = math.clamp(jumpCharge, jcfg.MIN_POWER, 1)
 			local vx = facingDir * (jcfg.MIN_VX + (jcfg.MAX_VX - jcfg.MIN_VX) * power)
@@ -1019,12 +1294,8 @@ RunService.RenderStepped:Connect(function(dt)
 					dot.Transparency = 1
 				else
 					local t = i * jcfg.PREVIEW_STEP
-					local pt = Vector3.new(
-						hrp.Position.X + vx * t,
-						hrp.Position.Y + vy * t - 0.5 * g * t * t,
-						Config.PLANE_Z
-					)
-					local segHit = workspace:Raycast(prevPt, pt - prevPt, leapRayParams)
+					local pt = Vector3.new(hrp.Position.X + vx * t, hrp.Position.Y + vy * t - 0.5 * g * t * t, Config.PLANE_Z)
+					local segHit = workspace:Raycast(prevPt, pt - prevPt, terrainRayParams)
 					if segHit then
 						dot.Position = Vector3.new(segHit.Position.X, segHit.Position.Y + 0.6, Config.PLANE_Z + 1.2)
 						dot.Transparency = 0.05
@@ -1041,44 +1312,63 @@ RunService.RenderStepped:Connect(function(dt)
 				dot.Transparency = 1
 			end
 			if isCharging then
-				chargePower = math.min(1, chargePower + Config.BAZOOKA.CHARGE_RATE * dt)
-				barFill.Size = UDim2.new(chargePower, 0, 1, 0)
+				local rate = if currentWeapon == "Grenade" then Config.GRENADE.CHARGE_RATE else Config.BAZOOKA.CHARGE_RATE
+				chargePower = math.min(1, chargePower + rate * dt)
+				barBg.Visible = true
+				barFill.Size = UDim2.fromScale(chargePower, 1)
 				barFill.BackgroundColor3 = Color3.fromRGB(255, math.floor(220 - chargePower * 165), 40)
-				barLabel.Text = string.format("แรงยิง %d%%", math.floor(chargePower * 100 + 0.5))
+				chargeLabel.Text = string.format("แรง%s %d%%", if currentWeapon == "Grenade" then "โยน" else "ยิง", math.floor(chargePower * 100 + 0.5))
 			end
 		end
 
 		local shoulderPos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z + 1.5)
 		local aimAngle = math.atan2(aimDir.Y, aimDir.X)
 
-		-- Position classic Worms orbiting bullseye crosshair
+		-- Crosshair (hidden for Bat, replaced with golden swing range bar!)
+		local isBat = (currentWeapon == "Bat")
 		local chPos = shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0) * Config.BAZOOKA.AIM_CROSSHAIR_DIST
-		local spin = now * 1.6
-		crossRingWhite.CFrame = CFrame.new(chPos) * CFrame.Angles(0, math.rad(90), 0)
-		crossRingRed.CFrame = CFrame.new(chPos + Vector3.new(0, 0, 0.06)) * CFrame.Angles(0, math.rad(90), 0)
-		crossCenter.CFrame = CFrame.new(chPos + Vector3.new(0, 0, 0.12)) * CFrame.Angles(0, math.rad(90), 0)
-		crossDotRed.CFrame = CFrame.new(chPos + Vector3.new(0, 0, 0.18)) * CFrame.Angles(0, math.rad(90), 0)
-		for i, tick in crossTicks do
-			local a = spin + (i - 1) * (math.pi * 0.5)
-			local tp = chPos + Vector3.new(math.cos(a) * 2.05, math.sin(a) * 2.05, 0.15)
-			tick.CFrame = CFrame.new(tp) * CFrame.Angles(0, 0, a)
+		local ringColor = if currentWeapon == "Grenade" then Color3.fromRGB(92, 224, 96) else Color3.fromRGB(240, 42, 42)
+		crossRingRed.Color = ringColor
+		crossDotRed.Color = ringColor
+		for _, tk in crossTicks do
+			tk.Color = ringColor
+			tk.Transparency = if isBat then 1 else 0
+		end
+		crossRingWhite.Transparency = if isBat then 1 else 0
+		crossRingRed.Transparency = if isBat then 1 else 0
+		crossCenter.Transparency = if isBat then 1 else 0
+		crossDotRed.Transparency = if isBat then 1 else 0
+
+		if isBat then
+			local bAim = Vector3.new(aimDir.X, math.max(-0.2, aimDir.Y), 0).Unit
+			batArcIndicator.CFrame = CFrame.new(shoulderPos + bAim * (Config.BAT.RANGE * 0.5)) * CFrame.Angles(0, 0, math.atan2(bAim.Y, bAim.X))
+			batArcIndicator.Transparency = 0.45
+		else
+			batArcIndicator.Transparency = 1
+			local spin = now * 1.6
+			crossRingWhite.CFrame = CFrame.new(chPos) * CFrame.Angles(0, math.rad(90), 0)
+			crossRingRed.CFrame = CFrame.new(chPos + Vector3.new(0, 0, 0.06)) * CFrame.Angles(0, math.rad(90), 0)
+			crossCenter.CFrame = CFrame.new(chPos + Vector3.new(0, 0, 0.12)) * CFrame.Angles(0, math.rad(90), 0)
+			crossDotRed.CFrame = CFrame.new(chPos + Vector3.new(0, 0, 0.18)) * CFrame.Angles(0, math.rad(90), 0)
+			for i, tk in crossTicks do
+				local a = spin + (i - 1) * (math.pi * 0.5)
+				tk.CFrame = CFrame.new(chPos + Vector3.new(math.cos(a) * 2.05, math.sin(a) * 2.05, 0.15)) * CFrame.Angles(0, 0, a)
+			end
 		end
 
-		-- Draw short subtle barrel preview dots (only when not charging)
 		for i, dot in shortDots do
-			if isCharging then
+			if isCharging or isBat then
 				dot.Transparency = 1
 			else
-				local d = 4.6 + i * 1.8
-				dot.Position = shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0) * d
+				dot.Position = shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0) * (4.6 + i * 1.8)
+				dot.Color = if currentWeapon == "Grenade" then Color3.fromRGB(165, 255, 155) else Color3.fromRGB(255, 250, 210)
 				dot.Transparency = 0.2 + i * 0.11
 			end
 		end
 
-		-- Classic Worms expanding color-graded charge wedge straight out of the barrel!
 		for i, seg in chargeSegs do
 			local threshold = i / NUM_SEGS
-			if isCharging and chargePower >= threshold - (1 / NUM_SEGS) then
+			if isCharging and not isBat and chargePower >= threshold - (1 / NUM_SEGS) then
 				local d = 4.2 + i * 0.92
 				seg.CFrame = CFrame.new(shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0.2) * d) * CFrame.Angles(0, 0, aimAngle)
 				seg.Transparency = 0.06
@@ -1088,17 +1378,22 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	-- Crisp explosion screen shake
+	-- Trauma-based decaying screen shake using summed sines + roll (per game-feel skill!)
 	local shakeOffset = Vector3.zero
-	if shakeIntensity > 0.02 then
+	local shakeRoll = 0
+	if trauma > 0.001 then
+		trauma = math.max(0, trauma - Config.FEEDBACK.SHAKE_DECAY * dt)
+		local shake = trauma * trauma
+		shakeTime += dt * 32
+		local maxOff = Config.FEEDBACK.MAX_OFFSET
 		shakeOffset = Vector3.new(
-			(math.random() - 0.5) * 2 * shakeIntensity,
-			(math.random() - 0.5) * 2 * shakeIntensity,
+			math.sin(shakeTime * 1.7) * maxOff * shake,
+			math.sin(shakeTime * 2.3) * maxOff * shake,
 			0
 		)
-		shakeIntensity = math.max(0, shakeIntensity - dt * 8)
+		shakeRoll = math.rad(Config.FEEDBACK.MAX_ROLL_DEG) * shake * math.sin(shakeTime * 1.1)
 	end
 
 	local camPos = Vector3.new(camFocus.X, camFocus.Y, Config.PLANE_Z + currentCamZ) + shakeOffset
-	camera.CFrame = CFrame.lookAt(camPos, camFocus + shakeOffset)
+	camera.CFrame = CFrame.lookAt(camPos, camFocus + shakeOffset) * CFrame.Angles(0, 0, shakeRoll)
 end)

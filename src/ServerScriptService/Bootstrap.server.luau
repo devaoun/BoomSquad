@@ -26,8 +26,10 @@ local function ensureRemote(name: string): RemoteEvent
 end
 
 local fireRemote = ensureRemote(Config.REMOTE_FIRE)
+local selectWeaponRemote = ensureRemote(Config.REMOTE_SELECT_WEAPON)
 local resetRemote = ensureRemote(Config.REMOTE_RESET)
 local explosionFXRemote = ensureRemote(Config.REMOTE_EXPLOSION_FX)
+local feedbackFXRemote = ensureRemote(Config.REMOTE_FEEDBACK_FX)
 local rocketStateRemote = ensureRemote(Config.REMOTE_ROCKET_STATE)
 local aimUpdateRemote = ensureRemote(Config.REMOTE_AIM_UPDATE)
 
@@ -46,9 +48,9 @@ rollWind()
 
 -- Build sculpted Worms-style diorama island before players spawn
 TerrainService.buildIsland()
-WeaponService.init(explosionFXRemote, rocketStateRemote)
+WeaponService.init(explosionFXRemote, feedbackFXRemote, rocketStateRemote)
 
--- Invisible SpawnLocation high above the island so players never spawn inside rock for a frame
+-- Invisible ghost SpawnLocation (CanCollide/CanQuery/CanTouch ALL false per roblox-physics!)
 local spawnLoc = Instance.new("SpawnLocation")
 spawnLoc.Name = "SafeSpawn"
 spawnLoc.Size = Vector3.new(6, 1, 6)
@@ -66,27 +68,31 @@ if decal then
 end
 spawnLoc.Parent = workspace
 
--- Raycast straight down to place players cleanly on the sculpted grass surface
+-- Reused terrain spawn raycast params
+local spawnRayParams = RaycastParams.new()
+spawnRayParams.FilterType = Enum.RaycastFilterType.Include
+spawnRayParams.FilterDescendantsInstances = { workspace.Terrain }
+spawnRayParams.IgnoreWater = true
+
 local spawnXs = { -48, 48, -28, 28, 0 }
 local nextSpawnIndex = 1
 
 local function getSpawnPosition(): Vector3
 	local x = spawnXs[nextSpawnIndex]
 	nextSpawnIndex = (nextSpawnIndex % #spawnXs) + 1
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { workspace.Terrain }
-	params.IgnoreWater = true
-	local hit = workspace:Raycast(Vector3.new(x, 65, Config.PLANE_Z), Vector3.new(0, -100, 0), params)
+	local hit = workspace:Raycast(Vector3.new(x, 65, Config.PLANE_Z), Vector3.new(0, -100, 0), spawnRayParams)
 	local y = if hit then hit.Position.Y + 4.5 else Config.SPAWN_Y
 	return Vector3.new(x, y, Config.PLANE_Z)
 end
 
--- Crisp Worms-style overhead Name + HP bar tag (replaces default Roblox health bar)
-local function attachNameAndHealthTag(player: Player, character: Model)
+-- Crisp Worms-style overhead Name + HP bar tag (event-driven via HealthChanged)
+local function attachNameAndHealthTag(player: Player, character: Model, generation: number)
 	local head = character:WaitForChild("Head", 5) :: BasePart?
 	local humanoid = character:WaitForChild("Humanoid", 5) :: Humanoid?
-	if not head or not humanoid then
+	if not head or not humanoid or player.Character ~= character then
+		return
+	end
+	if player:GetAttribute("CharGen") ~= generation then
 		return
 	end
 
@@ -99,10 +105,10 @@ local function attachNameAndHealthTag(player: Player, character: Model)
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "WormsTag"
-	gui.Size = UDim2.new(0, 118, 0, 40)
-	gui.StudsOffset = Vector3.new(0, 2.8, 0)
+	gui.Size = UDim2.new(0, 122, 0, 42)
+	gui.StudsOffset = Vector3.new(0, 2.7, 0)
 	gui.AlwaysOnTop = true
-	gui.MaxDistance = 300
+	gui.MaxDistance = 320
 	gui.Parent = head
 
 	local nameLabel = Instance.new("TextLabel")
@@ -119,8 +125,8 @@ local function attachNameAndHealthTag(player: Player, character: Model)
 	local hpBg = Instance.new("Frame")
 	hpBg.AnchorPoint = Vector2.new(0.5, 0)
 	hpBg.Position = UDim2.new(0.5, 0, 0, 22)
-	hpBg.Size = UDim2.new(0, 74, 0, 14)
-	hpBg.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
+	hpBg.Size = UDim2.new(0, 76, 0, 15)
+	hpBg.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
 	hpBg.BorderSizePixel = 0
 	hpBg.Parent = gui
 
@@ -172,10 +178,18 @@ local function attachNameAndHealthTag(player: Player, character: Model)
 	refresh()
 end
 
+-- Per-player generation-guarded character binding (per roblox-characters skill)
+local charGens: { [number]: number } = {}
+local lastAimSync: { [number]: number } = {}
+
 local function setupCharacter(player: Player, character: Model)
+	local gen = (charGens[player.UserId] or 0) + 1
+	charGens[player.UserId] = gen
+	player:SetAttribute("CharGen", gen)
+
 	local hrp = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
 	local humanoid = character:WaitForChild("Humanoid", 5) :: Humanoid?
-	if not hrp then
+	if not hrp or player.Character ~= character or charGens[player.UserId] ~= gen then
 		return
 	end
 	if humanoid then
@@ -186,16 +200,17 @@ local function setupCharacter(player: Player, character: Model)
 	hrp.CFrame = CFrame.new(getSpawnPosition())
 	hrp.AssemblyLinearVelocity = Vector3.zero
 
-	task.spawn(attachNameAndHealthTag, player, character)
-	task.spawn(WeaponService.attachBazooka, character)
+	task.spawn(attachNameAndHealthTag, player, character, gen)
+	task.spawn(WeaponService.attachWeapon, character, WeaponService.getEquipped(player))
 end
 
 local function onPlayerAdded(player: Player)
+	player:SetAttribute("Weapon", WeaponService.getEquipped(player))
 	player.CharacterAdded:Connect(function(char)
 		setupCharacter(player, char)
 	end)
 	if player.Character then
-		task.spawn(setupCharacter, player, player.Character)
+		task.defer(setupCharacter, player, player.Character)
 	end
 end
 
@@ -203,6 +218,11 @@ Players.PlayerAdded:Connect(onPlayerAdded)
 for _, player in Players:GetPlayers() do
 	onPlayerAdded(player)
 end
+
+Players.PlayerRemoving:Connect(function(player)
+	charGens[player.UserId] = nil
+	lastAimSync[player.UserId] = nil
+end)
 
 -- Keep all characters locked on the 2.5D Z=0 plane & check water ring-outs
 RunService.Heartbeat:Connect(function()
@@ -218,7 +238,9 @@ RunService.Heartbeat:Connect(function()
 		end
 
 		if hrp.Position.Y <= Config.WATER_DEATH_Y then
+			local splashPos = Vector3.new(hrp.Position.X, Config.WATER_TOP_Y, Config.PLANE_Z)
 			humanoid.Health = 0
+			feedbackFXRemote:FireAllClients("splash", splashPos)
 			continue
 		end
 
@@ -234,10 +256,13 @@ end)
 
 -- Wire remotes
 fireRemote.OnServerEvent:Connect(function(player, aimDir, power)
-	WeaponService.fireBazooka(player, aimDir, power)
+	WeaponService.fire(player, aimDir, power)
 end)
 
-local lastAimSync: { [number]: number } = {}
+selectWeaponRemote.OnServerEvent:Connect(function(player, weaponName)
+	WeaponService.selectWeapon(player, weaponName)
+end)
+
 aimUpdateRemote.OnServerEvent:Connect(function(player, aimDir)
 	local now = os.clock()
 	if now - (lastAimSync[player.UserId] or 0) < 0.08 then
@@ -245,10 +270,6 @@ aimUpdateRemote.OnServerEvent:Connect(function(player, aimDir)
 	end
 	lastAimSync[player.UserId] = now
 	WeaponService.updateAim(player, aimDir)
-end)
-
-Players.PlayerRemoving:Connect(function(player)
-	lastAimSync[player.UserId] = nil
 end)
 
 local lastResetTime = 0
@@ -261,6 +282,8 @@ resetRemote.OnServerEvent:Connect(function(_player)
 	rollWind()
 	TerrainService.resetIsland()
 	for _, player in Players:GetPlayers() do
-		player:LoadCharacter()
+		task.spawn(function()
+			player:LoadCharacterAsync()
+		end)
 	end
 end)
