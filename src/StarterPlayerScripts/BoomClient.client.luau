@@ -9,6 +9,10 @@ local GuiService = game:GetService("GuiService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+local WeaponModels = require(Shared:WaitForChild("WeaponModels"))
+local LobbyConfig = require(Shared:WaitForChild("LobbyConfig"))
+local FinisherEffects = require(Shared:WaitForChild("FinisherEffects"))
+local SkinShowcaseModal = require(script.Parent:WaitForChild("SkinShowcaseModal"))
 
 local remotes = ReplicatedStorage:WaitForChild(Config.REMOTES_FOLDER)
 local fireRemote = remotes:WaitForChild(Config.REMOTE_FIRE) :: RemoteEvent
@@ -21,6 +25,9 @@ local aimUpdateRemote = remotes:WaitForChild(Config.REMOTE_AIM_UPDATE) :: Remote
 local utilityRemote = remotes:WaitForChild(Config.REMOTE_UTILITY) :: RemoteEvent
 
 local queueActionRemote = remotes:WaitForChild(Config.REMOTE_QUEUE_ACTION) :: RemoteEvent
+local shopActionRemote = remotes:WaitForChild(Config.REMOTE_SHOP_ACTION) :: RemoteEvent
+local getLobbyDataRF = remotes:WaitForChild(Config.REMOTE_GET_LOBBY_DATA) :: RemoteFunction
+local lobbyUpdatedRE = remotes:WaitForChild(Config.REMOTE_LOBBY_UPDATED) :: RemoteEvent
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -72,6 +79,10 @@ local lastWarpClear = true
 local lastWarpCheckTime = 0
 local localWarpNotice = ""
 local localWarpNoticeUntil = 0
+
+-- HomingRocket target lock state (beacon GUI created right after fxFolder below)
+local homingLockedPos: Vector2? = nil
+local lockBeaconGui: BillboardGui? = nil
 
 -- Realistic 4-beat baseball swing curve: Wind-up -> Explosive Strike -> Follow-through -> Recovery
 local function lerpNum(a: number, b: number, t: number): number
@@ -160,11 +171,20 @@ local trackedProjectile: Model? = nil
 local trackedProjId = 0
 local holdPos: Vector3? = nil
 local holdUntil = 0
+local activeRemoteKind: string? = nil -- "chicken" | "duck" | nil
+local lastChickenSteerSend = 0
+local fistSwingTimers: { [number]: number } = {}
+local shovelDigTimers: { [number]: number } = {}
+local recoilTimers: { [number]: number } = {}
+local hammerTimers: { [number]: number } = {}
+local remoteRaiseTimers: { [number]: number } = {}
+local fanGustTimers: { [number]: number } = {}
 
--- Reusable terrain query params (per roblox-physics)
+-- Reusable destructible island query params (per roblox-physics)
+local boomIsland = workspace:WaitForChild("BoomIsland", 10)
 local terrainRayParams = RaycastParams.new()
 terrainRayParams.FilterType = Enum.RaycastFilterType.Include
-terrainRayParams.FilterDescendantsInstances = { workspace.Terrain }
+terrainRayParams.FilterDescendantsInstances = if boomIsland then { boomIsland } else { workspace.Terrain }
 terrainRayParams.IgnoreWater = true
 
 -- Local FX container
@@ -267,11 +287,18 @@ local function spawnWaterSplash(pos: Vector3)
 	spawnFloatingPopup(pos + Vector3.new(0, 8, 2), "ตูม! ตกน้ำ!", Color3.fromRGB(115, 232, 255), 28)
 end
 
-local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: any, isWater: boolean?)
+local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: any, isWater: boolean?, expSkinId: string?)
 	if isWater then
 		spawnWaterSplash(pos)
 		return
 	end
+
+	local expDef = LobbyConfig.findById(LobbyConfig.EXPLOSION_CATALOG, expSkinId or "exp_classic") or LobbyConfig.EXPLOSION_CATALOG[1]
+	local coreCol = expDef.Core
+	local midCol = expDef.Mid
+	local ringCol = expDef.Ring
+	local smokeCol = expDef.Smoke
+	local sparkCol = expDef.Spark
 
 	-- Tier: large feedback bundle
 	addTrauma(Config.FEEDBACK.TIER_TRAUMA.large)
@@ -281,11 +308,11 @@ local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: a
 
 	-- 1) Flash core (subtle when ReducedMotionEnabled)
 	if not GuiService.ReducedMotionEnabled then
-		local core = makeFXPart(fxFolder, Vector3.new(2, 2, 2), Color3.fromRGB(255, 252, 198), Enum.Material.Neon, Enum.PartType.Ball, 0)
+		local core = makeFXPart(fxFolder, Vector3.new(2, 2, 2), coreCol, Enum.Material.Neon, Enum.PartType.Ball, 0)
 		core.Position = pos + Vector3.new(0, 0, 1.6)
 		TweenService:Create(core, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 			Size = Vector3.new(radius * 2.2, radius * 2.2, radius * 1.4),
-			Color = Color3.fromRGB(255, 118, 28),
+			Color = midCol,
 			Transparency = 1,
 		}):Play()
 		task.delay(0.32, function()
@@ -294,23 +321,24 @@ local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: a
 	end
 
 	-- 2) Crisp expanding shockwave ring
-	local ring = makeFXPart(fxFolder, Vector3.new(0.55, 2, 2), Color3.fromRGB(255, 214, 72), Enum.Material.Neon, Enum.PartType.Cylinder, 0.1)
+	local ring = makeFXPart(fxFolder, Vector3.new(0.55, 2, 2), ringCol, Enum.Material.Neon, Enum.PartType.Cylinder, 0.08)
 	ring.CFrame = CFrame.new(pos + Vector3.new(0, 0, 2.2)) * CFrame.Angles(0, math.rad(90), 0)
 	TweenService:Create(ring, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.2, radius * 3.2, radius * 3.2),
+		Size = Vector3.new(0.2, radius * 3.3, radius * 3.3),
 		Transparency = 1,
 	}):Play()
 	task.delay(0.46, function()
 		ring:Destroy()
 	end)
 
-	-- 3) Billowing cartoon dark-gray smoke cloud burst
+	-- 3) Billowing cartoon smoke cloud burst (tinted by Explosion Skin!)
+	local smokeLight = smokeCol:Lerp(Color3.fromRGB(235, 240, 248), 0.35)
 	for i = 1, 12 do
 		local ang = (i / 12) * math.pi * 2 + (math.random() - 0.5) * 0.35
 		local puff = makeFXPart(
 			fxFolder,
 			Vector3.new(3.6, 3.6, 3.6),
-			if i % 2 == 0 then Color3.fromRGB(64, 66, 72) else Color3.fromRGB(118, 122, 130),
+			if i % 2 == 0 then smokeCol else smokeLight,
 			Enum.Material.SmoothPlastic,
 			Enum.PartType.Ball,
 			0.1
@@ -328,12 +356,102 @@ local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: a
 		end)
 	end
 
-	-- 4) Flying cartoon dirt/rock/grass debris chunks
+	-- 4) UNIQUE 3D shape burst per Explosion Skin (not just color!)
+	local skinId = expDef.Id
+	if skinId == "exp_frost" then
+		-- Flying 3D ice crystal shards!
+		for i = 1, 10 do
+			local ang = (i / 10) * math.pi * 2 + math.random() * 0.25
+			local shard = makeFXPart(fxFolder, Vector3.new(0.9, 3.6, 0.9), if i % 2 == 0 then ringCol else coreCol, Enum.Material.Ice, Enum.PartType.Block, 0.08)
+			shard.CFrame = CFrame.new(pos + Vector3.new(0, 0, 2.2)) * CFrame.Angles(0, 0, ang - math.pi * 0.5)
+			TweenService:Create(shard, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * radius * 1.9, math.sin(ang) * radius * 1.9, 2.2)) * CFrame.Angles(0, math.rad(120), ang - math.pi * 0.5),
+				Size = Vector3.new(0.25, 1.2, 0.25),
+				Transparency = 1,
+			}):Play()
+			task.delay(0.58, function() shard:Destroy() end)
+		end
+	elseif skinId == "exp_toxic" then
+		-- Rising bubbling glowing acid spheres!
+		for i = 1, 10 do
+			local sz = 1.6 + math.random() * 1.8
+			local bub = makeFXPart(fxFolder, Vector3.new(sz, sz, sz), if i % 2 == 0 then midCol else coreCol, Enum.Material.Neon, Enum.PartType.Ball, 0.16)
+			bub.Position = pos + Vector3.new((math.random() - 0.5) * radius * 1.3, (math.random() - 0.5) * 4, 2.1)
+			TweenService:Create(bub, TweenInfo.new(0.85 + math.random() * 0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+				Position = bub.Position + Vector3.new((math.random() - 0.5) * 6, radius * 1.45 + 6, 0),
+				Size = Vector3.new(sz * 1.6, sz * 1.6, sz * 1.6),
+				Transparency = 1,
+			}):Play()
+			task.delay(1.2, function() bub:Destroy() end)
+		end
+	elseif skinId == "exp_sakura" then
+		-- Swirling flat pink cherry-blossom petals!
+		for i = 1, 16 do
+			local ang = (i / 16) * math.pi * 2 + math.random() * 0.3
+			local petal = makeFXPart(fxFolder, Vector3.new(2.2, 0.22, 1.2), if i % 2 == 0 then midCol else ringCol, Enum.Material.Neon, Enum.PartType.Block, 0.08)
+			petal.CFrame = CFrame.new(pos + Vector3.new(0, 0, 2.3)) * CFrame.Angles(math.random(), math.random(), ang)
+			TweenService:Create(petal, TweenInfo.new(0.95 + math.random() * 0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * radius * 1.75, math.sin(ang) * radius * 1.35 + 3, 2.3)) * CFrame.Angles(math.rad(190), math.rad(140), ang + math.rad(120)),
+				Transparency = 1,
+			}):Play()
+			task.delay(1.28, function() petal:Destroy() end)
+		end
+	elseif skinId == "exp_galaxy" then
+		-- Double tilted cosmic shockwave rings + shooting star beams!
+		for _, tilt in { math.rad(28), math.rad(-28) } do
+			local gRing = makeFXPart(fxFolder, Vector3.new(0.38, 2.2, 2.2), midCol, Enum.Material.Neon, Enum.PartType.Cylinder, 0.06)
+			gRing.CFrame = CFrame.new(pos + Vector3.new(0, 0, 2.3)) * CFrame.Angles(tilt, math.rad(90), 0)
+			TweenService:Create(gRing, TweenInfo.new(0.52, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Size = Vector3.new(0.18, radius * 3.8, radius * 3.8),
+				Transparency = 1,
+			}):Play()
+			task.delay(0.55, function() gRing:Destroy() end)
+		end
+		for i = 1, 8 do
+			local ang = (i / 8) * math.pi * 2
+			local beam = makeFXPart(fxFolder, Vector3.new(3.2, 0.42, 0.42), ringCol, Enum.Material.Neon, Enum.PartType.Block, 0.05)
+			beam.CFrame = CFrame.new(pos + Vector3.new(0, 0, 2.4)) * CFrame.Angles(0, 0, ang)
+			TweenService:Create(beam, TweenInfo.new(0.38, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * radius * 2.2, math.sin(ang) * radius * 2.2, 2.4)) * CFrame.Angles(0, 0, ang),
+				Size = Vector3.new(0.6, 0.14, 0.14),
+				Transparency = 1,
+			}):Play()
+			task.delay(0.4, function() beam:Destroy() end)
+		end
+	elseif skinId == "exp_gold" then
+		-- Spinning 3D jackpot gold coins exploding upward!
+		for i = 1, 12 do
+			local coin = makeFXPart(fxFolder, Vector3.new(0.35, 1.9, 1.9), Color3.fromRGB(255, 224, 58), Enum.Material.Metal, Enum.PartType.Cylinder, 0)
+			coin.CFrame = CFrame.new(pos + Vector3.new((math.random() - 0.5) * 4, 0.5, 2.2)) * CFrame.Angles(0, math.rad(90), 0)
+			local vx = (math.random() - 0.5) * radius * 2.4
+			local vy = radius * 1.15 + math.random() * 14
+			TweenService:Create(coin, TweenInfo.new(0.75 + math.random() * 0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				CFrame = CFrame.new(pos + Vector3.new(vx, vy, 2.3)) * CFrame.Angles(math.rad(180), math.rad(360), math.rad(90)),
+				Transparency = 1,
+			}):Play()
+			task.delay(1.05, function() coin:Destroy() end)
+		end
+	else
+		-- Classic crisp bright spark burst
+		for i = 1, 8 do
+			local ang = (i / 8) * math.pi * 2 + math.random() * 0.4
+			local spark = makeFXPart(fxFolder, Vector3.new(1.5, 0.38, 0.38), sparkCol, Enum.Material.Neon, Enum.PartType.Block, 0.05)
+			spark.CFrame = CFrame.new(pos + Vector3.new(0, 0, 2.3)) * CFrame.Angles(0, 0, ang)
+			TweenService:Create(spark, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * radius * 1.85, math.sin(ang) * radius * 1.85, 2.3)) * CFrame.Angles(0, 0, ang),
+				Size = Vector3.new(0.4, 0.14, 0.14),
+				Transparency = 1,
+			}):Play()
+			task.delay(0.36, function() spark:Destroy() end)
+		end
+	end
+
+	-- 5) Flying cartoon dirt/rock/grass debris chunks
 	local debrisColors = {
 		Color3.fromRGB(118, 78, 46),
 		Color3.fromRGB(92, 96, 104),
 		Color3.fromRGB(68, 178, 66),
-		Color3.fromRGB(255, 168, 48),
+		sparkCol,
 	}
 	for i = 1, 16 do
 		local sz = math.random(10, 22) * 0.1
@@ -385,105 +503,274 @@ topBar.Size = UDim2.new(1, -24, 0, 48)
 topBar.BackgroundTransparency = 1
 topBar.Parent = hudRoot
 
--- Title Badge (left)
+-- Title Badge (bottom-left so top-left stays completely clear for Roblox Chat!)
 local titleBadge = Instance.new("Frame")
 titleBadge.Name = "TitleBadge"
-titleBadge.AnchorPoint = Vector2.new(0, 0)
-titleBadge.Position = UDim2.fromOffset(0, 0)
-titleBadge.Size = UDim2.fromOffset(308, 44)
+titleBadge.AnchorPoint = Vector2.new(0, 1)
+titleBadge.Position = UDim2.new(0, 12, 1, -12)
+titleBadge.Size = UDim2.fromOffset(292, 34)
 titleBadge.BackgroundColor3 = UITheme.Colors.Surface
-titleBadge.BackgroundTransparency = 0.08
-titleBadge.Parent = topBar
-UITheme.addCorner(titleBadge, UITheme.Radii.Medium)
-UITheme.addStroke(titleBadge, UITheme.Colors.StrokeGold, 1.8, 0.3)
+titleBadge.BackgroundTransparency = 0.14
+titleBadge.Parent = hudRoot
+UITheme.addCorner(titleBadge, UITheme.Radii.Small)
+UITheme.addStroke(titleBadge, UITheme.Colors.StrokeGold, 1.4, 0.35)
 
 local titleText = Instance.new("TextLabel")
 titleText.Size = UDim2.fromScale(1, 1)
 titleText.BackgroundTransparency = 1
 titleText.Font = UITheme.Fonts.Display
-titleText.TextSize = 22
+titleText.TextSize = 15
 titleText.TextColor3 = UITheme.Colors.AccentGold
 titleText.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
-titleText.TextStrokeTransparency = 0.2
-titleText.Text = Config.GAME_TITLE
+titleText.TextStrokeTransparency = 0.72
+titleText.Text = Config.GAME_TITLE .. " · " .. (Config.MAP_LABEL or "ห้องซ้อม")
 titleText.Parent = titleBadge
 
--- Wind Widget (center)
+-- Compact Local Player Burn Status Chip (shown cleanly above bottom dock while burning!)
+local burnHudChip = Instance.new("Frame")
+burnHudChip.Name = "BurnHudChip"
+burnHudChip.AnchorPoint = Vector2.new(0.5, 1)
+burnHudChip.Position = UDim2.new(0.5, 0, 1, -92)
+burnHudChip.Size = UDim2.fromOffset(212, 34)
+burnHudChip.BackgroundColor3 = Color3.fromRGB(62, 18, 12)
+burnHudChip.BackgroundTransparency = 0.08
+burnHudChip.Visible = false
+burnHudChip.ZIndex = 20
+burnHudChip.Parent = hudRoot
+UITheme.addCorner(burnHudChip, UITheme.Radii.Pill)
+UITheme.addStroke(burnHudChip, Color3.fromRGB(255, 138, 36), 2.2, 0.05)
+
+local burnHudText = Instance.new("TextLabel")
+burnHudText.Size = UDim2.fromScale(1, 1)
+burnHudText.BackgroundTransparency = 1
+burnHudText.Font = UITheme.Fonts.Display
+burnHudText.TextSize = 16
+burnHudText.TextColor3 = Color3.fromRGB(255, 224, 108)
+burnHudText.TextStrokeColor3 = Color3.fromRGB(28, 10, 6)
+burnHudText.TextStrokeTransparency = 0.25
+burnHudText.Text = "🔥 กำลังเผาไหม้!"
+burnHudText.Parent = burnHudChip
+
+-- Cartoon Cloud Wind Indicator (swirling breeze icon + 4 chunky directional arrow levels; 0 = calm!)
 local windWidget = Instance.new("Frame")
 windWidget.Name = "WindWidget"
 windWidget.AnchorPoint = Vector2.new(0.5, 0)
-windWidget.Position = UDim2.new(0.5, 0, 0, 0)
-windWidget.Size = UDim2.fromOffset(248, 54)
-windWidget.BackgroundColor3 = UITheme.Colors.Surface
-windWidget.BackgroundTransparency = 0.08
+windWidget.Position = UDim2.new(0.5, 0, 0, -2)
+windWidget.Size = UDim2.fromOffset(224, 58)
+windWidget.BackgroundTransparency = 1
 windWidget.Parent = topBar
-UITheme.addCorner(windWidget, UITheme.Radii.Medium)
-UITheme.addStroke(windWidget, UITheme.Colors.Stroke, 1.8, 0.35)
+
+-- Fluffy cartoon cloud pill silhouette (pure overlapping rounded shapes, zero external textures!)
+local cloudBase = Instance.new("Frame")
+cloudBase.Name = "CloudShadow"
+cloudBase.AnchorPoint = Vector2.new(0.5, 0)
+cloudBase.Position = UDim2.new(0.5, 0, 0, 10)
+cloudBase.Size = UDim2.fromOffset(206, 36)
+cloudBase.BackgroundColor3 = Color3.fromRGB(186, 212, 238)
+cloudBase.BorderSizePixel = 0
+cloudBase.ZIndex = 1
+cloudBase.Parent = windWidget
+UITheme.addCorner(cloudBase, UITheme.Radii.Pill)
+
+local cloudBody = Instance.new("Frame")
+cloudBody.Name = "CloudBody"
+cloudBody.AnchorPoint = Vector2.new(0.5, 0)
+cloudBody.Position = UDim2.new(0.5, 0, 0, 7)
+cloudBody.Size = UDim2.fromOffset(206, 35)
+cloudBody.BackgroundColor3 = Color3.fromRGB(246, 250, 255)
+cloudBody.BorderSizePixel = 0
+cloudBody.ZIndex = 2
+cloudBody.Parent = windWidget
+UITheme.addCorner(cloudBody, UITheme.Radii.Pill)
+UITheme.addStroke(cloudBody, Color3.fromRGB(98, 128, 178), 2.0, 0.12)
+
+for _, puffSpec in {
+	{ -62, 1, 46, 36 },
+	{ -18, -3, 56, 44 },
+	{ 30, -1, 52, 40 },
+	{ 68, 3, 40, 32 },
+} do
+	local puff = Instance.new("Frame")
+	puff.AnchorPoint = Vector2.new(0.5, 0)
+	puff.Position = UDim2.new(0.5, puffSpec[1], 0, puffSpec[2])
+	puff.Size = UDim2.fromOffset(puffSpec[3], puffSpec[4])
+	puff.BackgroundColor3 = Color3.fromRGB(248, 252, 255)
+	puff.BorderSizePixel = 0
+	puff.ZIndex = 2
+	puff.Parent = windWidget
+	UITheme.addCorner(puff, UITheme.Radii.Pill)
+end
+
+-- Content row centered on the cloud
+local windRow = Instance.new("Frame")
+windRow.Name = "WindRow"
+windRow.AnchorPoint = Vector2.new(0.5, 0.5)
+windRow.Position = UDim2.new(0.5, 0, 0, 23)
+windRow.Size = UDim2.fromOffset(186, 30)
+windRow.BackgroundTransparency = 1
+windRow.ZIndex = 4
+windRow.Parent = windWidget
+
+local windRowLayout = Instance.new("UIListLayout")
+windRowLayout.FillDirection = Enum.FillDirection.Horizontal
+windRowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+windRowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+windRowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+windRowLayout.Padding = UDim.new(0, 4)
+windRowLayout.Parent = windRow
+
+-- Stylized 3-streak swirling wind gust icon (mirrors cleanly for left/right wind!)
+local windIcon = Instance.new("Frame")
+windIcon.Name = "WindSwirlIcon"
+windIcon.Size = UDim2.fromOffset(36, 26)
+windIcon.BackgroundTransparency = 1
+windIcon.LayoutOrder = 0
+windIcon.ZIndex = 5
+windIcon.Parent = windRow
+
+local swirlBars = {}
+local swirlCurls = {}
+for i, spec in {
+	{ 2, 4, 24, 3.5, 22, 0, 9, 9 },
+	{ 0, 12, 30, 3.5, 0, 0, 0, 0 },
+	{ 4, 20, 22, 3.5, 20, 18, 8, 8 },
+} do
+	local bar = Instance.new("Frame")
+	bar.Name = "Streak" .. i
+	bar.Position = UDim2.fromOffset(spec[1], spec[2])
+	bar.Size = UDim2.fromOffset(spec[3], spec[4])
+	bar.BackgroundColor3 = Color3.fromRGB(72, 118, 212)
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 5
+	bar.Parent = windIcon
+	UITheme.addCorner(bar, UITheme.Radii.Pill)
+	table.insert(swirlBars, { inst = bar, x = spec[1], y = spec[2], w = spec[3], h = spec[4] })
+
+	if spec[7] > 0 then
+		local curl = Instance.new("Frame")
+		curl.Name = "Curl" .. i
+		curl.Position = UDim2.fromOffset(spec[5], spec[6])
+		curl.Size = UDim2.fromOffset(spec[7], spec[8])
+		curl.BackgroundTransparency = 1
+		curl.ZIndex = 5
+		curl.Parent = windIcon
+		UITheme.addCorner(curl, UITheme.Radii.Pill)
+		local cs = UITheme.addStroke(curl, Color3.fromRGB(72, 118, 212), 2.2, 0)
+		table.insert(swirlCurls, { inst = curl, stroke = cs, x = spec[5], y = spec[6], w = spec[7] })
+	end
+end
+
+-- 4 Chunky cartoon chevron arrows (◄◄◄◄ or ►►►►) matching user's reference style!
+local windArrows = {}
+for i = 1, 4 do
+	local a = Instance.new("TextLabel")
+	a.Name = "Arrow" .. i
+	a.Size = UDim2.fromOffset(22, 26)
+	a.BackgroundTransparency = 1
+	a.Font = UITheme.Fonts.Display
+	a.TextSize = 24
+	a.TextColor3 = Color3.fromRGB(205, 218, 255)
+	a.Text = "►"
+	a.LayoutOrder = i
+	a.ZIndex = 5
+	a.Parent = windRow
+
+	local aStroke = Instance.new("UIStroke")
+	aStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	aStroke.Color = Color3.fromRGB(68, 88, 192)
+	aStroke.Thickness = 2.6
+	aStroke.Parent = a
+	windArrows[i] = { lbl = a, stroke = aStroke }
+end
+
+-- Compact pill label underneath cloud (`ลมสงบ · 0/4` or `ระดับ 3/4`)
+local windBadge = Instance.new("Frame")
+windBadge.Name = "WindLevelBadge"
+windBadge.AnchorPoint = Vector2.new(0.5, 1)
+windBadge.Position = UDim2.new(0.5, 0, 1, 0)
+windBadge.Size = UDim2.fromOffset(108, 18)
+windBadge.BackgroundColor3 = Color3.fromRGB(24, 34, 62)
+windBadge.BackgroundTransparency = 0.14
+windBadge.BorderSizePixel = 0
+windBadge.ZIndex = 6
+windBadge.Parent = windWidget
+UITheme.addCorner(windBadge, UITheme.Radii.Pill)
+UITheme.addStroke(windBadge, Color3.fromRGB(245, 250, 255), 1.4, 0.25)
 
 local windLabel = Instance.new("TextLabel")
-windLabel.Size = UDim2.new(1, 0, 0, 24)
-windLabel.Position = UDim2.fromOffset(0, 3)
+windLabel.Size = UDim2.fromScale(1, 1)
 windLabel.BackgroundTransparency = 1
-windLabel.Font = UITheme.Fonts.Body
-windLabel.TextSize = 18
-windLabel.TextColor3 = UITheme.Colors.TextPrimary
-windLabel.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
-windLabel.TextStrokeTransparency = 0.2
-windLabel.Text = "ลม 0.0"
-windLabel.Parent = windWidget
+windLabel.Font = UITheme.Fonts.Display
+windLabel.TextSize = 11
+windLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+windLabel.Text = "ลมสงบ · 0/4"
+windLabel.ZIndex = 7
+windLabel.Parent = windBadge
 
-local windTrack = Instance.new("Frame")
-windTrack.AnchorPoint = Vector2.new(0.5, 0)
-windTrack.Position = UDim2.new(0.5, 0, 0, 30)
-windTrack.Size = UDim2.new(1, -24, 0, 15)
-windTrack.BackgroundColor3 = UITheme.Colors.SurfaceSoft
-windTrack.BorderSizePixel = 0
-windTrack.Parent = windWidget
-UITheme.addCorner(windTrack, UITheme.Radii.Pill)
-
-local windDivider = Instance.new("Frame")
-windDivider.AnchorPoint = Vector2.new(0.5, 0.5)
-windDivider.Position = UDim2.fromScale(0.5, 0.5)
-windDivider.Size = UDim2.new(0, 2, 1, 2)
-windDivider.BackgroundColor3 = UITheme.Colors.TextPrimary
-windDivider.BorderSizePixel = 0
-windDivider.ZIndex = 3
-windDivider.Parent = windTrack
-
-local windLeftFill = Instance.new("Frame")
-windLeftFill.AnchorPoint = Vector2.new(1, 0)
-windLeftFill.Position = UDim2.new(0.5, 0, 0, 1)
-windLeftFill.Size = UDim2.new(0, 0, 1, -2)
-windLeftFill.BackgroundColor3 = UITheme.Colors.AccentBlue
-windLeftFill.BorderSizePixel = 0
-windLeftFill.Parent = windTrack
-UITheme.addCorner(windLeftFill, UITheme.Radii.Pill)
-
-local windRightFill = Instance.new("Frame")
-windRightFill.AnchorPoint = Vector2.new(0, 0)
-windRightFill.Position = UDim2.new(0.5, 0, 0, 1)
-windRightFill.Size = UDim2.new(0, 0, 1, -2)
-windRightFill.BackgroundColor3 = UITheme.Colors.AccentRed
-windRightFill.BorderSizePixel = 0
-windRightFill.Parent = windTrack
-UITheme.addCorner(windRightFill, UITheme.Radii.Pill)
+local function getWindLevel(absW: number): number
+	if absW < 1.5 then return 0
+	elseif absW < 6.5 then return 1
+	elseif absW < 12.0 then return 2
+	elseif absW < 17.5 then return 3
+	else return 4
+	end
+end
 
 local function refreshWindUI()
 	local w = ReplicatedStorage:GetAttribute("Wind") or 0
-	local maxW = math.max(1, Config.WIND.MAX_ACCEL)
-	local ratio = math.clamp(math.abs(w) / maxW, 0, 1) * 0.5
-	if w < -0.1 then
-		windLeftFill.Size = UDim2.new(ratio, 0, 1, -2)
-		windRightFill.Size = UDim2.new(0, 0, 1, -2)
-		windLabel.Text = string.format("◀ ลม %.1f", math.abs(w))
-	elseif w > 0.1 then
-		windLeftFill.Size = UDim2.new(0, 0, 1, -2)
-		windRightFill.Size = UDim2.new(ratio, 0, 1, -2)
-		windLabel.Text = string.format("ลม %.1f ▶", math.abs(w))
+	local absW = math.abs(w)
+	local level = getWindLevel(absW)
+	local blowingLeft = (w < 0)
+
+	-- Tint progression: Calm gray -> Mild indigo -> Medium blue -> Strong orange-gold -> Max storm crimson!
+	local fillCol = if level == 0 then Color3.fromRGB(168, 182, 206)
+		elseif level == 1 then Color3.fromRGB(182, 198, 255)
+		elseif level == 2 then Color3.fromRGB(122, 188, 255)
+		elseif level == 3 then Color3.fromRGB(255, 214, 96)
+		else Color3.fromRGB(255, 118, 92)
+	local strokeCol = if level == 0 then Color3.fromRGB(122, 138, 162)
+		elseif level == 1 then Color3.fromRGB(72, 92, 206)
+		elseif level == 2 then Color3.fromRGB(36, 98, 212)
+		elseif level == 3 then Color3.fromRGB(204, 108, 18)
+		else Color3.fromRGB(188, 32, 28)
+
+	-- Mirror swirl icon & arrow order cleanly for left vs right!
+	windIcon.LayoutOrder = if blowingLeft then 10 else 0
+	for _, b in swirlBars do
+		b.inst.BackgroundColor3 = strokeCol
+		local nx = if blowingLeft then (36 - b.x - b.w) else b.x
+		b.inst.Position = UDim2.fromOffset(nx, b.y)
+	end
+	for _, c in swirlCurls do
+		c.stroke.Color = strokeCol
+		local nx = if blowingLeft then (36 - c.x - c.w) else c.x
+		c.inst.Position = UDim2.fromOffset(nx, c.y)
+	end
+
+	for i = 1, 4 do
+		local slot = windArrows[i]
+		local lit = if blowingLeft then ((5 - i) <= level) else (i <= level)
+		slot.lbl.Text = if blowingLeft then "◄" else "►"
+		if level == 0 then
+			slot.lbl.Visible = false
+		else
+			slot.lbl.Visible = true
+			slot.lbl.TextColor3 = if lit then fillCol else Color3.fromRGB(224, 232, 246)
+			slot.lbl.TextTransparency = if lit then 0 else 0.72
+			slot.stroke.Color = if lit then strokeCol else Color3.fromRGB(152, 168, 198)
+			slot.stroke.Transparency = if lit then 0 else 0.72
+		end
+	end
+
+	if level == 0 then
+		windLabel.Text = "ไม่มีลม · 0/4"
+		windLabel.TextColor3 = Color3.fromRGB(218, 232, 248)
+		windRowLayout.Padding = UDim.new(0, 0)
 	else
-		windLeftFill.Size = UDim2.new(0, 0, 1, -2)
-		windRightFill.Size = UDim2.new(0, 0, 1, -2)
-		windLabel.Text = "ลมสงบ 0.0"
+		local tag = if level == 4 then "พายุ!" elseif level == 3 then "แรง" elseif level == 2 then "ปานกลาง" else "อ่อน"
+		windLabel.Text = string.format("%s · %d/4", tag, level)
+		windLabel.TextColor3 = if level >= 3 then fillCol else Color3.fromRGB(255, 255, 255)
+		windRowLayout.Padding = UDim.new(0, 4)
 	end
 end
 ReplicatedStorage:GetAttributeChangedSignal("Wind"):Connect(refreshWindUI)
@@ -507,12 +794,12 @@ actionList.Parent = actionRow
 local lobbyBackBtn = Instance.new("TextButton")
 lobbyBackBtn.Name = "BackToLobbyBtn"
 lobbyBackBtn.Size = UDim2.fromOffset(92, 42)
-lobbyBackBtn.BackgroundColor3 = UITheme.Colors.AccentBlue
+lobbyBackBtn.BackgroundColor3 = Color3.fromRGB(36, 128, 224)
 lobbyBackBtn.Font = UITheme.Fonts.Body
 lobbyBackBtn.TextSize = 17
 lobbyBackBtn.TextColor3 = UITheme.Colors.TextPrimary
 lobbyBackBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
-lobbyBackBtn.TextStrokeTransparency = 0.25
+lobbyBackBtn.TextStrokeTransparency = 0.72
 lobbyBackBtn.Text = "ล็อบบี้"
 lobbyBackBtn.AutoButtonColor = true
 lobbyBackBtn.Parent = actionRow
@@ -529,7 +816,7 @@ motionBtn.Font = UITheme.Fonts.Body
 motionBtn.TextSize = 17
 motionBtn.TextColor3 = UITheme.Colors.TextPrimary
 motionBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
-motionBtn.TextStrokeTransparency = 0.25
+motionBtn.TextStrokeTransparency = 0.72
 motionBtn.AutoButtonColor = true
 motionBtn.Parent = actionRow
 UITheme.addCorner(motionBtn, UITheme.Radii.Small)
@@ -562,7 +849,7 @@ resetBtn.Font = UITheme.Fonts.Body
 resetBtn.TextSize = 18
 resetBtn.TextColor3 = UITheme.Colors.TextPrimary
 resetBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
-resetBtn.TextStrokeTransparency = 0.25
+resetBtn.TextStrokeTransparency = 0.72
 resetBtn.Text = "รีเซ็ตเกาะ + ลม"
 resetBtn.AutoButtonColor = true
 resetBtn.Parent = actionRow
@@ -637,7 +924,7 @@ local hintBg = Instance.new("Frame")
 hintBg.Name = "KeyHintsPill"
 hintBg.AnchorPoint = Vector2.new(0.5, 1)
 hintBg.Position = UDim2.fromScale(0.5, 1)
-hintBg.Size = UDim2.fromOffset(600, 26)
+hintBg.Size = UDim2.fromOffset(540, 26)
 hintBg.BackgroundColor3 = UITheme.Colors.Surface
 hintBg.BackgroundTransparency = 0.25
 hintBg.Parent = bottomDock
@@ -648,10 +935,10 @@ hintLabel.Name = "KeyHints"
 hintLabel.Size = UDim2.fromScale(1, 1)
 hintLabel.BackgroundTransparency = 1
 hintLabel.Font = UITheme.Fonts.Body
-hintLabel.TextSize = 15
+hintLabel.TextSize = 14
 hintLabel.TextColor3 = UITheme.Colors.TextPrimary
 hintLabel.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
-hintLabel.TextStrokeTransparency = 0.25
+hintLabel.TextStrokeTransparency = 0.72
 hintLabel.Text = "A/D คลาน · Space โดด · 1/2/3 อาวุธ · คลิกขวา คลัง/ยกเลิก · Scroll ซูม"
 hintLabel.Parent = hintBg
 
@@ -736,17 +1023,17 @@ local function refreshWeaponUI()
 			end
 		end
 	end
-	-- Sync active highlight inside ArsenalPanel grid
+	-- Sync active highlight inside classic cream-framed ArsenalPanel grid
 	for itemId, slot in arsenalSlotButtons do
 		local isSel = (itemId == currentWeapon)
-		local st = slot:FindFirstChild("SelStroke") :: UIStroke?
-		if st then
-			st.Color = if isSel then UITheme.Colors.AccentGold else Color3.fromRGB(48, 56, 72)
-			st.Thickness = if isSel then 2.4 else 1
-			st.Transparency = if isSel then 0 else 0.15
+		local outerStroke = slot:FindFirstChild("SelStroke") :: UIStroke?
+		if outerStroke then
+			outerStroke.Color = if isSel then Color3.fromRGB(255, 224, 62) else Color3.fromRGB(36, 28, 22)
+			outerStroke.Thickness = if isSel then 3.8 else 2.6
+			outerStroke.Transparency = 0
 		end
 		if slot:GetAttribute("Unlocked") == true then
-			slot.BackgroundColor3 = if isSel then Color3.fromRGB(44, 58, 84) else Color3.fromRGB(14, 18, 28)
+			slot.BackgroundColor3 = if isSel then Color3.fromRGB(255, 224, 88) else Color3.fromRGB(245, 230, 196)
 		end
 	end
 end
@@ -787,6 +1074,10 @@ local function selectWeapon(wName: string)
 	if currentWeapon ~= wName then
 		releaseLocalGrapple(false)
 		setLocalJetActive(false)
+		homingLockedPos = nil
+		if lockBeaconGui then
+			lockBeaconGui.Enabled = false
+		end
 		currentWeapon = wName
 		isCharging = false
 		chargePower = 0
@@ -811,7 +1102,7 @@ for _, wName in Config.QUICK_WEAPONS do
 	btn.TextSize = 18
 	btn.TextColor3 = UITheme.Colors.TextPrimary
 	btn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
-	btn.TextStrokeTransparency = 0.2
+	btn.TextStrokeTransparency = 0.72
 	btn.Text = string.format("[%s] %s", wm.Key, wm.Label)
 	btn.AutoButtonColor = false
 	btn.LayoutOrder = tonumber(wm.Key) or 1
@@ -832,7 +1123,7 @@ arsenalToggleBtn.Font = UITheme.Fonts.Display
 arsenalToggleBtn.TextSize = 18
 arsenalToggleBtn.TextColor3 = UITheme.Colors.AccentGold
 arsenalToggleBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
-arsenalToggleBtn.TextStrokeTransparency = 0.2
+arsenalToggleBtn.TextStrokeTransparency = 0.75
 arsenalToggleBtn.Text = "คลังอาวุธ"
 arsenalToggleBtn.LayoutOrder = 99
 arsenalToggleBtn.AutoButtonColor = true
@@ -841,16 +1132,15 @@ UITheme.addCorner(arsenalToggleBtn, UITheme.Radii.Small)
 UITheme.addStroke(arsenalToggleBtn, UITheme.Colors.StrokeGold, 1.6, 0.25)
 
 -- ==========================================================
--- Classic Categorized Item & Weapon Picker (ArsenalPanel - Right Docked)
+-- Classic Cartoon Floating Crate-Tile Weapon Grid (2 Pages × 5×3!)
+-- Transparent backdrop floating right over the bright sky & island
 -- ==========================================================
-local arsenalPanel = Instance.new("CanvasGroup")
+local arsenalPanel = Instance.new("Frame")
 arsenalPanel.Name = "ArsenalPanel"
-arsenalPanel.AnchorPoint = Vector2.new(1, 1)
-arsenalPanel.Position = UDim2.new(1, -12, 1, -14)
-arsenalPanel.Size = UDim2.fromOffset(296, 418)
-arsenalPanel.BackgroundColor3 = Color3.fromRGB(10, 13, 20)
-arsenalPanel.BackgroundTransparency = 0.04
-arsenalPanel.GroupTransparency = 1
+arsenalPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+arsenalPanel.Position = UDim2.fromScale(0.5, 0.52)
+arsenalPanel.Size = UDim2.fromOffset(704, 526)
+arsenalPanel.BackgroundTransparency = 1
 arsenalPanel.Visible = false
 arsenalPanel.ZIndex = 20
 arsenalPanel.SelectionGroup = true
@@ -859,108 +1149,563 @@ arsenalPanel.SelectionBehaviorDown = Enum.SelectionBehavior.Stop
 arsenalPanel.SelectionBehaviorLeft = Enum.SelectionBehavior.Stop
 arsenalPanel.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
 arsenalPanel.Parent = hudRoot
-UITheme.addCorner(arsenalPanel, UITheme.Radii.Medium)
-UITheme.addStroke(arsenalPanel, UITheme.Colors.Stroke, 2, 0.2)
 
+local arsenalScale = Instance.new("UIScale")
+arsenalScale.Name = "ResponsiveScale"
+arsenalScale.Scale = 1
+arsenalScale.Parent = arsenalPanel
+
+-- Top Floating Title (huge cartoon orange-red wordmark with bold dark outline!)
 local arsenalHeader = Instance.new("Frame")
 arsenalHeader.Name = "Header"
-arsenalHeader.Size = UDim2.new(1, 0, 0, 34)
-arsenalHeader.BackgroundColor3 = Color3.fromRGB(20, 26, 40)
-arsenalHeader.BorderSizePixel = 0
+arsenalHeader.Size = UDim2.new(1, 0, 0, 52)
+arsenalHeader.BackgroundTransparency = 1
 arsenalHeader.Parent = arsenalPanel
 
 local arsenalTitle = Instance.new("TextLabel")
-arsenalTitle.Size = UDim2.new(1, -44, 1, 0)
-arsenalTitle.Position = UDim2.fromOffset(12, 0)
+arsenalTitle.Name = "FloatingWeaponName"
+arsenalTitle.AnchorPoint = Vector2.new(0.5, 0.5)
+arsenalTitle.Position = UDim2.fromScale(0.5, 0.5)
+arsenalTitle.Size = UDim2.new(0, 460, 1, 0)
 arsenalTitle.BackgroundTransparency = 1
 arsenalTitle.Font = UITheme.Fonts.Display
-arsenalTitle.TextSize = 18
-arsenalTitle.TextXAlignment = Enum.TextXAlignment.Left
-arsenalTitle.TextColor3 = UITheme.Colors.AccentGold
-arsenalTitle.Text = "คลังอาวุธ · เลือกไอเทม"
+arsenalTitle.TextSize = 40
+arsenalTitle.TextColor3 = Color3.fromRGB(255, 114, 46)
+arsenalTitle.TextStrokeColor3 = Color3.fromRGB(24, 16, 12)
+arsenalTitle.TextStrokeTransparency = 0
+arsenalTitle.Text = "บาซูก้า"
 arsenalTitle.Parent = arsenalHeader
+local titleTextStroke = Instance.new("UIStroke")
+titleTextStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+titleTextStroke.Color = Color3.fromRGB(24, 16, 12)
+titleTextStroke.Thickness = 3.2
+titleTextStroke.Parent = arsenalTitle
+
+local skinToggleBtn = Instance.new("TextButton")
+skinToggleBtn.Name = "SkinToggleBtn"
+skinToggleBtn.AnchorPoint = Vector2.new(1, 0.5)
+skinToggleBtn.Position = UDim2.new(1, -50, 0.5, 0)
+skinToggleBtn.Size = UDim2.fromOffset(74, 34)
+skinToggleBtn.BackgroundColor3 = Color3.fromRGB(168, 92, 238)
+skinToggleBtn.Font = UITheme.Fonts.Display
+skinToggleBtn.TextSize = 17
+skinToggleBtn.TextColor3 = UITheme.Colors.TextPrimary
+skinToggleBtn.TextStrokeColor3 = Color3.fromRGB(20, 14, 28)
+skinToggleBtn.TextStrokeTransparency = 0.25
+skinToggleBtn.Text = "สกิน"
+skinToggleBtn.Parent = arsenalHeader
+UITheme.addCorner(skinToggleBtn, UITheme.Radii.Small)
+UITheme.addStroke(skinToggleBtn, Color3.fromRGB(245, 230, 196), 2.2, 0.05)
+
+-- Clean centered Valorant-themed Skin Panel (replaces ArsenalPanel while open — ZERO overlap & ZERO background ViewportFrame lag!)
+local skinDrawer = Instance.new("Frame")
+skinDrawer.Name = "SkinDrawer"
+skinDrawer.AnchorPoint = Vector2.new(0.5, 0.5)
+skinDrawer.Position = UDim2.fromScale(0.5, 0.52)
+skinDrawer.Size = UDim2.new(0.92, 0, 0.80, 0)
+skinDrawer.BackgroundColor3 = Color3.fromRGB(15, 20, 30)
+skinDrawer.BackgroundTransparency = 0.02
+skinDrawer.Visible = false
+skinDrawer.ZIndex = 30
+skinDrawer.Parent = hudRoot
+UITheme.addCorner(skinDrawer, UITheme.Radii.Large)
+UITheme.addStroke(skinDrawer, Color3.fromRGB(245, 214, 118), 2.2, 0.14)
+do
+	local sc = Instance.new("UISizeConstraint")
+	sc.MaxSize = Vector2.new(712, 476)
+	sc.MinSize = Vector2.new(336, 300)
+	sc.Parent = skinDrawer
+end
+
+local skinHeader = Instance.new("TextLabel")
+skinHeader.Position = UDim2.fromOffset(16, 10)
+skinHeader.Size = UDim2.new(1, -160, 0, 24)
+skinHeader.BackgroundTransparency = 1
+skinHeader.Font = UITheme.Fonts.Display
+skinHeader.TextSize = 20
+skinHeader.TextXAlignment = Enum.TextXAlignment.Left
+skinHeader.TextColor3 = Color3.fromRGB(250, 224, 138)
+skinHeader.Text = "คอลเลกชันสกิน · ห้องซ้อม"
+skinHeader.Parent = skinDrawer
+
+local skinCloseBtn = Instance.new("TextButton")
+skinCloseBtn.Name = "CloseSkinDrawerBtn"
+skinCloseBtn.AnchorPoint = Vector2.new(1, 0)
+skinCloseBtn.Position = UDim2.new(1, -12, 0, 10)
+skinCloseBtn.Size = UDim2.fromOffset(118, 30)
+skinCloseBtn.BackgroundColor3 = Color3.fromRGB(48, 58, 84)
+skinCloseBtn.Font = UITheme.Fonts.Display
+skinCloseBtn.TextSize = 14
+skinCloseBtn.TextColor3 = UITheme.Colors.TextPrimary
+skinCloseBtn.Text = "◀ กลับคลังอาวุธ"
+skinCloseBtn.Parent = skinDrawer
+UITheme.addCorner(skinCloseBtn, UITheme.Radii.Small)
+UITheme.addStroke(skinCloseBtn, Color3.fromRGB(245, 230, 196), 1.4, 0.3)
+
+local skinSubHeader = Instance.new("TextLabel")
+skinSubHeader.Position = UDim2.fromOffset(16, 34)
+skinSubHeader.Size = UDim2.new(1, -160, 0, 16)
+skinSubHeader.BackgroundTransparency = 1
+skinSubHeader.Font = UITheme.Fonts.Body
+skinSubHeader.TextSize = 11
+skinSubHeader.TextXAlignment = Enum.TextXAlignment.Left
+skinSubHeader.TextColor3 = Color3.fromRGB(132, 238, 186)
+skinSubHeader.Text = if Config.DEV_UNLOCK_ALL then "4 ระดับ: ธรรมดา · หายาก · ขั้นเทพ · ตำนาน (ใส่ฟรีในห้องซ้อม!)" else "4 ระดับ: ธรรมดา · หายาก · ขั้นเทพ · ตำนาน"
+skinSubHeader.Parent = skinDrawer
+
+local tabRow = Instance.new("Frame")
+tabRow.Position = UDim2.fromOffset(14, 54)
+tabRow.Size = UDim2.new(1, -28, 0, 32)
+tabRow.BackgroundTransparency = 1
+tabRow.Parent = skinDrawer
+
+local weaponTabBtn = Instance.new("TextButton")
+weaponTabBtn.Size = UDim2.new(0.32, 0, 1, 0)
+weaponTabBtn.BackgroundColor3 = Color3.fromRGB(245, 149, 91)
+weaponTabBtn.Font = UITheme.Fonts.Display
+weaponTabBtn.TextSize = 13
+weaponTabBtn.TextColor3 = UITheme.Colors.TextPrimary
+weaponTabBtn.Text = "อาวุธ (10)"
+weaponTabBtn.Parent = tabRow
+UITheme.addCorner(weaponTabBtn, UITheme.Radii.Small)
+
+local expTabBtn = Instance.new("TextButton")
+expTabBtn.Position = UDim2.new(0.34, 0, 0, 0)
+expTabBtn.Size = UDim2.new(0.32, 0, 1, 0)
+expTabBtn.BackgroundColor3 = UITheme.Colors.SurfaceSoft
+expTabBtn.Font = UITheme.Fonts.Display
+expTabBtn.TextSize = 13
+expTabBtn.TextColor3 = UITheme.Colors.TextPrimary
+expTabBtn.Text = "ระเบิด (6)"
+expTabBtn.Parent = tabRow
+UITheme.addCorner(expTabBtn, UITheme.Radii.Small)
+
+local graveTabBtn = Instance.new("TextButton")
+graveTabBtn.Position = UDim2.new(0.68, 0, 0, 0)
+graveTabBtn.Size = UDim2.new(0.32, 0, 1, 0)
+graveTabBtn.BackgroundColor3 = UITheme.Colors.SurfaceSoft
+graveTabBtn.Font = UITheme.Fonts.Display
+graveTabBtn.TextSize = 13
+graveTabBtn.TextColor3 = UITheme.Colors.TextPrimary
+graveTabBtn.Text = "หลุมศพ (6)"
+graveTabBtn.Parent = tabRow
+UITheme.addCorner(graveTabBtn, UITheme.Radii.Small)
+
+local skinListScroll = Instance.new("ScrollingFrame")
+skinListScroll.Position = UDim2.fromOffset(12, 92)
+skinListScroll.Size = UDim2.new(1, -24, 1, -148)
+skinListScroll.BackgroundTransparency = 1
+skinListScroll.BorderSizePixel = 0
+skinListScroll.ScrollBarThickness = 5
+skinListScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+skinListScroll.CanvasSize = UDim2.fromOffset(0, 0)
+skinListScroll.Parent = skinDrawer
+
+local skinListLayout = Instance.new("UIListLayout")
+skinListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+skinListLayout.Padding = UDim.new(0, 6)
+skinListLayout.Parent = skinListScroll
+
+-- Big Finisher / 3D Showcase Modal Trigger Button
+local finisherPreviewBtn = Instance.new("TextButton")
+finisherPreviewBtn.Name = "FinisherPreviewBtn"
+finisherPreviewBtn.AnchorPoint = Vector2.new(0.5, 1)
+finisherPreviewBtn.Position = UDim2.new(0.5, 0, 1, -8)
+finisherPreviewBtn.Size = UDim2.new(1, -18, 0, 36)
+finisherPreviewBtn.BackgroundColor3 = Color3.fromRGB(238, 128, 36)
+finisherPreviewBtn.Font = UITheme.Fonts.Display
+finisherPreviewBtn.TextSize = 15
+finisherPreviewBtn.TextColor3 = Color3.fromRGB(255, 250, 236)
+finisherPreviewBtn.Text = "เปิดหน้าต่างโชว์ Finisher & 3D"
+finisherPreviewBtn.Parent = skinDrawer
+UITheme.addCorner(finisherPreviewBtn, UITheme.Radii.Small)
+UITheme.addStroke(finisherPreviewBtn, Color3.fromRGB(255, 232, 138), 1.8, 0.1)
+
+local currentSkinTab = "weapon"
+local cachedProfile: any = nil
+-- Forward declaration for modal opener
+local openSkinShowcase: (string, string?) -> ()
+
+local function buildMiniSkinViewport(parent: Instance, tabKind: string, item: any)
+	local vp = Instance.new("ViewportFrame")
+	vp.Name = "Thumb3D"
+	vp.Position = UDim2.fromOffset(8, 5)
+	vp.Size = UDim2.fromOffset(46, 46)
+	vp.BackgroundColor3 = Color3.fromRGB(12, 16, 26)
+	vp.BorderSizePixel = 0
+	vp.Ambient = Color3.fromRGB(180, 190, 212)
+	vp.LightColor = Color3.fromRGB(255, 248, 232)
+	vp.LightDirection = Vector3.new(-0.8, -1.0, -1.2)
+	vp.Parent = parent
+	UITheme.addCorner(vp, UDim.new(0, 6))
+
+	local tier = LobbyConfig.getTierInfo(item)
+	UITheme.addStroke(vp, tier.Color, 1.3, 0.25)
+
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 32
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+
+	local mdl = Instance.new("Model")
+	local piv = Instance.new("Part")
+	piv.Size = Vector3.new(0.2, 0.2, 0.2)
+	piv.Transparency = 1
+	piv.Anchored = true
+	piv.CanCollide = false
+	piv.CFrame = CFrame.new(0, 0, 0)
+	piv.Parent = mdl
+	mdl.PrimaryPart = piv
+
+	if tabKind == "weapon" then
+		piv.CFrame = CFrame.Angles(math.rad(-12), math.rad(-22), math.rad(28))
+		WeaponModels.buildGeometry(mdl, piv, "Bazooka", item, true)
+		cam.CFrame = CFrame.lookAt(Vector3.new(1.0, 0.8, 8.6), Vector3.new(1.0, 0.1, 0))
+	elseif tabKind == "explosion" then
+		piv.CFrame = CFrame.Angles(math.rad(-8), math.rad(-18), 0)
+		WeaponModels.buildExplosionPreview(mdl, piv, item, true)
+		cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.6, 6.8), Vector3.new(0, 0.1, 0))
+	else
+		piv.CFrame = CFrame.Angles(0, math.rad(-20), 0)
+		WeaponModels.buildGravestone(mdl, piv, item.Id, true)
+		cam.CFrame = CFrame.lookAt(Vector3.new(0, 1.3, 8.4), Vector3.new(0, 0.45, 0))
+	end
+	mdl.Parent = vp
+end
+
+local function renderSkinDrawer()
+	for _, c in skinListScroll:GetChildren() do
+		if c:IsA("GuiObject") then c:Destroy() end
+	end
+	local list = if currentSkinTab == "weapon" then LobbyConfig.WEAPON_SHOP_CATALOG
+		elseif currentSkinTab == "explosion" then LobbyConfig.EXPLOSION_CATALOG
+		else LobbyConfig.GRAVESTONE_CATALOG
+	local ownedMap = if cachedProfile then (
+		if currentSkinTab == "weapon" then cachedProfile.OwnedWeapons
+		elseif currentSkinTab == "explosion" then cachedProfile.OwnedExplosions
+		else cachedProfile.OwnedGravestones
+	) else nil
+	local equippedId = if currentSkinTab == "weapon" then (player:GetAttribute("EquippedWeaponSkin") or "w_classic")
+		elseif currentSkinTab == "explosion" then (player:GetAttribute("EquippedExplosionSkin") or "exp_classic")
+		else (player:GetAttribute("EquippedGravestoneSkin") or "grave_classic")
+
+	weaponTabBtn.BackgroundColor3 = if currentSkinTab == "weapon" then Color3.fromRGB(245, 149, 91) else UITheme.Colors.SurfaceSoft
+	expTabBtn.BackgroundColor3 = if currentSkinTab == "explosion" then Color3.fromRGB(235, 92, 62) else UITheme.Colors.SurfaceSoft
+	graveTabBtn.BackgroundColor3 = if currentSkinTab == "gravestone" then Color3.fromRGB(0, 178, 156) else UITheme.Colors.SurfaceSoft
+
+	local layoutIdx = 0
+	for _, tierKey in LobbyConfig.SKIN_TIER_ORDER do
+		local tierDef = LobbyConfig.SKIN_TIERS[tierKey]
+		local bucket = {}
+		for _, item in list do
+			if LobbyConfig.getTierInfo(item).Key == tierKey then
+				table.insert(bucket, item)
+			end
+		end
+		if #bucket == 0 then
+			continue
+		end
+
+		layoutIdx += 1
+		local grpHdr = Instance.new("Frame")
+		grpHdr.Name = "TierHeader_" .. tierKey
+		grpHdr.LayoutOrder = layoutIdx
+		grpHdr.Size = UDim2.new(1, -4, 0, 22)
+		grpHdr.BackgroundColor3 = Color3.fromRGB(22, 28, 42)
+		grpHdr.BorderSizePixel = 0
+		grpHdr.Parent = skinListScroll
+		UITheme.addCorner(grpHdr, UDim.new(0, 5))
+
+		local grpDot = Instance.new("Frame")
+		grpDot.Position = UDim2.fromOffset(7, 6)
+		grpDot.Size = UDim2.fromOffset(10, 10)
+		grpDot.BackgroundColor3 = tierDef.Color
+		grpDot.BorderSizePixel = 0
+		grpDot.Parent = grpHdr
+		UITheme.addCorner(grpDot, UITheme.Radii.Pill)
+
+		local grpLbl = Instance.new("TextLabel")
+		grpLbl.Position = UDim2.fromOffset(22, 0)
+		grpLbl.Size = UDim2.new(1, -28, 1, 0)
+		grpLbl.BackgroundTransparency = 1
+		grpLbl.Font = UITheme.Fonts.Display
+		grpLbl.TextSize = 12
+		grpLbl.TextXAlignment = Enum.TextXAlignment.Left
+		grpLbl.TextColor3 = tierDef.Color
+		grpLbl.Text = string.format("%s · %s (%d)", tierDef.Thai, tierDef.Eng, #bucket)
+		grpLbl.Parent = grpHdr
+
+		layoutIdx += 1
+		local grpGrid = Instance.new("Frame")
+		grpGrid.Name = "TierGrid_" .. tierKey
+		grpGrid.LayoutOrder = layoutIdx
+		grpGrid.Size = UDim2.new(1, -4, 0, 0)
+		grpGrid.AutomaticSize = Enum.AutomaticSize.Y
+		grpGrid.BackgroundTransparency = 1
+		grpGrid.Parent = skinListScroll
+
+		local gl = Instance.new("UIGridLayout")
+		gl.CellSize = UDim2.new(0.5, -5, 0, 58)
+		gl.CellPadding = UDim2.fromOffset(8, 6)
+		gl.SortOrder = Enum.SortOrder.LayoutOrder
+		gl.Parent = grpGrid
+
+		for itemIdx, item in bucket do
+			local isEq = (equippedId == item.Id)
+			local isOwned = Config.DEV_UNLOCK_ALL or (item.Price == 0) or (ownedMap and ownedMap[item.Id] == true)
+			local tier = tierDef
+
+			local row = Instance.new("Frame")
+			row.Name = "Skin_" .. item.Id
+			row.LayoutOrder = itemIdx
+			row.Size = UDim2.new(0.5, -5, 0, 58)
+			row.BackgroundColor3 = if isEq then Color3.fromRGB(38, 44, 68) else Color3.fromRGB(21, 27, 40)
+			row.BorderSizePixel = 0
+			row.Parent = grpGrid
+			UITheme.addCorner(row, UITheme.Radii.Small)
+			UITheme.addStroke(row, if isEq then UITheme.Colors.AccentGold else tier.Color, if isEq then 2.0 else 1.1, if isEq then 0.05 else 0.52)
+
+			-- Valorant Tier Color Stripe on left edge
+			local stripe = Instance.new("Frame")
+			stripe.Size = UDim2.new(0, 4, 1, -10)
+			stripe.Position = UDim2.fromOffset(2, 5)
+			stripe.BackgroundColor3 = tier.Color
+			stripe.BorderSizePixel = 0
+			stripe.Parent = row
+			UITheme.addCorner(stripe, UDim.new(0, 2))
+
+			-- Clickable equip/select overlay covering the left/center area
+			local hitBtn = Instance.new("TextButton")
+			hitBtn.Name = "EquipBtn"
+			hitBtn.Size = UDim2.new(1, -50, 1, 0)
+			hitBtn.BackgroundTransparency = 1
+			hitBtn.Text = ""
+			hitBtn.ZIndex = 2
+			hitBtn.Parent = row
+
+			buildMiniSkinViewport(row, currentSkinTab, item)
+
+			local nameLbl = Instance.new("TextLabel")
+			nameLbl.Position = UDim2.fromOffset(60, 5)
+			nameLbl.Size = UDim2.new(1, -162, 0, 19)
+			nameLbl.BackgroundTransparency = 1
+			nameLbl.Font = UITheme.Fonts.Display
+			nameLbl.TextSize = 14
+			nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+			nameLbl.TextColor3 = UITheme.Colors.TextPrimary
+			nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			nameLbl.Text = item.Name
+			nameLbl.Parent = row
+
+			local tierLbl = Instance.new("TextLabel")
+			tierLbl.Position = UDim2.fromOffset(60, 23)
+			tierLbl.Size = UDim2.new(1, -162, 0, 15)
+			tierLbl.BackgroundTransparency = 1
+			tierLbl.Font = UITheme.Fonts.Body
+			tierLbl.TextSize = 11
+			tierLbl.TextXAlignment = Enum.TextXAlignment.Left
+			tierLbl.TextColor3 = tier.Color
+			tierLbl.TextTruncate = Enum.TextTruncate.AtEnd
+			tierLbl.Text = item.ThemeName or tier.Thai
+			tierLbl.Parent = row
+
+			local statusLbl = Instance.new("TextLabel")
+			statusLbl.Position = UDim2.fromOffset(60, 38)
+			statusLbl.Size = UDim2.new(1, -162, 0, 14)
+			statusLbl.BackgroundTransparency = 1
+			statusLbl.Font = UITheme.Fonts.Display
+			statusLbl.TextSize = 11
+			statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+			statusLbl.TextColor3 = if isEq then UITheme.Colors.AccentLime elseif isOwned then UITheme.Colors.AccentBlue else UITheme.Colors.AccentGold
+			statusLbl.Text = if isEq then "✓ กำลังใส่อยู่" elseif isOwned then "คลิกเพื่อสวมใส่" else string.format("%d Coins", item.Price)
+			statusLbl.Parent = row
+
+			-- Robux Price Pill (Valorant tier color accent for legend/epic!)
+			local rbxPrice = item.RobuxPrice or 0
+			local rbxPill = Instance.new("TextLabel")
+			rbxPill.Name = "RobuxPrice"
+			rbxPill.AnchorPoint = Vector2.new(1, 0.5)
+			rbxPill.Position = UDim2.new(1, -50, 0.5, 0)
+			rbxPill.Size = UDim2.fromOffset(50, 22)
+			rbxPill.BackgroundColor3 = if rbxPrice <= 0 then Color3.fromRGB(36, 46, 62)
+				elseif rbxPrice >= 450 then Color3.fromRGB(98, 62, 18)
+				else Color3.fromRGB(24, 68, 48)
+			rbxPill.BorderSizePixel = 0
+			rbxPill.Font = UITheme.Fonts.Display
+			rbxPill.TextSize = 11
+			rbxPill.TextColor3 = if rbxPrice <= 0 then Color3.fromRGB(198, 214, 232)
+				elseif rbxPrice >= 450 then Color3.fromRGB(255, 226, 108)
+				else Color3.fromRGB(108, 255, 162)
+			rbxPill.Text = if rbxPrice <= 0 then "ฟรี" else string.format("R$ %d", rbxPrice)
+			rbxPill.Parent = row
+			UITheme.addCorner(rbxPill, UITheme.Radii.Small)
+			UITheme.addStroke(rbxPill, if rbxPrice >= 450 then tier.Color else Color3.fromRGB(72, 224, 132), 1, if rbxPrice <= 0 then 0.7 else 0.35)
+
+			-- Dedicated Preview Modal Button on EVERY row!
+			local viewBtn = Instance.new("TextButton")
+			viewBtn.Name = "PreviewBtn"
+			viewBtn.AnchorPoint = Vector2.new(1, 0.5)
+			viewBtn.Position = UDim2.new(1, -6, 0.5, 0)
+			viewBtn.Size = UDim2.fromOffset(38, 36)
+			viewBtn.BackgroundColor3 = Color3.fromRGB(48, 56, 82)
+			viewBtn.Font = UITheme.Fonts.Display
+			viewBtn.TextSize = 12
+			viewBtn.TextColor3 = Color3.fromRGB(255, 244, 198)
+			viewBtn.Text = "ดู"
+			viewBtn.ZIndex = 3
+			viewBtn.Parent = row
+			UITheme.addCorner(viewBtn, UITheme.Radii.Small)
+			UITheme.addStroke(viewBtn, tier.Color, 1.2, 0.3)
+
+			hitBtn.Activated:Connect(function()
+				shopActionRemote:FireServer(currentSkinTab, item.Id)
+			end)
+			viewBtn.Activated:Connect(function()
+				local mode = if currentSkinTab == "weapon" then "finisher"
+					elseif currentSkinTab == "explosion" then "explosion"
+					else "gravestone"
+				openSkinShowcase(mode, item.Id)
+			end)
+		end
+	end
+end
+
+local function refreshLobbyProfileAsync()
+	task.spawn(function()
+		local ok, data = pcall(function()
+			return getLobbyDataRF:InvokeServer()
+		end)
+		if ok and type(data) == "table" and data.Profile then
+			cachedProfile = data.Profile
+			if skinDrawer.Visible then
+				renderSkinDrawer()
+			end
+		end
+	end)
+end
+
+skinToggleBtn.Activated:Connect(function()
+	local willShow = not skinDrawer.Visible
+	skinDrawer.Visible = willShow
+	-- Hide ArsenalPanel while SkinDrawer is open: ZERO overlap & kills 30 background ViewportFrames!
+	if willShow then
+		arsenalPanel.Visible = false
+		refreshLobbyProfileAsync()
+		renderSkinDrawer()
+	elseif arsenalOpen then
+		arsenalPanel.Visible = true
+	end
+end)
+skinCloseBtn.Activated:Connect(function()
+	skinDrawer.Visible = false
+	if arsenalOpen then
+		arsenalPanel.Visible = true
+	end
+end)
+weaponTabBtn.Activated:Connect(function()
+	currentSkinTab = "weapon"
+	renderSkinDrawer()
+end)
+expTabBtn.Activated:Connect(function()
+	currentSkinTab = "explosion"
+	renderSkinDrawer()
+end)
+graveTabBtn.Activated:Connect(function()
+	currentSkinTab = "gravestone"
+	renderSkinDrawer()
+end)
+lobbyUpdatedRE.OnClientEvent:Connect(function(kind: string, payload: any, msg: any)
+	if kind == "profile" and type(payload) == "table" then
+		cachedProfile = payload
+		if skinDrawer.Visible then
+			renderSkinDrawer()
+		end
+		if type(msg) == "string" and msg ~= "" and isInMatch() then
+			localWarpNotice = msg
+			localWarpNoticeUntil = os.clock() + 1.4
+		end
+	end
+end)
+player:GetAttributeChangedSignal("EquippedWeaponSkin"):Connect(function()
+	if skinDrawer.Visible then renderSkinDrawer() end
+end)
+player:GetAttributeChangedSignal("EquippedExplosionSkin"):Connect(function()
+	if skinDrawer.Visible then renderSkinDrawer() end
+end)
+player:GetAttributeChangedSignal("EquippedGravestoneSkin"):Connect(function()
+	if skinDrawer.Visible then renderSkinDrawer() end
+end)
 
 local arsenalCloseBtn = Instance.new("TextButton")
 arsenalCloseBtn.Name = "CloseBtn"
 arsenalCloseBtn.AnchorPoint = Vector2.new(1, 0.5)
 arsenalCloseBtn.Position = UDim2.new(1, -6, 0.5, 0)
-arsenalCloseBtn.Size = UDim2.fromOffset(26, 26)
-arsenalCloseBtn.BackgroundColor3 = UITheme.Colors.SurfaceSoft
+arsenalCloseBtn.Size = UDim2.fromOffset(36, 34)
+arsenalCloseBtn.BackgroundColor3 = Color3.fromRGB(232, 68, 56)
 arsenalCloseBtn.Font = UITheme.Fonts.Display
-arsenalCloseBtn.TextSize = 16
+arsenalCloseBtn.TextSize = 20
 arsenalCloseBtn.TextColor3 = UITheme.Colors.TextPrimary
 arsenalCloseBtn.Text = "X"
 arsenalCloseBtn.Parent = arsenalHeader
 UITheme.addCorner(arsenalCloseBtn, UITheme.Radii.Small)
+UITheme.addStroke(arsenalCloseBtn, Color3.fromRGB(245, 230, 196), 2.2, 0.05)
 
-local arsenalScroll = Instance.new("ScrollingFrame")
-arsenalScroll.Name = "CategoryRows"
-arsenalScroll.Position = UDim2.fromOffset(6, 38)
-arsenalScroll.Size = UDim2.new(1, -12, 1, -128)
-arsenalScroll.BackgroundTransparency = 1
-arsenalScroll.BorderSizePixel = 0
-arsenalScroll.ScrollBarThickness = 4
-arsenalScroll.ScrollBarImageColor3 = UITheme.Colors.Stroke
-arsenalScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-arsenalScroll.CanvasSize = UDim2.fromOffset(0, 0)
-arsenalScroll.Parent = arsenalPanel
+-- Grouped F1-F6 Stage (all 6 categories & 30 weapons visible at ONE glance — no paging!)
+local gridStage = Instance.new("Frame")
+gridStage.Name = "GridStage"
+gridStage.Position = UDim2.fromOffset(0, 50)
+gridStage.Size = UDim2.new(1, 0, 0, 404)
+gridStage.BackgroundTransparency = 1
+gridStage.ClipsDescendants = false
+gridStage.Parent = arsenalPanel
 
 local rowsList = Instance.new("UIListLayout")
 rowsList.FillDirection = Enum.FillDirection.Vertical
+rowsList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+rowsList.VerticalAlignment = Enum.VerticalAlignment.Center
+rowsList.Padding = UDim.new(0, 6)
 rowsList.SortOrder = Enum.SortOrder.LayoutOrder
-rowsList.Padding = UDim.new(0, 2)
-rowsList.Parent = arsenalScroll
+rowsList.Parent = gridStage
 
 local arsenalFooter = Instance.new("Frame")
 arsenalFooter.Name = "Footer"
-arsenalFooter.AnchorPoint = Vector2.new(0, 1)
-arsenalFooter.Position = UDim2.fromScale(0, 1)
-arsenalFooter.Size = UDim2.new(1, 0, 0, 86)
-arsenalFooter.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
+arsenalFooter.AnchorPoint = Vector2.new(0.5, 1)
+arsenalFooter.Position = UDim2.new(0.5, 0, 1, -4)
+arsenalFooter.Size = UDim2.fromOffset(664, 62)
+arsenalFooter.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+arsenalFooter.BackgroundTransparency = 0.24
 arsenalFooter.BorderSizePixel = 0
 arsenalFooter.Parent = arsenalPanel
-
-local footerTopLine = Instance.new("Frame")
-footerTopLine.Size = UDim2.new(1, 0, 0, 1)
-footerTopLine.BackgroundColor3 = UITheme.Colors.Stroke
-footerTopLine.BackgroundTransparency = 0.65
-footerTopLine.BorderSizePixel = 0
-footerTopLine.Parent = arsenalFooter
+UITheme.addCorner(arsenalFooter, UITheme.Radii.Medium)
+UITheme.addStroke(arsenalFooter, Color3.fromRGB(245, 230, 196), 1.8, 0.25)
 
 local arsenalFooterTitle = Instance.new("TextLabel")
-arsenalFooterTitle.Position = UDim2.fromOffset(10, 3)
-arsenalFooterTitle.Size = UDim2.new(1, -20, 0, 20)
-arsenalFooterTitle.BackgroundTransparency = 1
-arsenalFooterTitle.Font = UITheme.Fonts.Display
-arsenalFooterTitle.TextSize = 17
-arsenalFooterTitle.TextXAlignment = Enum.TextXAlignment.Left
-arsenalFooterTitle.TextColor3 = UITheme.Colors.TextPrimary
-arsenalFooterTitle.Text = "บาซูก้า · ∞"
+arsenalFooterTitle.Visible = false
 arsenalFooterTitle.Parent = arsenalFooter
 
 local arsenalFooterDesc = Instance.new("TextLabel")
-arsenalFooterDesc.Position = UDim2.fromOffset(10, 22)
-arsenalFooterDesc.Size = UDim2.new(1, -20, 0, 16)
+arsenalFooterDesc.Position = UDim2.fromOffset(14, 4)
+arsenalFooterDesc.Size = UDim2.new(1, -28, 0, 18)
 arsenalFooterDesc.BackgroundTransparency = 1
 arsenalFooterDesc.Font = UITheme.Fonts.Body
-arsenalFooterDesc.TextSize = 13
-arsenalFooterDesc.TextXAlignment = Enum.TextXAlignment.Left
-arsenalFooterDesc.TextColor3 = UITheme.Colors.TextMuted
+arsenalFooterDesc.TextSize = 15
+arsenalFooterDesc.TextXAlignment = Enum.TextXAlignment.Center
+arsenalFooterDesc.TextColor3 = Color3.fromRGB(255, 248, 228)
 arsenalFooterDesc.TextTruncate = Enum.TextTruncate.AtEnd
 arsenalFooterDesc.Text = "จรวดตามลม ระเบิดหลุมใหญ่"
 arsenalFooterDesc.Parent = arsenalFooter
 
--- 2x2 Mini Stat Bars driven directly by Config.WEAPON_STATS
+-- Single-row 4-stat bar strip driven by Config.WEAPON_STATS!
 local statsGrid = Instance.new("Frame")
 statsGrid.Name = "StatsGrid"
-statsGrid.Position = UDim2.fromOffset(10, 42)
-statsGrid.Size = UDim2.new(1, -20, 0, 38)
+statsGrid.Position = UDim2.fromOffset(14, 28)
+statsGrid.Size = UDim2.new(1, -28, 0, 26)
 statsGrid.BackgroundTransparency = 1
 statsGrid.Parent = arsenalFooter
 
 local statsLayout = Instance.new("UIGridLayout")
-statsLayout.CellSize = UDim2.new(0.5, -5, 0, 16)
-statsLayout.CellPadding = UDim2.fromOffset(10, 5)
+statsLayout.CellSize = UDim2.new(0.25, -14, 1, 0)
+statsLayout.CellPadding = UDim2.fromOffset(18, 0)
 statsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 statsLayout.Parent = statsGrid
 
@@ -973,20 +1718,20 @@ for idx = 1, 4 do
 	cell.Parent = statsGrid
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.fromOffset(48, 16)
+	lbl.Size = UDim2.fromOffset(50, 24)
 	lbl.BackgroundTransparency = 1
 	lbl.Font = UITheme.Fonts.Body
-	lbl.TextSize = 11
+	lbl.TextSize = 12
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.TextColor3 = UITheme.Colors.TextMuted
+	lbl.TextColor3 = Color3.fromRGB(224, 218, 200)
 	lbl.Text = "-"
 	lbl.Parent = cell
 
 	local track = Instance.new("Frame")
 	track.AnchorPoint = Vector2.new(0, 0.5)
-	track.Position = UDim2.new(0, 46, 0.5, 0)
-	track.Size = UDim2.new(1, -80, 0, 6)
-	track.BackgroundColor3 = Color3.fromRGB(32, 42, 60)
+	track.Position = UDim2.new(0, 44, 0.5, 0)
+	track.Size = UDim2.new(1, -96, 0, 8)
+	track.BackgroundColor3 = Color3.fromRGB(38, 34, 30)
 	track.BorderSizePixel = 0
 	track.Parent = cell
 	UITheme.addCorner(track, UITheme.Radii.Pill)
@@ -1001,7 +1746,7 @@ for idx = 1, 4 do
 	local val = Instance.new("TextLabel")
 	val.AnchorPoint = Vector2.new(1, 0)
 	val.Position = UDim2.fromScale(1, 0)
-	val.Size = UDim2.fromOffset(32, 16)
+	val.Size = UDim2.fromOffset(48, 24)
 	val.BackgroundTransparency = 1
 	val.Font = UITheme.Fonts.Display
 	val.TextSize = 11
@@ -1024,34 +1769,58 @@ local function buildStatRows(itemId: string)
 		}
 	end
 	if s.category == "ranged" then
+		local maxDmg, maxCrater, maxKb = 60, 18, 110
+		local dmg = s.damage or 0
+		local crater = s.craterRadius or 0
+		local kb = s.knockback or 0
+		local windPct = math.floor((s.windFactor or 0) * 100 + 0.5)
 		return {
-			{ "ดาเมจ", math.clamp((s.damage or 0) / 60, 0, 1), tostring(s.damage or 0), Color3.fromRGB(255, 102, 78) },
-			{ "เจาะรู", math.clamp((s.craterRadius or 0) / 18, 0, 1), tostring(s.craterRadius or 0), Color3.fromRGB(255, 198, 68) },
-			{ "แรงปลิว", math.clamp((s.knockback or 0) / 110, 0, 1), tostring(s.knockback or 0), Color3.fromRGB(108, 206, 255) },
-			{ "รับลม", math.clamp(s.windFactor or 0, 0, 1), string.format("%d%%", math.floor((s.windFactor or 0) * 100 + 0.5)), Color3.fromRGB(122, 232, 192) },
+			{ "ดาเมจ", math.clamp(dmg / maxDmg, 0, 1), string.format("%d/%d", dmg, maxDmg), Color3.fromRGB(255, 102, 78) },
+			{ "เจาะรู", math.clamp(crater / maxCrater, 0, 1), string.format("%d/%d", crater, maxCrater), Color3.fromRGB(255, 198, 68) },
+			{ "แรงปลิว", math.clamp(kb / maxKb, 0, 1), string.format("%d/%d", kb, maxKb), Color3.fromRGB(108, 206, 255) },
+			{ "รับลม", math.clamp(s.windFactor or 0, 0, 1), string.format("%d/100%%", windPct), Color3.fromRGB(122, 232, 192) },
 		}
 	elseif s.category == "melee" then
+		local maxDmg, maxReach, maxKb = 60, 16, 115
+		local dmg = s.damage or 0
+		local reach = s.reach or 0
+		local kb = s.knockback or 0
+		local upPct = math.floor((s.upBias or 0) * 100 + 0.5)
 		return {
-			{ "ดาเมจ", math.clamp((s.damage or 0) / 60, 0, 1), tostring(s.damage or 0), Color3.fromRGB(255, 102, 78) },
-			{ "ระยะตี", math.clamp((s.reach or 0) / 16, 0, 1), string.format("%.1f", s.reach or 0), Color3.fromRGB(255, 206, 78) },
-			{ "แรงปลิว", math.clamp((s.knockback or 0) / 115, 0, 1), tostring(s.knockback or 0), Color3.fromRGB(108, 206, 255) },
-			{ "งัดขึ้น", math.clamp(s.upBias or 0, 0, 1), string.format("%d%%", math.floor((s.upBias or 0) * 100 + 0.5)), Color3.fromRGB(148, 238, 128) },
+			{ "ดาเมจ", math.clamp(dmg / maxDmg, 0, 1), string.format("%d/%d", dmg, maxDmg), Color3.fromRGB(255, 102, 78) },
+			{ "ระยะตี", math.clamp(reach / maxReach, 0, 1), string.format("%.1f/%d", reach, maxReach), Color3.fromRGB(255, 206, 78) },
+			{ "แรงปลิว", math.clamp(kb / maxKb, 0, 1), string.format("%d/%d", kb, maxKb), Color3.fromRGB(108, 206, 255) },
+			{ "งัดขึ้น", math.clamp(s.upBias or 0, 0, 1), string.format("%d/100%%", upPct), Color3.fromRGB(148, 238, 128) },
 		}
 	else
+		local maxRng, maxFuel, maxSpd, maxCd = 120, 4, 100, 1.5
+		local rng = s.maxRange or 0
+		local fuel = s.fuel or 0
+		local spd = s.speed or 0
+		local cd = s.cooldown or 0
 		return {
-			{ "ระยะ", math.clamp((s.maxRange or 0) / 120, 0, 1), if (s.maxRange or 0) > 0 then tostring(s.maxRange) else "-", Color3.fromRGB(168, 132, 255) },
-			{ "เชื้อเพลิง", math.clamp((s.fuel or 0) / 4, 0, 1), if (s.fuel or 0) > 0 then string.format("%.1fs", s.fuel) else "∞", Color3.fromRGB(98, 202, 255) },
-			{ "ความเร็ว", math.clamp((s.speed or 0) / 100, 0, 1), if s.instant then "ทันที" elseif (s.speed or 0) > 0 then tostring(s.speed) else "-", Color3.fromRGB(84, 214, 186) },
-			{ "คูลดาวน์", math.clamp(1 - (s.cooldown or 0) / 1.5, 0.15, 1), string.format("%.1fs", s.cooldown or 0), Color3.fromRGB(255, 204, 88) },
+			{ "ระยะ", math.clamp(rng / maxRng, 0, 1), if rng > 0 then string.format("%d/%d", rng, maxRng) else "-", Color3.fromRGB(168, 132, 255) },
+			{ "เชื้อเพลิง", math.clamp(fuel / maxFuel, 0, 1), if fuel > 0 then string.format("%.1f/%ds", fuel, maxFuel) else "∞", Color3.fromRGB(98, 202, 255) },
+			{ "ความเร็ว", math.clamp(spd / maxSpd, 0, 1), if s.instant then "ทันที" elseif spd > 0 then string.format("%d/%d", spd, maxSpd) else "-", Color3.fromRGB(84, 214, 186) },
+			{ "คูลดาวน์", math.clamp(1 - cd / maxCd, 0.15, 1), string.format("%.1f/%.1fs", cd, maxCd), Color3.fromRGB(255, 204, 88) },
 		}
 	end
 end
 
 local function updateFooter(label: string, ammo: string, desc: string, accent: Color3?, itemId: string?)
+	local wId = itemId or currentWeapon
+	local wStat = Config.WEAPON_STATS[wId]
+	arsenalTitle.Text = label
+	arsenalTitle.TextColor3 = if accent then accent:Lerp(Color3.fromRGB(255, 118, 42), 0.35) else Color3.fromRGB(255, 114, 46)
 	arsenalFooterTitle.Text = string.format("%s · %s", label, ammo)
-	arsenalFooterTitle.TextColor3 = accent or UITheme.Colors.TextPrimary
-	arsenalFooterDesc.Text = desc
-	local rows = buildStatRows(itemId or currentWeapon)
+	if wStat and wStat.burn == true then
+		arsenalFooterDesc.TextColor3 = Color3.fromRGB(255, 206, 112)
+		arsenalFooterDesc.Text = string.format("%s  ·  🔥 หลุมไฟ %d/วิ (%.1fวิ)  ·  จำนวน: %s", desc, wStat.burnDps or 6, wStat.burnCraterDuration or 5.0, ammo)
+	else
+		arsenalFooterDesc.TextColor3 = Color3.fromRGB(255, 248, 228)
+		arsenalFooterDesc.Text = string.format("%s  ·  จำนวน: %s", desc, ammo)
+	end
+	local rows = buildStatRows(wId)
 	for idx = 1, 4 do
 		local d = rows[idx]
 		local c = statCells[idx]
@@ -1076,117 +1845,252 @@ local function resetFooterToEquipped()
 end
 
 local SLOTS_PER_ROW = 5
-for rowIdx, cat in UITheme.ArsenalCategories do
+local catAccentColors = {
+	F1 = Color3.fromRGB(238, 118, 42),
+	F2 = Color3.fromRGB(76, 178, 72),
+	F3 = Color3.fromRGB(224, 162, 42),
+	F4 = Color3.fromRGB(232, 92, 152),
+	F5 = Color3.fromRGB(224, 68, 56),
+	F6 = Color3.fromRGB(58, 178, 214),
+}
+
+for catIdx, cat in UITheme.ArsenalCategories do
 	local row = Instance.new("Frame")
 	row.Name = "Row_" .. cat.Key
-	row.Size = UDim2.new(1, -2, 0, 46)
-	row.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
-	row.BorderSizePixel = 0
-	row.LayoutOrder = rowIdx
-	row.Parent = arsenalScroll
+	row.Size = UDim2.fromOffset(664, 62)
+	row.BackgroundTransparency = 1
+	row.LayoutOrder = catIdx
+	row.ClipsDescendants = false
+	row.Parent = gridStage
 
 	local rowLayout = Instance.new("UIListLayout")
 	rowLayout.FillDirection = Enum.FillDirection.Horizontal
-	rowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
 	rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	rowLayout.Padding = UDim.new(0, 8)
 	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	rowLayout.Padding = UDim.new(0, 2)
 	rowLayout.Parent = row
 
-	local keyCell = Instance.new("Frame")
-	keyCell.Name = "KeyCell"
-	keyCell.Size = UDim2.fromOffset(44, 44)
-	keyCell.BackgroundColor3 = Color3.fromRGB(22, 28, 42)
-	keyCell.BorderSizePixel = 0
-	keyCell.LayoutOrder = 0
-	keyCell.Parent = row
-	UITheme.addStroke(keyCell, Color3.fromRGB(48, 56, 72), 1, 0.2)
+	-- Crisp Left Category Group Badge (`F1` + Thai Group Name)
+	local catColor = catAccentColors[cat.Key] or UITheme.Colors.AccentGold
+	local groupCard = Instance.new("Frame")
+	groupCard.Name = "Group_" .. cat.Key
+	groupCard.Size = UDim2.fromOffset(102, 60)
+	groupCard.BackgroundColor3 = Color3.fromRGB(22, 26, 38)
+	groupCard.BackgroundTransparency = 0.08
+	groupCard.BorderSizePixel = 0
+	groupCard.LayoutOrder = 0
+	groupCard.Parent = row
+	UITheme.addCorner(groupCard, UDim.new(0, 8))
+	UITheme.addStroke(groupCard, catColor, 2.2, 0.1)
+
+	local strip = Instance.new("Frame")
+	strip.Size = UDim2.new(0, 6, 1, -12)
+	strip.Position = UDim2.fromOffset(5, 6)
+	strip.BackgroundColor3 = catColor
+	strip.BorderSizePixel = 0
+	strip.Parent = groupCard
+	UITheme.addCorner(strip, UITheme.Radii.Pill)
 
 	local keyLbl = Instance.new("TextLabel")
-	keyLbl.Size = UDim2.new(1, 0, 0, 22)
-	keyLbl.Position = UDim2.fromOffset(0, 4)
+	keyLbl.Position = UDim2.fromOffset(15, 7)
+	keyLbl.Size = UDim2.new(1, -20, 0, 22)
 	keyLbl.BackgroundTransparency = 1
 	keyLbl.Font = UITheme.Fonts.Display
-	keyLbl.TextSize = 15
-	keyLbl.TextColor3 = UITheme.Colors.AccentGold
+	keyLbl.TextSize = 18
+	keyLbl.TextXAlignment = Enum.TextXAlignment.Left
+	keyLbl.TextColor3 = catColor:Lerp(Color3.new(1, 1, 1), 0.35)
 	keyLbl.Text = cat.Key
-	keyLbl.Parent = keyCell
+	keyLbl.Parent = groupCard
 
-	local catLbl = Instance.new("TextLabel")
-	catLbl.Size = UDim2.new(1, -2, 0, 14)
-	catLbl.Position = UDim2.fromOffset(1, 26)
-	catLbl.BackgroundTransparency = 1
-	catLbl.Font = UITheme.Fonts.Body
-	catLbl.TextSize = 10
-	catLbl.TextColor3 = UITheme.Colors.TextMuted
-	catLbl.TextTruncate = Enum.TextTruncate.AtEnd
-	catLbl.Text = cat.Title
-	catLbl.Parent = keyCell
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Position = UDim2.fromOffset(15, 29)
+	titleLbl.Size = UDim2.new(1, -20, 0, 22)
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Font = UITheme.Fonts.Display
+	titleLbl.TextSize = 14
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.TextColor3 = Color3.fromRGB(250, 244, 232)
+	titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	titleLbl.Text = cat.Title
+	titleLbl.Parent = groupCard
 
 	for slotIdx = 1, SLOTS_PER_ROW do
 		local item = cat.Items[slotIdx]
 		if item then
 			local slot = Instance.new("TextButton")
 			slot.Name = "Slot_" .. item.Id
-			slot.Size = UDim2.fromOffset(45, 44)
-			slot.BackgroundColor3 = if item.Unlocked then Color3.fromRGB(14, 18, 28) else Color3.fromRGB(12, 14, 20)
+			slot.Size = UDim2.fromOffset(104, 60)
+			slot.BackgroundColor3 = Color3.fromRGB(245, 230, 196) -- Warm cream crate frame!
 			slot.BorderSizePixel = 0
 			slot.AutoButtonColor = false
+			slot.ClipsDescendants = false
 			slot.Text = ""
 			slot.LayoutOrder = slotIdx
 			slot:SetAttribute("Unlocked", item.Unlocked)
 			slot:SetAttribute("ItemId", item.Id)
 			slot.Parent = row
+			UITheme.addCorner(slot, UDim.new(0, 7))
 
-			local selStroke = UITheme.addStroke(slot, Color3.fromRGB(48, 56, 72), 1, 0.15)
+			local selStroke = UITheme.addStroke(slot, Color3.fromRGB(36, 28, 22), 2.4, 0)
 			selStroke.Name = "SelStroke"
 
-			-- Small top accent bar identifying category color
-			local accentBar = Instance.new("Frame")
-			accentBar.Size = UDim2.new(1, -4, 0, 2)
-			accentBar.Position = UDim2.fromOffset(2, 2)
-			accentBar.BackgroundColor3 = item.Color
-			accentBar.BackgroundTransparency = if item.Unlocked then 0.1 else 0.72
-			accentBar.BorderSizePixel = 0
-			accentBar.Parent = slot
+			local slotScale = Instance.new("UIScale")
+			slotScale.Scale = 1
+			slotScale.Parent = slot
 
-			local iconLbl = Instance.new("TextLabel")
-			iconLbl.Size = UDim2.fromScale(1, 1)
-			iconLbl.BackgroundTransparency = 1
-			iconLbl.Font = Enum.Font.SourceSansBold
-			iconLbl.TextSize = 24
-			iconLbl.TextTransparency = if item.Unlocked then 0 else 0.62
-			iconLbl.Text = item.Icon
-			iconLbl.Parent = slot
+			-- Recessed warm cardboard inner well (classic crate depth!)
+			local innerShadow = Instance.new("Frame")
+			innerShadow.Position = UDim2.fromOffset(5, 5)
+			innerShadow.Size = UDim2.new(1, -10, 1, -10)
+			innerShadow.BackgroundColor3 = Color3.fromRGB(132, 102, 66)
+			innerShadow.BorderSizePixel = 0
+			innerShadow.ZIndex = slot.ZIndex + 1
+			innerShadow.Parent = slot
+			UITheme.addCorner(innerShadow, UDim.new(0, 4))
 
+			local innerWell = Instance.new("Frame")
+			innerWell.Position = UDim2.fromOffset(7, 7)
+			innerWell.Size = UDim2.new(1, -14, 1, -14)
+			innerWell.BackgroundColor3 = Color3.fromRGB(182, 148, 102)
+			innerWell.BorderSizePixel = 0
+			innerWell.ZIndex = slot.ZIndex + 1
+			innerWell.Parent = slot
+			UITheme.addCorner(innerWell, UDim.new(0, 3))
+
+			-- Live 3D ViewportFrame popping crisply inside the cream tile!
+			local meta3D = if item.Unlocked then WeaponModels.PreviewMeta[item.Id] else nil
+			if meta3D then
+				local vp = Instance.new("ViewportFrame")
+				vp.Name = "Preview3D"
+				vp.AnchorPoint = Vector2.new(0.5, 0.5)
+				vp.Position = UDim2.fromScale(0.5, 0.40)
+				vp.Size = UDim2.fromOffset(102, 72)
+				vp.BackgroundTransparency = 1
+				vp.Ambient = Color3.fromRGB(218, 224, 236)
+				vp.LightColor = Color3.fromRGB(255, 252, 240)
+				vp.LightDirection = Vector3.new(-1, -1.2, -1.5)
+				vp.ZIndex = slot.ZIndex + 3
+				vp.Parent = slot
+
+				local wm = Instance.new("WorldModel")
+				wm.Parent = vp
+
+				local cam = Instance.new("Camera")
+				cam.FieldOfView = 38
+				vp.CurrentCamera = cam
+				cam.Parent = vp
+
+				local function rebuildPreview()
+					for _, old in wm:GetChildren() do
+						old:Destroy()
+					end
+					local pModel = Instance.new("Model")
+					pModel.Name = item.Id .. "_Preview"
+					local pPivot = Instance.new("Part")
+					pPivot.Name = "Pivot"
+					pPivot.Size = Vector3.new(0.2, 0.2, 0.2)
+					pPivot.Transparency = 1
+					pPivot.Anchored = true
+					pPivot.CanCollide = false
+					pPivot.CFrame = CFrame.new(0, 0, 0)
+					pPivot.Parent = pModel
+					pModel.PrimaryPart = pPivot
+
+					local skinId = player:GetAttribute("EquippedWeaponSkin")
+					local skinDef = if type(skinId) == "string"
+						then LobbyConfig.findById(LobbyConfig.WEAPON_SHOP_CATALOG, skinId)
+						else nil
+					WeaponModels.buildGeometry(pModel, pPivot, item.Id, skinDef, true)
+
+					local rotCF = meta3D.tilt * CFrame.new(-meta3D.center)
+					for _, part in pModel:GetDescendants() do
+						if part:IsA("BasePart") then
+							part.CFrame = rotCF * part.CFrame
+						end
+					end
+					pModel.Parent = wm
+					cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.35, meta3D.dist * 0.96), Vector3.new(0, 0, 0))
+				end
+
+				rebuildPreview()
+				player:GetAttributeChangedSignal("EquippedWeaponSkin"):Connect(rebuildPreview)
+
+				slot.MouseEnter:Connect(function()
+					if not GuiService.ReducedMotionEnabled then
+						TweenService:Create(cam, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+							CFrame = CFrame.lookAt(Vector3.new(0.7, 0.5, meta3D.dist * 0.82), Vector3.new(0, 0, 0)),
+						}):Play()
+					end
+				end)
+				slot.MouseLeave:Connect(function()
+					if not GuiService.ReducedMotionEnabled then
+						TweenService:Create(cam, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+							CFrame = CFrame.lookAt(Vector3.new(0, 0.35, meta3D.dist * 0.96), Vector3.new(0, 0, 0)),
+						}):Play()
+					end
+				end)
+			end
+
+			-- Subtle crisp Thai name pill at bottom edge (readable without hovering!)
+			local nameBadge = Instance.new("TextLabel")
+			nameBadge.Name = "ItemName"
+			nameBadge.AnchorPoint = Vector2.new(0.5, 1)
+			nameBadge.Position = UDim2.new(0.5, 0, 1, -2)
+			nameBadge.Size = UDim2.new(1, -8, 0, 16)
+			nameBadge.BackgroundColor3 = Color3.fromRGB(24, 18, 14)
+			nameBadge.BackgroundTransparency = 0.2
+			nameBadge.BorderSizePixel = 0
+			nameBadge.Font = UITheme.Fonts.Display
+			nameBadge.TextSize = 11
+			nameBadge.ZIndex = slot.ZIndex + 4
+			nameBadge.TextColor3 = Color3.fromRGB(255, 250, 236)
+			nameBadge.TextTruncate = Enum.TextTruncate.AtEnd
+			nameBadge.Text = item.Label
+			nameBadge.Parent = slot
+			UITheme.addCorner(nameBadge, UDim.new(0, 4))
+
+			-- Compact bold yellow ammo badge (`×∞`) at top-left corner so it never hides the Thai label!
 			local ammoLbl = Instance.new("TextLabel")
-			ammoLbl.AnchorPoint = Vector2.new(1, 1)
-			ammoLbl.Position = UDim2.new(1, -3, 1, -1)
-			ammoLbl.Size = UDim2.fromOffset(20, 13)
+			ammoLbl.Name = "AmmoBadge"
+			ammoLbl.AnchorPoint = Vector2.new(0, 0)
+			ammoLbl.Position = UDim2.fromOffset(2, -3)
+			ammoLbl.Size = UDim2.fromOffset(36, 18)
 			ammoLbl.BackgroundTransparency = 1
 			ammoLbl.Font = UITheme.Fonts.Display
-			ammoLbl.TextSize = 11
-			ammoLbl.TextXAlignment = Enum.TextXAlignment.Right
-			ammoLbl.TextColor3 = if item.Unlocked then UITheme.Colors.TextPrimary else UITheme.Colors.TextMuted
-			ammoLbl.TextStrokeColor3 = Color3.fromRGB(8, 10, 14)
-			ammoLbl.TextStrokeTransparency = 0.25
-			ammoLbl.Text = if item.Unlocked then item.Ammo else "🔒"
+			ammoLbl.TextSize = 14
+			ammoLbl.ZIndex = slot.ZIndex + 5
+			ammoLbl.TextXAlignment = Enum.TextXAlignment.Left
+			ammoLbl.TextColor3 = Color3.fromRGB(255, 224, 52)
+			ammoLbl.TextStrokeColor3 = Color3.fromRGB(16, 12, 8)
+			ammoLbl.TextStrokeTransparency = 0
+			ammoLbl.Text = if item.Unlocked then ("×" .. item.Ammo) else "🔒"
 			ammoLbl.Parent = slot
+			local ammoTextStroke = Instance.new("UIStroke")
+			ammoTextStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+			ammoTextStroke.Color = Color3.fromRGB(16, 12, 8)
+			ammoTextStroke.Thickness = 2.0
+			ammoTextStroke.Parent = ammoLbl
 
 			slot.MouseEnter:Connect(function()
 				updateFooter(item.Label, if item.Unlocked then item.Ammo else "เร็วๆ นี้", item.Desc, item.Color, item.Id)
+				if not GuiService.ReducedMotionEnabled then
+					TweenService:Create(slotScale, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.07 }):Play()
+				end
 				if item.Id ~= currentWeapon then
-					selStroke.Color = UITheme.Colors.TextPrimary
-					selStroke.Thickness = 1.6
-					selStroke.Transparency = 0.1
+					slot.BackgroundColor3 = Color3.fromRGB(255, 236, 152)
+					selStroke.Color = Color3.fromRGB(255, 214, 62)
+					selStroke.Thickness = 3.0
 				end
 			end)
 			slot.MouseLeave:Connect(function()
 				resetFooterToEquipped()
+				if not GuiService.ReducedMotionEnabled then
+					TweenService:Create(slotScale, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+				end
 				if item.Id ~= currentWeapon then
-					selStroke.Color = Color3.fromRGB(48, 56, 72)
-					selStroke.Thickness = 1
-					selStroke.Transparency = 0.15
+					slot.BackgroundColor3 = Color3.fromRGB(245, 230, 196)
+					selStroke.Color = Color3.fromRGB(36, 28, 22)
+					selStroke.Thickness = 2.4
 				end
 			end)
 			slot.Activated:Connect(function()
@@ -1200,18 +2104,26 @@ for rowIdx, cat in UITheme.ArsenalCategories do
 
 			arsenalSlotButtons[item.Id] = slot
 		else
-			-- Crisp empty grid cell matching classic Worms grid density
 			local empty = Instance.new("Frame")
-			empty.Name = "Empty_" .. slotIdx
-			empty.Size = UDim2.fromOffset(45, 44)
-			empty.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
+			empty.Name = "Empty_" .. cat.Key .. "_" .. slotIdx
+			empty.Size = UDim2.fromOffset(104, 60)
+			empty.BackgroundColor3 = Color3.fromRGB(245, 230, 196)
 			empty.BorderSizePixel = 0
 			empty.LayoutOrder = slotIdx
 			empty.Parent = row
-			UITheme.addStroke(empty, Color3.fromRGB(32, 38, 50), 1, 0.35)
+			UITheme.addCorner(empty, UDim.new(0, 7))
+			UITheme.addStroke(empty, Color3.fromRGB(36, 28, 22), 2.4, 0)
+			local innerE = Instance.new("Frame")
+			innerE.Position = UDim2.fromOffset(6, 6)
+			innerE.Size = UDim2.new(1, -12, 1, -12)
+			innerE.BackgroundColor3 = Color3.fromRGB(168, 136, 92)
+			innerE.BorderSizePixel = 0
+			innerE.Parent = empty
+			UITheme.addCorner(innerE, UDim.new(0, 4))
 		end
 	end
 end
+resetFooterToEquipped()
 
 local arsenalTween: Tween? = nil
 setArsenalOpen = function(open: boolean)
@@ -1223,6 +2135,7 @@ setArsenalOpen = function(open: boolean)
 		arsenalTween:Cancel()
 		arsenalTween = nil
 	end
+	bottomDock.Visible = not open
 	if open then
 		isCharging = false
 		chargePower = 0
@@ -1237,25 +2150,22 @@ setArsenalOpen = function(open: boolean)
 			end)
 		end
 	else
+		skinDrawer.Visible = false
 		if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(arsenalPanel) then
 			GuiService.SelectedObject = nil
 		end
 	end
 
-	local targetTrans = if open then 0 else 1
-	if GuiService.ReducedMotionEnabled then
-		arsenalPanel.GroupTransparency = targetTrans
+	local targetScale = math.clamp(math.min((hudRoot.AbsoluteSize.X - 24) / 704, (hudRoot.AbsoluteSize.Y - 82) / 526), 0.55, 1.0)
+	if GuiService.ReducedMotionEnabled or not open then
+		arsenalScale.Scale = targetScale
 		arsenalPanel.Visible = open
 	else
-		local tw = TweenService:Create(arsenalPanel, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			GroupTransparency = targetTrans,
+		arsenalScale.Scale = targetScale * 0.90
+		local tw = TweenService:Create(arsenalScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Scale = targetScale,
 		})
 		arsenalTween = tw
-		tw.Completed:Once(function(state)
-			if state == Enum.PlaybackState.Completed and not arsenalOpen then
-				arsenalPanel.Visible = false
-			end
-		end)
 		tw:Play()
 	end
 end
@@ -1271,8 +2181,8 @@ refreshWeaponUI()
 -- Responsive composition + PreferredInput awareness (per roblox-ui skill!)
 local function applyResponsiveLayout()
 	local narrow = hudRoot.AbsoluteSize.X < UITheme.Breakpoints.NarrowWidth
-	titleBadge.Visible = not narrow
-	windWidget.Size = if narrow then UDim2.fromOffset(200, 50) else UDim2.fromOffset(248, 54)
+	titleBadge.Visible = hudRoot.AbsoluteSize.X >= 1040
+	windWidget.Size = if narrow then UDim2.fromOffset(204, 56) else UDim2.fromOffset(224, 58)
 	weaponBar.Size = if narrow then UDim2.fromOffset(398, 48) else UDim2.fromOffset(524, 54)
 	for _, wName in Config.QUICK_WEAPONS do
 		local btn = weaponButtons[wName]
@@ -1283,15 +2193,12 @@ local function applyResponsiveLayout()
 	end
 	arsenalToggleBtn.Size = if narrow then UDim2.fromOffset(82, 38) else UDim2.fromOffset(102, 44)
 	arsenalToggleBtn.TextSize = if narrow then 15 else 18
-	if narrow then
-		arsenalPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-		arsenalPanel.Position = UDim2.fromScale(0.5, 0.48)
-		arsenalPanel.Size = UDim2.fromOffset(296, math.min(392, math.max(240, hudRoot.AbsoluteSize.Y - 150)))
-	else
-		arsenalPanel.AnchorPoint = Vector2.new(1, 1)
-		arsenalPanel.Position = UDim2.new(1, -12, 1, -14)
-		arsenalPanel.Size = UDim2.fromOffset(296, math.min(418, math.max(260, hudRoot.AbsoluteSize.Y - 90)))
-	end
+	arsenalPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+	arsenalPanel.Position = UDim2.fromScale(0.5, 0.52)
+	arsenalPanel.Size = UDim2.fromOffset(704, 526)
+	local sx = (hudRoot.AbsoluteSize.X - 24) / 704
+	local sy = (hudRoot.AbsoluteSize.Y - 82) / 526
+	arsenalScale.Scale = math.clamp(math.min(sx, sy), 0.55, 1.0)
 end
 
 local function applyInputMode()
@@ -1378,12 +2285,31 @@ for _, spec in tickDirs do
 	table.insert(chTicks, tk)
 end
 
-local jumpDots = {}
-for i = 1, Config.JUMP_CHARGE.PREVIEW_DOTS do
-	local sz = math.max(0.42, 0.82 - i * 0.04)
-	local col = Color3.fromRGB(34, 198, 146):Lerp(Color3.fromRGB(92, 224, 210), i / Config.JUMP_CHARGE.PREVIEW_DOTS)
-	table.insert(jumpDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), col, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 1))
-end
+-- HomingRocket pulsing cyan/gold target lock beacon
+local lockBeaconAnchor = makeFXPart(fxFolder, Vector3.new(0.2, 0.2, 0.2), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
+lockBeaconAnchor.Name = "HomingLockBeacon"
+lockBeaconGui = Instance.new("BillboardGui")
+lockBeaconGui.Size = UDim2.fromOffset(58, 58)
+lockBeaconGui.AlwaysOnTop = true
+lockBeaconGui.LightInfluence = 0
+lockBeaconGui.Enabled = false
+lockBeaconGui.Parent = lockBeaconAnchor
+local lockRing = Instance.new("Frame")
+lockRing.AnchorPoint = Vector2.new(0.5, 0.5)
+lockRing.Position = UDim2.fromScale(0.5, 0.5)
+lockRing.Size = UDim2.fromOffset(36, 36)
+lockRing.BackgroundTransparency = 1
+lockRing.Parent = lockBeaconGui
+UITheme.addCorner(lockRing, UITheme.Radii.Pill)
+UITheme.addStroke(lockRing, Color3.fromRGB(72, 238, 255), 3.0, 0.05)
+local lockDiamond = Instance.new("Frame")
+lockDiamond.AnchorPoint = Vector2.new(0.5, 0.5)
+lockDiamond.Position = UDim2.fromScale(0.5, 0.5)
+lockDiamond.Size = UDim2.fromOffset(18, 18)
+lockDiamond.Rotation = 45
+lockDiamond.BackgroundTransparency = 1
+lockDiamond.Parent = lockBeaconGui
+UITheme.addStroke(lockDiamond, Color3.fromRGB(255, 224, 78), 2.2, 0.1)
 
 local chargeSegs = {}
 local NUM_SEGS = 12
@@ -1405,13 +2331,61 @@ for _ = 1, 22 do
 end
 
 -- ==========================================================
--- Network FX Listeners
+-- Signature 3D Kill Finisher VFX (100% matched to each weapon skin's silhouette & theme!)
 -- ==========================================================
-explosionFXRemote.OnClientEvent:Connect(function(pos: Vector3, radius: number, _shooterId: number, damageHits: any, isWater: boolean?)
-	spawnCartoonExplosion(pos, radius, damageHits, isWater)
+local function spawnKillFinisher(pos: Vector3, finisherSkinId: string, victimName: string)
+	addTrauma(Config.FEEDBACK.TIER_TRAUMA.large)
+	if not GuiService.ReducedMotionEnabled and shakeEnabled then
+		zoomPunch = math.max(zoomPunch, 12.0)
+	end
+	local base = Vector3.new(pos.X, pos.Y, Config.PLANE_Z + 1.8)
+	local pCol = FinisherEffects.playWeaponFinisher(fxFolder, base, finisherSkinId, { scale = 1.0 })
+	local bannerTxt = if victimName and victimName ~= "" then ("ปิดฉาก! " .. victimName) else "ตัวอย่าง Finisher!"
+	spawnFloatingPopup(pos + Vector3.new(0, 12, 2.4), bannerTxt, pCol, 34)
+end
+
+-- ==========================================================
+local showcaseModal = SkinShowcaseModal.create({
+	parent = hudRoot,
+	player = player,
+	shopActionRemote = shopActionRemote,
+	onOpen = function()
+		-- Hide ALL background ViewportFrame panels while modal showcase is open -> 1 single smooth ViewportFrame!
+		arsenalPanel.Visible = false
+		skinDrawer.Visible = false
+	end,
+	onClose = function()
+		if arsenalOpen then
+			skinDrawer.Visible = true
+		end
+	end,
+	onLiveMapPreview = function(skinId: string)
+		setArsenalOpen(false)
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local targetPos = if hrp then Vector3.new(hrp.Position.X + 10, hrp.Position.Y, Config.PLANE_Z) else Vector3.new(0, 12, Config.PLANE_Z)
+		spawnKillFinisher(targetPos, skinId, "")
+	end,
+})
+openSkinShowcase = function(mode: string, itemId: string?)
+	showcaseModal.open(mode, itemId)
+end
+finisherPreviewBtn.Activated:Connect(function()
+	local mode = if currentSkinTab == "explosion" then "explosion" elseif currentSkinTab == "gravestone" then "gravestone" else "finisher"
+	local eqId = if currentSkinTab == "explosion" then tostring(player:GetAttribute("EquippedExplosionSkin") or "exp_classic")
+		elseif currentSkinTab == "gravestone" then tostring(player:GetAttribute("EquippedGravestoneSkin") or "grave_classic")
+		else tostring(player:GetAttribute("EquippedWeaponSkin") or "w_classic")
+	openSkinShowcase(mode, eqId)
 end)
 
-feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any)
+-- ==========================================================
+-- Network FX Listeners
+-- ==========================================================
+explosionFXRemote.OnClientEvent:Connect(function(pos: Vector3, radius: number, _shooterId: number, damageHits: any, isWater: boolean?, expSkinId: string?)
+	spawnCartoonExplosion(pos, radius, damageHits, isWater, expSkinId)
+end)
+
+feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c: any)
 	if kind == "backblast" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small)
 		spawnDustPuff(a, 5, Color3.fromRGB(245, 245, 248), 5.5, 2.5)
@@ -1518,6 +2492,127 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any)
 			end)
 			spawnDustPuff(wp, 6, Color3.fromRGB(202, 162, 255), 5.2, 2.2)
 		end
+	elseif kind == "chicken_launch" then
+		activeRemoteKind = "chicken"
+		localWarpNotice = "บังคับไก่ด้วยเมาส์ · คลิกซ้ำเพื่อระเบิด!"
+		localWarpNoticeUntil = os.clock() + 4.5
+	elseif kind == "chicken_done" then
+		if activeRemoteKind == "chicken" then activeRemoteKind = nil end
+		localWarpNoticeUntil = 0
+		if chargeLabel.Text == localWarpNotice then
+			chargeLabel.Text = ""
+		end
+	elseif kind == "duck_launch" then
+		activeRemoteKind = "duck"
+		localWarpNotice = "เป็ดกำลังเดิน! คลิกซ้ำเพื่อจุดชนวนเอง"
+		localWarpNoticeUntil = os.clock() + 5.0
+	elseif kind == "duck_done" then
+		if activeRemoteKind == "duck" then activeRemoteKind = nil end
+		localWarpNoticeUntil = 0
+		if chargeLabel.Text == localWarpNotice then
+			chargeLabel.Text = ""
+		end
+	elseif kind == "rocket_fist_fx" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.medium * 0.7)
+		fistSwingTimers[player.UserId] = os.clock() + 0.28
+		spawnDustPuff(a, 6, Color3.fromRGB(255, 168, 52), 5.0, 2.2)
+		-- Client owns local HumanoidRootPart, so apply crisp self-hop right here on contact!
+		local myHrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if myHrp and (myHrp.Position - a).Magnitude < 12 then
+			local v = myHrp.AssemblyLinearVelocity
+			myHrp.AssemblyLinearVelocity = Vector3.new(v.X + b.X * 14, math.max(v.Y, Config.ROCKET_FIST.SELF_HOP_VY), 0)
+		end
+		local ring = makeFXPart(fxFolder, Vector3.new(0.4, 2.2, 2.2), Color3.fromRGB(255, 198, 52), Enum.Material.Neon, Enum.PartType.Cylinder, 0.08)
+		ring.CFrame = CFrame.new(a + Vector3.new(0, 0, 1.5)) * CFrame.Angles(0, 0, math.atan2(b.Y, b.X))
+		TweenService:Create(ring, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(0.18, 9.5, 9.5),
+			Transparency = 1,
+		}):Play()
+		task.delay(0.28, function() ring:Destroy() end)
+	elseif kind == "shovel_dig" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.9)
+		shovelDigTimers[player.UserId] = os.clock() + 0.26
+		spawnDustPuff(a, 6, Color3.fromRGB(168, 132, 88), 4.6, 2.0)
+	elseif kind == "airdrop_call" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small)
+		spawnFloatingPopup(a + Vector3.new(0, 8, 2), "ฝนระเบิดมาแล้ว!", Color3.fromRGB(255, 108, 92), 28)
+		local beam = makeFXPart(fxFolder, Vector3.new(1.2, 86, 0.4), Color3.fromRGB(255, 72, 62), Enum.Material.Neon, Enum.PartType.Block, 0.55)
+		beam.Position = Vector3.new(a.X, 34, Config.PLANE_Z + 1.5)
+		TweenService:Create(beam, TweenInfo.new(1.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(0.1, 86, 0.1),
+			Transparency = 1,
+		}):Play()
+		task.delay(1.45, function() beam:Destroy() end)
+	elseif kind == "mine_placed" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.5)
+		spawnFloatingPopup(a + Vector3.new(0, 3.0, 2), "วางกับดักแล้ว!", Color3.fromRGB(255, 188, 72), 22)
+		spawnDustPuff(a, 4, Color3.fromRGB(224, 214, 186), 3.4, 1.4)
+	elseif kind == "fire_tick" and typeof(a) == "Vector3" then
+		local dmgVal = if typeof(b) == "number" then b else 5
+		local src = if typeof(c) == "string" then c else "burn"
+		spawnFloatingPopup(a, string.format("🔥 -%d", dmgVal), if src == "crater" then Color3.fromRGB(255, 108, 28) else Color3.fromRGB(255, 168, 42), if src == "crater" then 22 else 19)
+	elseif kind == "skip_turn" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.35)
+		spawnFloatingPopup(a, "ข้ามตา! (Phase 3)", Color3.fromRGB(198, 214, 238), 26)
+	elseif kind == "launcher_recoil" and typeof(a) == "Vector3" then
+		for _, p in Players:GetPlayers() do
+			local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp and (hrp.Position - a).Magnitude < 10 then
+				recoilTimers[p.UserId] = os.clock() + 0.30
+			end
+		end
+	elseif kind == "remote_raise" and typeof(a) == "Vector3" then
+		for _, p in Players:GetPlayers() do
+			local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp and (hrp.Position - a).Magnitude < 10 then
+				remoteRaiseTimers[p.UserId] = os.clock() + 0.48
+			end
+		end
+	elseif kind == "thunder_fx" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.large * 0.9)
+		local bolt = makeFXPart(fxFolder, Vector3.new(2.2, 110, 0.8), Color3.fromRGB(255, 248, 128), Enum.Material.Neon, Enum.PartType.Block, 0.05)
+		bolt.Position = Vector3.new(a.X, a.Y + 54, Config.PLANE_Z + 1.8)
+		TweenService:Create(bolt, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(0.2, 110, 0.2),
+			Transparency = 1,
+		}):Play()
+		task.delay(0.32, function() bolt:Destroy() end)
+		spawnFloatingPopup(a + Vector3.new(0, 6, 2), "เปรี้ยง!", Color3.fromRGB(255, 240, 88), 32)
+	elseif kind == "wind_gust" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.medium * 0.65)
+		fanGustTimers[player.UserId] = os.clock() + 0.36
+		for i = 1, 5 do
+			local streak = makeFXPart(fxFolder, Vector3.new(6.5, 0.45, 0.25), Color3.fromRGB(198, 248, 255), Enum.Material.Neon, Enum.PartType.Block, 0.18)
+			streak.CFrame = CFrame.new(a + Vector3.new(0, (i - 3) * 1.4, 1.5)) * CFrame.Angles(0, 0, math.atan2(b.Y, b.X))
+			TweenService:Create(streak, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				CFrame = streak.CFrame + b * 14,
+				Transparency = 1,
+			}):Play()
+			task.delay(0.28, function() streak:Destroy() end)
+		end
+	elseif kind == "hammer_fx" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.large * 0.7)
+		for _, p in Players:GetPlayers() do
+			local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp and (hrp.Position - a).Magnitude < 16 then
+				hammerTimers[p.UserId] = os.clock() + 0.40
+			end
+		end
+		spawnDustPuff(a, 8, Color3.fromRGB(235, 198, 128), 6.2, 2.5)
+	elseif kind == "magnet_pull" and typeof(a) == "Vector3" then
+		local ring = makeFXPart(fxFolder, Vector3.new(0.3, 18, 18), Color3.fromRGB(198, 92, 255), Enum.Material.Neon, Enum.PartType.Cylinder, 0.42)
+		ring.CFrame = CFrame.new(a + Vector3.new(0, 0, 1.5)) * CFrame.Angles(0, math.rad(90), 0)
+		TweenService:Create(ring, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Size = Vector3.new(0.2, 2.0, 2.0),
+			Transparency = 1,
+		}):Play()
+		task.delay(0.4, function() ring:Destroy() end)
+	elseif kind == "heal_fx" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.4)
+		spawnDustPuff(a, 7, Color3.fromRGB(88, 242, 152), 4.8, 2.0)
+		spawnFloatingPopup(a + Vector3.new(0, 1.6, 2), string.format("+%d HP!", typeof(b) == "number" and b or 30), Color3.fromRGB(92, 248, 152), 28)
+	elseif kind == "finisher" and typeof(a) == "Vector3" then
+		spawnKillFinisher(a, if typeof(b) == "string" then b else "w_classic", if typeof(c) == "string" then c else "")
 	end
 end)
 
@@ -1565,9 +2660,6 @@ local function releaseJumpCharge()
 	jumpCharge = 0
 	lastJumpTime = os.clock()
 
-	for _, dot in jumpDots do
-		dot.Transparency = 1
-	end
 	if not isCharging then
 		barBg.Visible = false
 		barFill.Size = UDim2.fromScale(0, 1)
@@ -1599,35 +2691,33 @@ local function releaseJumpCharge()
 	leapLastY = vy
 end
 
--- Mobility gadget check for local WarpPad preview
+-- Exact CSG geometry check for local WarpPad preview (works cleanly inside circular craters!)
 local function isLocalWarpSpotClear(worldPos: Vector3): boolean
 	if math.abs(worldPos.X) > Config.WARPPAD.MAX_X or worldPos.Y <= Config.WATER_TOP_Y + 3 or worldPos.Y > Config.WARPPAD.MAX_Y then
 		return false
 	end
-	local voxelSize = 4
-	local minV = Vector3.new(
-		math.floor((worldPos.X - 2) / voxelSize) * voxelSize,
-		math.floor((worldPos.Y - 2) / voxelSize) * voxelSize,
-		math.floor((Config.PLANE_Z - 2) / voxelSize) * voxelSize
-	)
-	local region = Region3.new(minV, minV + Vector3.new(voxelSize * 2, voxelSize * 2, voxelSize * 2)):ExpandToGrid(voxelSize)
-	local ok, mats, occs = pcall(function()
-		return workspace.Terrain:ReadVoxels(region, voxelSize)
+	local island = workspace:FindFirstChild("BoomIsland")
+	if not island then
+		return true
+	end
+	local probe = Instance.new("Part")
+	probe.Size = Vector3.new(2.6, 3.6, 5.0)
+	probe.CFrame = CFrame.new(worldPos.X, worldPos.Y, Config.PLANE_Z)
+	probe.Anchored = true
+	probe.CanCollide = false
+	probe.CanQuery = false
+	probe.Transparency = 1
+	probe.Parent = fxFolder
+
+	local op = OverlapParams.new()
+	op.FilterType = Enum.RaycastFilterType.Include
+	op.FilterDescendantsInstances = { island }
+	op.MaxParts = 4
+	local ok, hits = pcall(function()
+		return workspace:GetPartsInPart(probe, op)
 	end)
-	if not ok then
-		return false
-	end
-	local size = mats.Size
-	for x = 1, size.X do
-		for y = 1, size.Y do
-			for z = 1, size.Z do
-				if mats[x][y][z] ~= Enum.Material.Air and mats[x][y][z] ~= Enum.Material.Water and occs[x][y][z] > 0.35 then
-					return false
-				end
-			end
-		end
-	end
-	return true
+	probe:Destroy()
+	return ok and #hits == 0
 end
 
 RunService.PreSimulation:Connect(function(dt)
@@ -1756,8 +2846,58 @@ ContextActionService:BindAction("BoomChargeJump", function(_name, inputState)
 	return Enum.ContextActionResult.Sink
 end, false, Enum.KeyCode.Space)
 
+local function findMagneticTarget(rawPos: Vector3): Vector2
+	local bestPos = Vector2.new(rawPos.X, rawPos.Y)
+	local bestDist = 6.5
+	local botsFolder = workspace:FindFirstChild("BoomBots")
+	if botsFolder then
+		for _, bot in botsFolder:GetChildren() do
+			local bHrp = bot:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local bHum = bot:FindFirstChildOfClass("Humanoid")
+			if bHrp and bHum and bHum.Health > 0 then
+				local d = Vector2.new(bHrp.Position.X - rawPos.X, bHrp.Position.Y - rawPos.Y).Magnitude
+				if d < bestDist then
+					bestDist = d
+					bestPos = Vector2.new(bHrp.Position.X, bHrp.Position.Y)
+				end
+			end
+		end
+	end
+	for _, p in Players:GetPlayers() do
+		if p ~= player and p:GetAttribute("GameState") == "Match" then
+			local pHrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local pHum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+			if pHrp and pHum and pHum.Health > 0 then
+				local d = Vector2.new(pHrp.Position.X - rawPos.X, pHrp.Position.Y - rawPos.Y).Magnitude
+				if d < bestDist then
+					bestDist = d
+					bestPos = Vector2.new(pHrp.Position.X, pHrp.Position.Y)
+				end
+			end
+		end
+	end
+	return bestPos
+end
+
 local function beginFireCharge()
 	if not isInMatch() then
+		return
+	end
+	-- Remote trigger / early detonate for active TurboChicken or RubberDuck!
+	if activeRemoteKind then
+		utilityRemote:FireServer("detonate_active")
+		return
+	end
+	if currentWeapon == "HomingRocket" then
+		if not homingLockedPos then
+			homingLockedPos = findMagneticTarget(mouseWorldPos)
+			localWarpNotice = "ล็อกเป้าแล้ว! กดคลิกค้างเพื่อยิง"
+			localWarpNoticeUntil = os.clock() + 1.4
+			addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.45)
+			return
+		end
+		isCharging = true
+		chargePower = Config.HOMING_ROCKET.MIN_POWER
 		return
 	end
 	if currentWeapon == "Grapple" then
@@ -1774,6 +2914,23 @@ local function beginFireCharge()
 		return
 	elseif currentWeapon == "WarpPad" then
 		utilityRemote:FireServer("warp", Vector2.new(mouseWorldPos.X, mouseWorldPos.Y))
+		return
+	elseif currentWeapon == "AirDrop" or currentWeapon == "MeteorRain" or currentWeapon == "IceStorm" or currentWeapon == "ThunderBolt" then
+		fireRemote:FireServer(aimDir, 1, Vector2.new(mouseWorldPos.X, mouseWorldPos.Y))
+		return
+	elseif currentWeapon == "LandMine" or currentWeapon == "SkipTurn" or currentWeapon == "TurboChicken" or currentWeapon == "RocketFist" or currentWeapon == "Shovel" or currentWeapon == "HammerSlam" or currentWeapon == "WindFan" or currentWeapon == "MedCrate" then
+		if currentWeapon == "RocketFist" then
+			fistSwingTimers[player.UserId] = os.clock() + 0.28
+		elseif currentWeapon == "Shovel" then
+			shovelDigTimers[player.UserId] = os.clock() + 0.26
+		elseif currentWeapon == "HammerSlam" then
+			hammerTimers[player.UserId] = os.clock() + 0.40
+		elseif currentWeapon == "WindFan" then
+			fanGustTimers[player.UserId] = os.clock() + 0.36
+		elseif currentWeapon == "SkipTurn" or currentWeapon == "MedCrate" then
+			remoteRaiseTimers[player.UserId] = os.clock() + 0.48
+		end
+		fireRemote:FireServer(aimDir, 1)
 		return
 	elseif currentWeapon == "Bat" then
 		local char = player.Character
@@ -1801,7 +2958,13 @@ local function beginFireCharge()
 		return
 	end
 	isCharging = true
-	chargePower = if currentWeapon == "Grenade" then Config.GRENADE.MIN_POWER else Config.BAZOOKA.MIN_POWER
+	chargePower = if currentWeapon == "Grenade" then Config.GRENADE.MIN_POWER
+		elseif currentWeapon == "ClusterBomb" then Config.CLUSTER_BOMB.MIN_POWER
+		elseif currentWeapon == "RubberBomb" then Config.RUBBER_BOMB.MIN_POWER
+		elseif currentWeapon == "SkyShell" then Config.SKYSHELL.MIN_POWER
+		elseif currentWeapon == "RubberDuck" then Config.RUBBER_DUCK.MIN_POWER
+		elseif currentWeapon == "FireRain" then Config.FIRE_RAIN.MIN_POWER
+		else Config.BAZOOKA.MIN_POWER
 end
 
 local function releaseShot()
@@ -1813,10 +2976,22 @@ local function releaseShot()
 		return
 	end
 	isCharging = false
-	local minP = if currentWeapon == "Grenade" then Config.GRENADE.MIN_POWER else Config.BAZOOKA.MIN_POWER
-	fireRemote:FireServer(aimDir, math.max(minP, chargePower))
-	if currentWeapon == "Grenade" then
+	local minP = if currentWeapon == "Grenade" then Config.GRENADE.MIN_POWER
+		elseif currentWeapon == "ClusterBomb" then Config.CLUSTER_BOMB.MIN_POWER
+		elseif currentWeapon == "RubberBomb" then Config.RUBBER_BOMB.MIN_POWER
+		elseif currentWeapon == "SkyShell" then Config.SKYSHELL.MIN_POWER
+		elseif currentWeapon == "RubberDuck" then Config.RUBBER_DUCK.MIN_POWER
+		elseif currentWeapon == "FireRain" then Config.FIRE_RAIN.MIN_POWER
+		elseif currentWeapon == "HomingRocket" then Config.HOMING_ROCKET.MIN_POWER
+		else Config.BAZOOKA.MIN_POWER
+	fireRemote:FireServer(aimDir, math.max(minP, chargePower), if currentWeapon == "HomingRocket" then homingLockedPos else nil)
+	if currentWeapon == "Grenade" or currentWeapon == "ClusterBomb" or currentWeapon == "RubberBomb" or currentWeapon == "FireRain" then
 		grenadeThrowTimers[player.UserId] = os.clock() + 0.28
+	elseif currentWeapon == "HomingRocket" then
+		homingLockedPos = nil
+		if lockBeaconGui then
+			lockBeaconGui.Enabled = false
+		end
 	end
 	chargePower = 0
 	if not isJumpCharging then
@@ -1838,6 +3013,13 @@ local function cancelActiveCharge(): boolean
 		setLocalJetActive(false)
 		didCancel = true
 	end
+	if homingLockedPos then
+		homingLockedPos = nil
+		if lockBeaconGui then
+			lockBeaconGui.Enabled = false
+		end
+		didCancel = true
+	end
 	if not isCharging and not isJumpCharging and not didCancel then
 		return false
 	end
@@ -1846,9 +3028,6 @@ local function cancelActiveCharge(): boolean
 	isJumpCharging = false
 	jumpCharge = 0
 
-	for _, dot in jumpDots do
-		dot.Transparency = 1
-	end
 	for _, seg in chargeSegs do
 		seg.Transparency = 1
 	end
@@ -1920,6 +3099,54 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		selectWeapon("JetBooster")
 	elseif input.KeyCode == Enum.KeyCode.Six then
 		selectWeapon("WarpPad")
+	elseif input.KeyCode == Enum.KeyCode.Seven then
+		selectWeapon("HomingRocket")
+	elseif input.KeyCode == Enum.KeyCode.Eight then
+		selectWeapon("SkyShell")
+	elseif input.KeyCode == Enum.KeyCode.Nine then
+		selectWeapon("ClusterBomb")
+	elseif input.KeyCode == Enum.KeyCode.Zero then
+		selectWeapon("RubberBomb")
+	elseif input.KeyCode == Enum.KeyCode.Minus then
+		selectWeapon("RocketFist")
+	elseif input.KeyCode == Enum.KeyCode.Equals then
+		selectWeapon("Shovel")
+	elseif input.KeyCode == Enum.KeyCode.Q then
+		selectWeapon("TurboChicken")
+	elseif input.KeyCode == Enum.KeyCode.E then
+		selectWeapon("RubberDuck")
+	elseif input.KeyCode == Enum.KeyCode.R then
+		selectWeapon("LandMine")
+	elseif input.KeyCode == Enum.KeyCode.T then
+		selectWeapon("AirDrop")
+	elseif input.KeyCode == Enum.KeyCode.Y then
+		selectWeapon("FireRain")
+	elseif input.KeyCode == Enum.KeyCode.X then
+		selectWeapon("SkipTurn")
+	elseif input.KeyCode == Enum.KeyCode.Z then
+		selectWeapon("TwinRocket")
+	elseif input.KeyCode == Enum.KeyCode.C then
+		selectWeapon("DrillShell")
+	elseif input.KeyCode == Enum.KeyCode.V then
+		selectWeapon("StickyBomb")
+	elseif input.KeyCode == Enum.KeyCode.N then
+		selectWeapon("MagnetBomb")
+	elseif input.KeyCode == Enum.KeyCode.G then
+		selectWeapon("HammerSlam")
+	elseif input.KeyCode == Enum.KeyCode.H then
+		selectWeapon("WindFan")
+	elseif input.KeyCode == Enum.KeyCode.J then
+		selectWeapon("PartyBalloon")
+	elseif input.KeyCode == Enum.KeyCode.K then
+		selectWeapon("BouncyPig")
+	elseif input.KeyCode == Enum.KeyCode.U then
+		selectWeapon("MeteorRain")
+	elseif input.KeyCode == Enum.KeyCode.I then
+		selectWeapon("IceStorm")
+	elseif input.KeyCode == Enum.KeyCode.O then
+		selectWeapon("ThunderBolt")
+	elseif input.KeyCode == Enum.KeyCode.P then
+		selectWeapon("MedCrate")
 	end
 end)
 
@@ -1995,8 +3222,17 @@ local function applyLocalWeaponAim(char: Model, hrp: BasePart)
 		local angle = math.atan2(aimDir.Y, aimDir.X)
 		local worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z + 1.05)
 
-		if wName == "Grenade" then
-			local throwRem = (grenadeThrowTimers[player.UserId] or 0) - os.clock()
+		local nowT = os.clock()
+		local bob = math.sin(nowT * 3.4) * 0.10
+		if wName == "Bazooka" or wName == "HomingRocket" or wName == "SkyShell" or wName == "TwinRocket" or wName == "DrillShell" then
+			local recRem = (recoilTimers[player.UserId] or 0) - nowT
+			local recKick = if recRem > 0 then math.sin((recRem / 0.30) * math.pi) else 0
+			local shiver = if isCharging then math.sin(nowT * 42) * 0.06 * chargePower else 0
+			worldPos = worldPos - Vector3.new(aimDir.X, aimDir.Y, 0) * (recKick * 1.15 + (if isCharging then chargePower * 0.38 else 0)) + Vector3.new(shiver, bob * 0.5, 0)
+			angle += sign * math.rad(recKick * 18)
+		elseif wName == "Grenade" or wName == "ClusterBomb" or wName == "RubberBomb" or wName == "FireRain" or wName == "StickyBomb" or wName == "MagnetBomb" or wName == "PartyBalloon" then
+			local throwRem = (grenadeThrowTimers[player.UserId] or 0) - nowT
+			local balloonFloat = if wName == "PartyBalloon" then math.sin(nowT * 2.8) * 0.28 else 0
 			if throwRem > 0 then
 				local t = 1 - math.clamp(throwRem / 0.28, 0, 1)
 				local holdAng = if sign >= 0 then math.rad(145 - t * 135) else math.rad(35 + t * 135)
@@ -2005,33 +3241,49 @@ local function applyLocalWeaponAim(char: Model, hrp: BasePart)
 			else
 				local windupDeg = if isCharging then chargePower * 38 else 0
 				local holdAng = if sign >= 0 then math.rad(118 + windupDeg) else math.rad(62 - windupDeg)
-				worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + 0.45, Config.PLANE_Z + 1.05) + Vector3.new(math.cos(holdAng), math.sin(holdAng), 0) * 2.15
+				worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + 0.45 + balloonFloat, Config.PLANE_Z + 1.05) + Vector3.new(math.cos(holdAng), math.sin(holdAng), 0) * 2.15
 				angle = if sign >= 0 then math.rad(18 + windupDeg * 0.5) else math.rad(-18 - windupDeg * 0.5)
 			end
-		elseif wName == "Grapple" then
-		-- Reach arm forward pointing launcher straight along aim/hook line
-		local pA = worldArmPitch(elevRad)
-		rShoulderRot = CFrame.Angles(pA, 0, math.rad(-14))
-		lShoulderRot = CFrame.Angles(pA - math.rad(8), 0, math.rad(16))
-		rElbowRot = CFrame.Angles(math.rad(18), 0, 0)
-		lElbowRot = CFrame.Angles(math.rad(28), 0, 0)
-	elseif wName == "JetBooster" then
-		-- Swept-back superhero flight pose while boosting!
-		local pA = worldArmPitch(if jetActivePlayers[p.UserId] then math.rad(-42) else math.rad(-15))
-		rShoulderRot = CFrame.Angles(pA, 0, math.rad(18))
-		lShoulderRot = CFrame.Angles(pA, 0, math.rad(-18))
-		rElbowRot = CFrame.Angles(math.rad(24), 0, 0)
-		lElbowRot = CFrame.Angles(math.rad(24), 0, 0)
-	elseif wName == "WarpPad" then
-		-- Holding teleport remote out front at chest height
-		local pA = worldArmPitch(math.rad(12))
-		rShoulderRot = CFrame.Angles(pA, 0, math.rad(-18))
-		lShoulderRot = CFrame.Angles(pA - math.rad(12), 0, math.rad(18))
-		rElbowRot = CFrame.Angles(math.rad(48), 0, 0)
-		lElbowRot = CFrame.Angles(math.rad(38), 0, 0)
-	elseif wName == "Bat" then
+		elseif wName == "RocketFist" or wName == "WindFan" then
+			if wName == "WindFan" then
+				local gustRem = (fanGustTimers[player.UserId] or 0) - nowT
+				local jitter = if gustRem > 0 then math.sin(nowT * 52) * 0.14 else 0
+				worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + 0.52 + jitter, Config.PLANE_Z + 1.05) + Vector3.new(aimDir.X, aimDir.Y, 0) * (0.75 + (if gustRem > 0 then 0.5 else 0))
+				angle = math.atan2(aimDir.Y, aimDir.X) + (if gustRem > 0 then math.sin(nowT * 46) * 0.08 else 0)
+			else
+				local rem = (fistSwingTimers[player.UserId] or 0) - nowT
+				local u = if rem > 0 then (1 - rem / 0.28) else 0
+				local punchExt = if rem > 0 then math.sin(u * math.pi) * 2.9 else 0
+				local upperY = if rem > 0 then math.sin(u * math.pi) * 1.15 else bob * 0.5
+				worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + 0.5 + upperY, Config.PLANE_Z + 1.05) + Vector3.new(aimDir.X, aimDir.Y, 0) * (0.65 + punchExt)
+				angle = math.atan2(aimDir.Y, aimDir.X) + sign * (if rem > 0 then math.rad(u * 28) else 0)
+			end
+		elseif wName == "Shovel" or wName == "HammerSlam" then
+			if wName == "HammerSlam" then
+				local hRem = (hammerTimers[player.UserId] or 0) - nowT
+				if hRem > 0 then
+					local u = 1 - math.clamp(hRem / 0.40, 0, 1)
+					local slamDeg = if u < 0.3 then (115 + (u / 0.3) * 45) elseif u < 0.62 then (160 - ((u - 0.3) / 0.32) * 198) else (-38 + ((u - 0.62) / 0.38) * 150)
+					worldPos = Vector3.new(hrp.Position.X + sign * 0.35, hrp.Position.Y + 0.85, Config.PLANE_Z + 1.05)
+					angle = if sign >= 0 then math.rad(slamDeg) else math.pi - math.rad(slamDeg)
+				else
+					worldPos = Vector3.new(hrp.Position.X + sign * 0.25, hrp.Position.Y + 0.72 + bob * 0.6, Config.PLANE_Z + 1.05)
+					angle = if sign >= 0 then math.rad(112) else math.rad(68)
+				end
+			else
+				local rem = (shovelDigTimers[player.UserId] or 0) - nowT
+				local u = if rem > 0 then (1 - rem / 0.26) else 0
+				local digExt = if rem > 0 then math.sin(u * math.pi) * 2.1 else 0
+				worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + 0.45 + bob * 0.5, Config.PLANE_Z + 1.05) + Vector3.new(aimDir.X, aimDir.Y, 0) * (0.2 + digExt)
+				angle = math.atan2(aimDir.Y, aimDir.X) + sign * (if rem > 0 then math.rad(math.sin(u * math.pi) * -22) else 0)
+			end
+		elseif wName == "TurboChicken" or wName == "RubberDuck" or wName == "LandMine" or wName == "BouncyPig" then
+			local wobble = math.sin(nowT * (if wName == "TurboChicken" then 7.5 else 4.2)) * math.rad(7)
+			worldPos = Vector3.new(hrp.Position.X + sign * 1.15, hrp.Position.Y + 0.35 + math.abs(math.sin(nowT * 4.5)) * 0.2, Config.PLANE_Z + 1.05)
+			angle = (if sign >= 0 then 0 else math.pi) + wobble
+		elseif wName == "Bat" then
 			local sw = sampleBatSwing(player.UserId)
-			local breathe = if not sw.active then math.sin(os.clock() * 3.0) * 3.5 else 0
+			local breathe = if not sw.active then math.sin(nowT * 3.0) * 3.5 else 0
 			local pitchZ = math.rad(sw.elevDeg + breathe)
 			local worldZ = if sign >= 0 then pitchZ else (math.pi - pitchZ)
 			local yawOut = math.rad(sw.yawOutDeg)
@@ -2045,9 +3297,12 @@ local function applyLocalWeaponAim(char: Model, hrp: BasePart)
 		elseif wName == "JetBooster" then
 			worldPos = Vector3.new(hrp.Position.X - sign * 0.95, hrp.Position.Y + 0.65, Config.PLANE_Z + 0.2)
 			angle = if sign >= 0 then math.rad(-14) else math.rad(14)
-		elseif wName == "WarpPad" then
-			worldPos = Vector3.new(hrp.Position.X + sign * 0.65, hrp.Position.Y + 0.35, Config.PLANE_Z + 1.0)
-			angle = if sign >= 0 then math.rad(12) else math.rad(-12)
+		elseif wName == "WarpPad" or wName == "AirDrop" or wName == "SkipTurn" or wName == "ThunderBolt" or wName == "MeteorRain" or wName == "IceStorm" or wName == "MedCrate" then
+			local rRem = (remoteRaiseTimers[player.UserId] or 0) - nowT
+			local liftY = if rRem > 0 then math.sin((rRem / 0.48) * math.pi) * 1.15 else bob * 0.6
+			local flagWave = if wName == "SkipTurn" then math.sin(nowT * (if rRem > 0 then 18 else 4)) * math.rad(16) else 0
+			worldPos = Vector3.new(hrp.Position.X + sign * 0.65, hrp.Position.Y + 0.35 + liftY, Config.PLANE_Z + 1.0)
+			angle = (if sign >= 0 then math.rad(12) else math.rad(-12)) + flagWave
 		end
 
 		motor.C0 = hrp.CFrame:ToObjectSpace(CFrame.new(worldPos) * CFrame.Angles(0, 0, angle))
@@ -2214,15 +3469,17 @@ local function applyWeaponArmPose(p: Player, char: Model, state: WormAnimState)
 	local lElbowRot = CFrame.new()
 	local waistRot = CFrame.new()
 
-	if wName == "Bazooka" then
-		-- Both arms point straight along aimDir to shoulder-mount & brace the Bazooka!
-		local rearP = worldArmPitch(elevRad - math.rad(12))
-		local frontP = worldArmPitch(elevRad + math.rad(6))
+	local nowT = os.clock()
+	if wName == "Bazooka" or wName == "HomingRocket" or wName == "SkyShell" or wName == "TwinRocket" or wName == "DrillShell" then
+		local recRem = (recoilTimers[p.UserId] or 0) - nowT
+		local kickDeg = if recRem > 0 then math.sin((recRem / 0.30) * math.pi) * 20 else 0
+		local rearP = worldArmPitch(elevRad - math.rad(12) + math.rad(kickDeg))
+		local frontP = worldArmPitch(elevRad + math.rad(6) + math.rad(kickDeg))
 		rShoulderRot = CFrame.Angles(rearP, 0, math.rad(-22))
 		lShoulderRot = CFrame.Angles(frontP, 0, math.rad(28))
 		rElbowRot = CFrame.Angles(math.rad(42), 0, 0)
 		lElbowRot = CFrame.Angles(math.rad(22), 0, 0)
-	elseif wName == "Grenade" then
+	elseif wName == "Grenade" or wName == "ClusterBomb" or wName == "RubberBomb" or wName == "FireRain" or wName == "StickyBomb" or wName == "MagnetBomb" or wName == "PartyBalloon" then
 		-- Camera-facing arm holds Grenade HIGH above/behind head; whips forward on throw!
 		local facingRight = if p == player then (facingDir >= 0) else true
 		local throwElev = math.rad(118 + chargeAmt * 36)
@@ -2246,26 +3503,53 @@ local function applyWeaponArmPose(p: Player, char: Model, state: WormAnimState)
 			rElbowRot = CFrame.Angles(math.rad(18), 0, 0)
 		end
 	elseif wName == "Grapple" then
-		-- Reach arm forward pointing launcher straight along aim/hook line
 		local pA = worldArmPitch(elevRad)
 		rShoulderRot = CFrame.Angles(pA, 0, math.rad(-14))
 		lShoulderRot = CFrame.Angles(pA - math.rad(8), 0, math.rad(16))
 		rElbowRot = CFrame.Angles(math.rad(18), 0, 0)
 		lElbowRot = CFrame.Angles(math.rad(28), 0, 0)
 	elseif wName == "JetBooster" then
-		-- Swept-back superhero flight pose while boosting!
 		local pA = worldArmPitch(if jetActivePlayers[p.UserId] then math.rad(-42) else math.rad(-15))
 		rShoulderRot = CFrame.Angles(pA, 0, math.rad(18))
 		lShoulderRot = CFrame.Angles(pA, 0, math.rad(-18))
 		rElbowRot = CFrame.Angles(math.rad(24), 0, 0)
 		lElbowRot = CFrame.Angles(math.rad(24), 0, 0)
-	elseif wName == "WarpPad" then
-		-- Holding teleport remote out front at chest height
-		local pA = worldArmPitch(math.rad(12))
+	elseif wName == "WarpPad" or wName == "AirDrop" or wName == "SkipTurn" or wName == "ThunderBolt" or wName == "MeteorRain" or wName == "IceStorm" or wName == "MedCrate" then
+		local rRem = (remoteRaiseTimers[p.UserId] or 0) - nowT
+		local raiseDeg = if rRem > 0 then math.sin((rRem / 0.48) * math.pi) * 78 else 0
+		local pA = worldArmPitch(math.rad(12 + raiseDeg))
 		rShoulderRot = CFrame.Angles(pA, 0, math.rad(-18))
-		lShoulderRot = CFrame.Angles(pA - math.rad(12), 0, math.rad(18))
-		rElbowRot = CFrame.Angles(math.rad(48), 0, 0)
+		lShoulderRot = CFrame.Angles(worldArmPitch(math.rad(4)), 0, math.rad(18))
+		rElbowRot = CFrame.Angles(math.rad(if rRem > 0 then 16 else 48), 0, 0)
 		lElbowRot = CFrame.Angles(math.rad(38), 0, 0)
+	elseif wName == "HammerSlam" then
+		local hRem = (hammerTimers[p.UserId] or 0) - nowT
+		local armDeg = 104
+		if hRem > 0 then
+			local u = 1 - math.clamp(hRem / 0.40, 0, 1)
+			armDeg = if u < 0.3 then (104 + (u / 0.3) * 46) elseif u < 0.62 then (150 - ((u - 0.3) / 0.32) * 185) else (-35 + ((u - 0.62) / 0.38) * 139)
+		end
+		local pA = worldArmPitch(math.rad(armDeg))
+		rShoulderRot = CFrame.Angles(pA, 0, math.rad(-16))
+		lShoulderRot = CFrame.Angles(pA, 0, math.rad(16))
+		rElbowRot = CFrame.Angles(math.rad(28), 0, 0)
+		lElbowRot = CFrame.Angles(math.rad(28), 0, 0)
+	elseif wName == "RocketFist" or wName == "WindFan" then
+		local rem = (fistSwingTimers[p.UserId] or 0) - nowT
+		local punchBoost = if wName == "RocketFist" and rem > 0 then math.sin((1 - rem / 0.28) * math.pi) * 32 else 0
+		local pA = worldArmPitch(elevRad + math.rad(punchBoost))
+		rShoulderRot = CFrame.Angles(pA, 0, math.rad(-14))
+		lShoulderRot = CFrame.Angles(pA - math.rad(14), 0, math.rad(20))
+		rElbowRot = CFrame.Angles(math.rad(if rem > 0 then 8 else 26), 0, 0)
+		lElbowRot = CFrame.Angles(math.rad(34), 0, 0)
+	elseif wName == "Shovel" or wName == "TurboChicken" or wName == "RubberDuck" or wName == "LandMine" or wName == "BouncyPig" then
+		local sRem = (shovelDigTimers[p.UserId] or 0) - nowT
+		local scoopDeg = if wName == "Shovel" and sRem > 0 then math.sin((1 - sRem / 0.26) * math.pi) * -28 else 0
+		local pA = worldArmPitch(elevRad + math.rad(scoopDeg))
+		rShoulderRot = CFrame.Angles(pA, 0, math.rad(-18))
+		lShoulderRot = CFrame.Angles(pA - math.rad(10), 0, math.rad(20))
+		rElbowRot = CFrame.Angles(math.rad(26), 0, 0)
+		lElbowRot = CFrame.Angles(math.rad(34), 0, 0)
 	elseif wName == "Bat" then
 		-- Synchronized 4-beat realistic baseball swing: coil waist -> whip arms across -> MLB follow-through!
 		local sw = sampleBatSwing(p.UserId)
@@ -2470,6 +3754,12 @@ local function updateWormMovementAndShadows(dt: number)
 		local isActiveAttack = (p == player and isCharging)
 			or ((batSwingTimers[p.UserId] or 0) > os.clock())
 			or ((grenadeThrowTimers[p.UserId] or 0) > os.clock())
+			or ((fistSwingTimers[p.UserId] or 0) > os.clock())
+			or ((shovelDigTimers[p.UserId] or 0) > os.clock())
+			or ((recoilTimers[p.UserId] or 0) > os.clock())
+			or ((hammerTimers[p.UserId] or 0) > os.clock())
+			or ((remoteRaiseTimers[p.UserId] or 0) > os.clock())
+			or ((fanGustTimers[p.UserId] or 0) > os.clock())
 			or (grappleHooks[p.UserId] ~= nil)
 			or (jetActivePlayers[p.UserId] == true)
 		local shouldHolster = (not isActiveAttack) and (isCrawling or localJumpCharging or isAirborne)
@@ -2545,16 +3835,314 @@ local function updateWormMovementAndShadows(dt: number)
 end
 
 -- ==========================================================
+-- Smooth 60-240 FPS Local Projectile Proxy Renderer
+-- Eliminates ~20Hz server Anchored PivotTo replication stutter & camera judder!
+-- ==========================================================
+type ProjProxyEntry = {
+	server: Model,
+	proxy: Model,
+	pos0: Vector3,
+	vel0: Vector3,
+	accel: Vector3,
+	t0: number,
+	errOffset: Vector3,
+	curPos: Vector3,
+	faceVel: boolean,
+	spinRate: number,
+	spinAngle: number,
+	yaw: number,
+	waddle: number,
+	spawnClock: number,
+	fading: boolean,
+	serverTimer: TextLabel?,
+	proxyTimer: TextLabel?,
+	colorPairs: { { src: BasePart, dst: BasePart } },
+	glowLight: PointLight?,
+	glowBase: number,
+	conns: { RBXScriptConnection },
+}
+local projProxies: { [Model]: ProjProxyEntry } = {}
+
+local function suppressServerVisuals(model: Model)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.LocalTransparencyModifier = 1
+		elseif d:IsA("ParticleEmitter") or d:IsA("PointLight") or d:IsA("BillboardGui") or d:IsA("Trail") or d:IsA("Highlight") then
+			d.Enabled = false
+		end
+	end
+end
+
+local function fadeProjProxy(entry: ProjProxyEntry)
+	if entry.fading then
+		return
+	end
+	entry.fading = true
+	local finalPos = entry.server:GetAttribute("ProjFinalPos") :: Vector3?
+	if finalPos and entry.proxy.Parent then
+		entry.curPos = finalPos
+		entry.proxy:PivotTo(CFrame.new(finalPos) * entry.proxy:GetPivot().Rotation)
+	end
+	for _, conn in entry.conns do
+		conn:Disconnect()
+	end
+	table.clear(entry.conns)
+	for _, d in entry.proxy:GetDescendants() do
+		if d:IsA("ParticleEmitter") or d:IsA("PointLight") or d:IsA("BillboardGui") or d:IsA("Trail") or d:IsA("Highlight") then
+			d.Enabled = false
+		elseif d:IsA("BasePart") then
+			d.Transparency = 1
+		end
+	end
+	task.delay(1.8, function()
+		if entry.proxy.Parent then
+			entry.proxy:Destroy()
+		end
+		projProxies[entry.server] = nil
+	end)
+end
+
+local function registerBoomProjectile(serverModel: Model)
+	if projProxies[serverModel] or not serverModel:IsA("Model") then
+		return
+	end
+	if serverModel:GetAttribute("IsBoomProj") ~= true then
+		return
+	end
+
+	-- Immediately hide raw stuttering server copy locally while waiting for full replication!
+	suppressServerVisuals(serverModel)
+	local hideConn = serverModel.DescendantAdded:Connect(function(d)
+		if d:IsA("BasePart") then
+			d.LocalTransparencyModifier = 1
+		elseif d:IsA("ParticleEmitter") or d:IsA("PointLight") or d:IsA("BillboardGui") or d:IsA("Trail") or d:IsA("Highlight") then
+			d.Enabled = false
+		end
+	end)
+
+	task.spawn(function()
+		local expected = serverModel:GetAttribute("ProjPartCount") or 1
+		local waitStart = os.clock()
+		while serverModel.Parent and os.clock() - waitStart < 0.6 do
+			local cnt = 0
+			for _, d in serverModel:GetDescendants() do
+				if d:IsA("BasePart") then
+					cnt += 1
+				end
+			end
+			if cnt >= expected and serverModel.PrimaryPart then
+				break
+			end
+			task.wait()
+		end
+		if not serverModel.Parent or not serverModel.PrimaryPart or projProxies[serverModel] then
+			hideConn:Disconnect()
+			return
+		end
+		if serverModel:GetAttribute("ProjActive") == false then
+			hideConn:Disconnect()
+			return
+		end
+
+		local proxy = serverModel:Clone()
+		proxy.Name = serverModel.Name .. "_Smooth"
+		-- Detach welds & anchor all proxy parts so PivotTo updates rigidly with zero physics cost
+		for _, d in proxy:GetDescendants() do
+			if d:IsA("WeldConstraint") or d:IsA("Weld") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true
+				d.LocalTransparencyModifier = 0
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+			elseif d:IsA("ParticleEmitter") or d:IsA("PointLight") or d:IsA("BillboardGui") or d:IsA("Trail") then
+				d.Enabled = true
+			elseif d:IsA("Highlight") then
+				d.Adornee = proxy
+				d.Enabled = true
+			end
+		end
+		suppressServerVisuals(serverModel)
+		proxy.Parent = fxFolder
+
+		local glowLight = proxy:FindFirstChild("SkinGlowLight", true) :: PointLight?
+		local glowBase = if glowLight then glowLight.Brightness else 0
+
+		-- Pair beacon/timer parts so countdown text & fuse blink mirror the authoritative server model
+		local serverTimer = serverModel:FindFirstChild("TimerLabel", true) :: TextLabel?
+		local proxyTimer = proxy:FindFirstChild("TimerLabel", true) :: TextLabel?
+		local colorPairs: { { src: BasePart, dst: BasePart } } = {}
+		for _, bName in { "Pin", "FuseCap", "Sensor", "Beacon", "BombBand", "Flame" } do
+			local sP = serverModel:FindFirstChild(bName) :: BasePart?
+			local dP = proxy:FindFirstChild(bName) :: BasePart?
+			if sP and dP then
+				table.insert(colorPairs, { src = sP, dst = dP })
+			end
+		end
+
+		local pos0 = (serverModel:GetAttribute("ProjPos") :: Vector3?) or serverModel.PrimaryPart.Position
+		local vel0 = (serverModel:GetAttribute("ProjVel") :: Vector3?) or Vector3.zero
+		local accel = (serverModel:GetAttribute("ProjAccel") :: Vector3?) or Vector3.zero
+		local t0 = (serverModel:GetAttribute("ProjT") :: number?) or workspace:GetServerTimeNow()
+
+		local entry: ProjProxyEntry = {
+			server = serverModel,
+			proxy = proxy,
+			pos0 = pos0,
+			vel0 = vel0,
+			accel = accel,
+			t0 = t0,
+			errOffset = Vector3.zero,
+			curPos = pos0,
+			faceVel = serverModel:GetAttribute("ProjFaceVel") == true,
+			spinRate = (serverModel:GetAttribute("ProjSpinRate") :: number?) or 0,
+			spinAngle = 0,
+			yaw = (serverModel:GetAttribute("ProjYaw") :: number?) or 0,
+			waddle = (serverModel:GetAttribute("ProjWaddle") :: number?) or 0,
+			spawnClock = os.clock(),
+			fading = false,
+			serverTimer = serverTimer,
+			proxyTimer = proxyTimer,
+			colorPairs = colorPairs,
+			glowLight = glowLight,
+			glowBase = glowBase,
+			conns = { hideConn },
+		}
+		projProxies[serverModel] = entry
+
+		table.insert(entry.conns, serverModel:GetAttributeChangedSignal("ProjT"):Connect(function()
+			if entry.fading then return end
+			local nPos = (serverModel:GetAttribute("ProjPos") :: Vector3?) or entry.curPos
+			local nVel = (serverModel:GetAttribute("ProjVel") :: Vector3?) or entry.vel0
+			local nAcc = (serverModel:GetAttribute("ProjAccel") :: Vector3?) or entry.accel
+			local nT = (serverModel:GetAttribute("ProjT") :: number?) or workspace:GetServerTimeNow()
+			local nYaw = serverModel:GetAttribute("ProjYaw")
+			if typeof(nYaw) == "number" then
+				entry.yaw = nYaw
+			end
+			-- Preserve exact visual position at snapshot moment, easing out any tiny delta smoothly!
+			local dtNet = math.clamp(workspace:GetServerTimeNow() - nT, 0, 0.25)
+			local targetNow = nPos + nVel * dtNet + 0.5 * nAcc * dtNet * dtNet
+			entry.errOffset = (entry.curPos - targetNow)
+			if entry.errOffset.Magnitude > 14 then
+				entry.errOffset = Vector3.zero
+			end
+			entry.pos0 = nPos
+			entry.vel0 = nVel
+			entry.accel = nAcc
+			entry.t0 = nT
+		end))
+
+		table.insert(entry.conns, serverModel:GetAttributeChangedSignal("ProjActive"):Connect(function()
+			if serverModel:GetAttribute("ProjActive") == false then
+				fadeProjProxy(entry)
+			end
+		end))
+
+		table.insert(entry.conns, serverModel.AncestryChanged:Connect(function(_, parent)
+			if not parent then
+				fadeProjProxy(entry)
+			end
+		end))
+	end)
+end
+
+local function stepSmoothProjectiles(dt: number)
+	local serverNow = workspace:GetServerTimeNow()
+	local localNow = os.clock()
+	for serverModel, entry in projProxies do
+		if entry.fading then
+			continue
+		end
+		if not serverModel.Parent or not entry.proxy.Parent then
+			fadeProjProxy(entry)
+			continue
+		end
+		local dtNet = math.clamp(serverNow - entry.t0, 0, 12.0)
+		local predPos = entry.pos0 + entry.vel0 * dtNet + 0.5 * entry.accel * dtNet * dtNet
+		local predVel = entry.vel0 + entry.accel * dtNet
+		entry.errOffset = entry.errOffset:Lerp(Vector3.zero, math.clamp(dt * 18, 0, 1))
+		local smoothPos = predPos + entry.errOffset
+		entry.curPos = smoothPos
+
+		local rotCF = CFrame.new()
+		if entry.faceVel and predVel.Magnitude > 0.25 then
+			rotCF = CFrame.Angles(0, 0, math.atan2(predVel.Y, predVel.X))
+		elseif entry.spinRate ~= 0 then
+			entry.spinAngle += predVel.X * dt * entry.spinRate
+			rotCF = CFrame.Angles(0, 0, entry.spinAngle)
+		elseif entry.waddle ~= 0 then
+			rotCF = CFrame.Angles(0, entry.yaw, math.sin((localNow - entry.spawnClock) * 14) * entry.waddle)
+		elseif entry.yaw ~= 0 then
+			rotCF = CFrame.Angles(0, entry.yaw, 0)
+		end
+
+		entry.proxy:PivotTo(CFrame.new(smoothPos) * rotCF)
+
+		if entry.serverTimer and entry.proxyTimer then
+			entry.proxyTimer.Text = entry.serverTimer.Text
+			entry.proxyTimer.TextColor3 = entry.serverTimer.TextColor3
+		end
+		for _, pair in entry.colorPairs do
+			if pair.src.Parent and pair.dst.Parent then
+				pair.dst.Color = pair.src.Color
+			end
+		end
+		if entry.glowLight and entry.glowLight.Parent then
+			entry.glowLight.Brightness = entry.glowBase * (0.9 + 0.2 * math.sin(localNow * 8.0))
+		end
+	end
+end
+
+local function getSmoothProjectilePos(serverModel: Model?): Vector3?
+	if not serverModel then
+		return nil
+	end
+	local entry = projProxies[serverModel]
+	if entry and not entry.fading then
+		return entry.curPos
+	end
+	return serverModel.PrimaryPart and serverModel.PrimaryPart.Position or nil
+end
+
+workspace.ChildAdded:Connect(function(child)
+	if child:IsA("Model") then
+		if child:GetAttribute("IsBoomProj") == true then
+			registerBoomProjectile(child)
+		else
+			local c: RBXScriptConnection? = nil
+			c = child:GetAttributeChangedSignal("IsBoomProj"):Connect(function()
+				if child:GetAttribute("IsBoomProj") == true then
+					if c then c:Disconnect() end
+					registerBoomProjectile(child)
+				end
+			end)
+			task.delay(0.6, function()
+				if c then c:Disconnect() end
+			end)
+		end
+	end
+end)
+for _, child in workspace:GetChildren() do
+	if child:IsA("Model") and child:GetAttribute("IsBoomProj") == true then
+		registerBoomProjectile(child)
+	end
+end
+
+-- ==========================================================
 -- Main Render Loop (auto-switches between 3D Lobby & 2.5D Match!)
 -- ==========================================================
 local wasInMatch = false
 RunService.RenderStepped:Connect(function(dt)
+	stepSmoothProjectiles(dt)
 	updateWormMovementAndShadows(dt)
 
 	local inMatch = isInMatch()
 	screenGui.Enabled = inMatch
 	if not inMatch then
 		crosshairGui.Enabled = false
+		lockBeaconGui.Enabled = false
 		if arsenalOpen then
 			setArsenalOpen(false)
 		end
@@ -2562,10 +4150,12 @@ RunService.RenderStepped:Connect(function(dt)
 			wasInMatch = false
 			releaseLocalGrapple(false)
 			setLocalJetActive(false)
+			homingLockedPos = nil
+			activeRemoteKind = nil
+			localWarpNoticeUntil = 0
 			isCharging = false
 			isJumpCharging = false
 			leapActive = false
-			for _, dot in jumpDots do dot.Transparency = 1 end
 			for _, seg in chargeSegs do seg.Transparency = 1 end
 			barBg.Visible = false
 			chargeLabel.Text = ""
@@ -2622,9 +4212,9 @@ RunService.RenderStepped:Connect(function(dt)
 
 	local desiredFocus = camFocus
 	local desiredZ = targetCamZ
-	if trackedProjectile and trackedProjectile.Parent and trackedProjectile.PrimaryPart then
-		local rp = trackedProjectile.PrimaryPart.Position
-		desiredFocus = Vector3.new(rp.X, math.max(rp.Y, -8), Config.PLANE_Z)
+	local trackedPos = if trackedProjectile and trackedProjectile.Parent then getSmoothProjectilePos(trackedProjectile) else nil
+	if trackedPos then
+		desiredFocus = Vector3.new(trackedPos.X, math.max(trackedPos.Y, -8), Config.PLANE_Z)
 		desiredZ = math.clamp(targetCamZ * 0.92, Config.CAMERA_MIN_Z + 12, 132)
 	elseif holdPos and now < holdUntil then
 		desiredFocus = Vector3.new(holdPos.X, math.max(holdPos.Y, -8), Config.PLANE_Z)
@@ -2652,43 +4242,26 @@ RunService.RenderStepped:Connect(function(dt)
 			barFill.Size = UDim2.fromScale(jumpCharge, 1)
 			barFill.BackgroundColor3 = UITheme.Colors.AccentMint:Lerp(UITheme.Colors.AccentLime, jumpCharge)
 			chargeLabel.Text = string.format("แรงโดด %d%%", math.floor(jumpCharge * 100 + 0.5))
-
-			local jcfg = Config.JUMP_CHARGE
-			local power = math.clamp(jumpCharge, jcfg.MIN_POWER, 1)
-			local vx = facingDir * (jcfg.MIN_VX + (jcfg.MAX_VX - jcfg.MIN_VX) * power)
-			local vy = jcfg.MIN_VY + (jcfg.MAX_VY - jcfg.MIN_VY) * power
-			local g = workspace.Gravity
-			local prevPt = hrp.Position
-			local hitGround = false
-			for i, dot in jumpDots do
-				if hitGround then
-					dot.Transparency = 1
-				else
-					local t = i * jcfg.PREVIEW_STEP
-					local pt = Vector3.new(hrp.Position.X + vx * t, hrp.Position.Y + vy * t - 0.5 * g * t * t, Config.PLANE_Z)
-					local segHit = workspace:Raycast(prevPt, pt - prevPt, terrainRayParams)
-					if segHit then
-						dot.Position = Vector3.new(segHit.Position.X, segHit.Position.Y + 0.6, Config.PLANE_Z + 1.2)
-						dot.Transparency = 0.05
-						hitGround = true
-					else
-						dot.Position = Vector3.new(pt.X, pt.Y, Config.PLANE_Z + 1.2)
-						dot.Transparency = math.clamp(0.1 + i * 0.06, 0.1, 0.78)
-					end
-					prevPt = pt
-				end
-			end
 		else
-			for _, dot in jumpDots do
-				dot.Transparency = 1
-			end
 			if isCharging then
-				local rate = if currentWeapon == "Grenade" then Config.GRENADE.CHARGE_RATE else Config.BAZOOKA.CHARGE_RATE
+				local rate = if currentWeapon == "Grenade" then Config.GRENADE.CHARGE_RATE
+					elseif currentWeapon == "ClusterBomb" then Config.CLUSTER_BOMB.CHARGE_RATE
+					elseif currentWeapon == "RubberBomb" then Config.RUBBER_BOMB.CHARGE_RATE
+					elseif currentWeapon == "SkyShell" then Config.SKYSHELL.CHARGE_RATE
+					elseif currentWeapon == "RubberDuck" then Config.RUBBER_DUCK.CHARGE_RATE
+					elseif currentWeapon == "FireRain" then Config.FIRE_RAIN.CHARGE_RATE
+					elseif currentWeapon == "HomingRocket" then Config.HOMING_ROCKET.CHARGE_RATE
+					else Config.BAZOOKA.CHARGE_RATE
 				chargePower = math.min(1, chargePower + rate * dt)
 				barBg.Visible = true
 				barFill.Size = UDim2.fromScale(chargePower, 1)
-				barFill.BackgroundColor3 = Color3.fromRGB(255, math.floor(220 - chargePower * 165), 40)
-				chargeLabel.Text = string.format("แรง%s %d%%", if currentWeapon == "Grenade" then "โยน" else "ยิง", math.floor(chargePower * 100 + 0.5))
+				local wMeta = UITheme.WeaponsMeta[currentWeapon]
+				barFill.BackgroundColor3 = if currentWeapon == "HomingRocket"
+					then Color3.fromRGB(64, 214, 255):Lerp(Color3.fromRGB(48, 108, 255), chargePower)
+					elseif wMeta then wMeta.Color:Lerp(Color3.fromRGB(255, 72, 52), chargePower * 0.45)
+					else Color3.fromRGB(255, math.floor(220 - chargePower * 165), 40)
+				local verb = if currentWeapon == "Grenade" or currentWeapon == "ClusterBomb" or currentWeapon == "RubberBomb" or currentWeapon == "FireRain" or currentWeapon == "RubberDuck" then "โยน" else "ยิง"
+				chargeLabel.Text = string.format("แรง%s %d%%", verb, math.floor(chargePower * 100 + 0.5))
 			end
 		end
 
@@ -2732,22 +4305,63 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 
+		-- Live mouse steering for active TurboChicken!
+		if activeRemoteKind == "chicken" and trackedProjectile and trackedProjectile.Parent then
+			if now - lastChickenSteerSend > 0.06 then
+				lastChickenSteerSend = now
+				local cp = getSmoothProjectilePos(trackedProjectile)
+				if cp then
+					local delta = Vector2.new(mouseWorldPos.X - cp.X, mouseWorldPos.Y - cp.Y)
+					if delta.Magnitude > 0.5 then
+						utilityRemote:FireServer("steer_chicken", delta.Unit)
+					end
+				end
+			end
+		end
+
 		-- Crosshair (crisp hollow see-through BillboardGui adapting to every weapon & gadget!)
 		local isBat = (currentWeapon == "Bat")
+		local isRocketFist = (currentWeapon == "RocketFist")
+		local isShovel = (currentWeapon == "Shovel")
+		local isMelee = isBat or isRocketFist or isShovel
 		local isGrapple = (currentWeapon == "Grapple")
 		local isJet = (currentWeapon == "JetBooster")
 		local isWarp = (currentWeapon == "WarpPad")
-		local crosshairDist = if isBat then Config.BAT.RANGE else Config.BAZOOKA.AIM_CROSSHAIR_DIST
-		local chPos = if isBat
-			then Vector3.new(hrp.Position.X, hrp.Position.Y, Config.PLANE_Z + 1.5) + Vector3.new(aimDir.X, math.max(-0.2, aimDir.Y), 0).Unit * crosshairDist
+		local isAirDrop = (currentWeapon == "AirDrop" or currentWeapon == "MeteorRain" or currentWeapon == "IceStorm" or currentWeapon == "ThunderBolt")
+		local isLandMine = (currentWeapon == "LandMine")
+		local isHoming = (currentWeapon == "HomingRocket")
+		local crosshairDist = if isBat then Config.BAT.RANGE
+			elseif isRocketFist then Config.ROCKET_FIST.RANGE
+			elseif isShovel then Config.SHOVEL.RANGE
+			else Config.BAZOOKA.AIM_CROSSHAIR_DIST
+		local chPos = if isMelee
+			then Vector3.new(hrp.Position.X, hrp.Position.Y, Config.PLANE_Z + 1.5) + Vector3.new(aimDir.X, if isShovel then aimDir.Y else math.max(-0.2, aimDir.Y), 0).Unit * crosshairDist
 			else shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0) * crosshairDist
-		local ringColor = if currentWeapon == "Grenade"
-			then Color3.fromRGB(48, 178, 66)
-			elseif isBat then UITheme.WeaponsMeta.Bat.Color
-			elseif isGrapple then UITheme.WeaponsMeta.Grapple.Color
-			elseif isJet then UITheme.WeaponsMeta.JetBooster.Color
-			elseif isWarp then UITheme.WeaponsMeta.WarpPad.Color
-			else Color3.fromRGB(220, 42, 38)
+		local wmCur = UITheme.WeaponsMeta[currentWeapon]
+		local ringColor = if wmCur then wmCur.Color else Color3.fromRGB(220, 42, 38)
+		if isAirDrop then
+			chPos = Vector3.new(mouseWorldPos.X, mouseWorldPos.Y, Config.PLANE_Z + 1.5)
+		elseif isLandMine then
+			local mSign = if aimDir.X >= 0 then 1 else -1
+			chPos = Vector3.new(hrp.Position.X + mSign * 4.5, hrp.Position.Y, Config.PLANE_Z + 1.5)
+		end
+
+		if isHoming then
+			if homingLockedPos then
+				lockBeaconGui.Enabled = true
+				lockBeaconAnchor.Position = Vector3.new(homingLockedPos.X, homingLockedPos.Y, Config.PLANE_Z + 2.0)
+				lockDiamond.Rotation = (now * 90) % 360
+				local pulse = 32 + math.sin(now * 9) * 5
+				lockRing.Size = UDim2.fromOffset(pulse, pulse)
+			else
+				local mag = findMagneticTarget(mouseWorldPos)
+				chPos = Vector3.new(mag.X, mag.Y, Config.PLANE_Z + 1.5)
+				ringColor = Color3.fromRGB(72, 224, 255)
+				lockBeaconGui.Enabled = false
+			end
+		else
+			lockBeaconGui.Enabled = false
+		end
 
 		if isGrapple then
 			local hit = workspace:Raycast(Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z), Vector3.new(aimDir.X, aimDir.Y, 0) * Config.GRAPPLE.MAX_RANGE, terrainRayParams)
@@ -2773,20 +4387,25 @@ RunService.RenderStepped:Connect(function(dt)
 			if now < localWarpNoticeUntil then
 				chargeLabel.TextColor3 = UITheme.Colors.AccentGold
 				chargeLabel.Text = localWarpNotice
-			elseif isJet or jetFuel < Config.JETBOOSTER.MAX_FUEL - 0.05 then
+			elseif jetActive or jetFuel < Config.JETBOOSTER.MAX_FUEL - 0.05 then
 				local pct = math.clamp(jetFuel / Config.JETBOOSTER.MAX_FUEL, 0, 1)
 				barBg.Visible = true
 				barFill.Size = UDim2.fromScale(pct, 1)
 				barFill.BackgroundColor3 = UITheme.Colors.AccentBlue:Lerp(Color3.fromRGB(255, 88, 62), 1 - pct)
 				chargeLabel.TextColor3 = UITheme.Colors.TextPrimary
 				chargeLabel.Text = string.format("เชื้อเพลิง %d%%", math.floor(pct * 100 + 0.5))
+		elseif isHoming and not homingLockedPos then
+				chargeLabel.TextColor3 = UITheme.WeaponsMeta.HomingRocket.Color
+				chargeLabel.Text = "คลิกเพื่อล็อกเป้าหมาย"
+				barBg.Visible = false
 			elseif grappleHooks[player.UserId] then
 				chargeLabel.TextColor3 = UITheme.WeaponsMeta.Grapple.Color
 				chargeLabel.Text = "A/D แกว่ง · W/S ดึง-ผ่อน · Space ดีด · คลิกขวา ปล่อย"
 				barBg.Visible = false
-			elseif barBg.Visible then
+			elseif barBg.Visible or (localWarpNotice ~= "" and chargeLabel.Text == localWarpNotice) then
 				barBg.Visible = false
 				chargeLabel.Text = ""
+				localWarpNotice = ""
 			end
 		end
 
@@ -2799,10 +4418,17 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 		chTickGroup.Rotation = (now * 55) % 360
 
+		-- Hide local player's overhead Name/HP tag while charging so the power wedge is NEVER obscured at any angle!
+		local myHead = char:FindFirstChild("Head")
+		local myTag = myHead and myHead:FindFirstChild("WormsTag") :: BillboardGui?
+		if myTag then
+			myTag.Enabled = not (isCharging or isJumpCharging)
+		end
+
 		-- Power charge wedge capped strictly before crosshair (3.8 .. crosshairDist - 2.4)
 		for i, seg in chargeSegs do
 			local threshold = i / NUM_SEGS
-			if isCharging and not isBat and chargePower >= threshold - (1 / NUM_SEGS) then
+			if isCharging and not isMelee and not isAirDrop and not isLandMine and chargePower >= threshold - (1 / NUM_SEGS) then
 				local d = 3.8 + (i / NUM_SEGS) * (crosshairDist - 6.2)
 				seg.CFrame = CFrame.new(shoulderPos + Vector3.new(aimDir.X, aimDir.Y, 0.2) * d) * CFrame.Angles(0, 0, aimAngle)
 				seg.Transparency = 0.05
@@ -2830,4 +4456,138 @@ RunService.RenderStepped:Connect(function(dt)
 
 	local camPos = Vector3.new(camFocus.X, camFocus.Y, Config.PLANE_Z + currentCamZ) + shakeOffset
 	camera.CFrame = CFrame.lookAt(camPos, camFocus + shakeOffset) * CFrame.Angles(0, 0, shakeRoll)
+end)
+
+-- ==========================================================
+-- Live Burning Status VFX & Overhead Badge (for Players & Practice Bots!)
+-- ==========================================================
+local burnFXMap: { [Model]: { att: Attachment, badge: BillboardGui, lbl: TextLabel } } = {}
+
+local function syncModelBurnFX(model: Model)
+	local isBurning = (model:GetAttribute("IsBurning") == true)
+	local timeLeft = model:GetAttribute("BurnTimeLeft") or 0
+	local hrp = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = model:FindFirstChildOfClass("Humanoid")
+
+	if not isBurning or not model.Parent or not hrp or not hum or hum.Health <= 0 then
+		local old = burnFXMap[model]
+		if old then
+			if old.att and old.att.Parent then old.att:Destroy() end
+			if old.badge and old.badge.Parent then old.badge:Destroy() end
+			burnFXMap[model] = nil
+		end
+		if model == player.Character then
+			burnHudChip.Visible = false
+		end
+		return
+	end
+
+	local entry = burnFXMap[model]
+	if not entry or not entry.att.Parent then
+		local att = Instance.new("Attachment")
+		att.Name = "BurnStatusFX"
+		att.Position = Vector3.new(0, 0.2, 0.2)
+		att.Parent = hrp
+
+		local flames = Instance.new("ParticleEmitter")
+		flames.Texture = "rbxasset://textures/particles/fire_main.dds"
+		flames.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 248, 148)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 118, 28)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(168, 28, 12)),
+		})
+		flames.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.55), NumberSequenceKeypoint.new(1, 0.25) })
+		flames.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(1, 1) })
+		flames.LightEmission = 0.92
+		flames.Lifetime = NumberRange.new(0.32, 0.65)
+		flames.Rate = 22
+		flames.Speed = NumberRange.new(2.2, 5.2)
+		flames.SpreadAngle = Vector2.new(35, 35)
+		flames.Acceleration = Vector3.new(0, 7.5, 0)
+		flames.Parent = att
+
+		local smoke = Instance.new("ParticleEmitter")
+		smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		smoke.Color = ColorSequence.new(Color3.fromRGB(68, 56, 52), Color3.fromRGB(132, 132, 138))
+		smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 2.4) })
+		smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+		smoke.Lifetime = NumberRange.new(0.7, 1.3)
+		smoke.Rate = 7
+		smoke.Speed = NumberRange.new(1.5, 3.0)
+		smoke.Acceleration = Vector3.new(0, 4.5, 0)
+		smoke.Parent = att
+
+		local gl = Instance.new("PointLight")
+		gl.Color = Color3.fromRGB(255, 128, 36)
+		gl.Brightness = 2.4
+		gl.Range = 12
+		gl.Shadows = false
+		gl.Parent = att
+
+		local head = (model:FindFirstChild("Head") :: BasePart?) or hrp
+		local badge = Instance.new("BillboardGui")
+		badge.Name = "BurnStatusBadge"
+		badge.Size = UDim2.fromOffset(102, 22)
+		badge.StudsOffset = Vector3.zero
+		badge.StudsOffsetWorldSpace = Vector3.new(0, 7.1, 0)
+		badge.AlwaysOnTop = true
+		badge.Parent = head
+
+		local pill = Instance.new("Frame")
+		pill.Size = UDim2.fromScale(1, 1)
+		pill.BackgroundColor3 = Color3.fromRGB(72, 22, 12)
+		pill.BackgroundTransparency = 0.08
+		pill.BorderSizePixel = 0
+		pill.Parent = badge
+		UITheme.addCorner(pill, UITheme.Radii.Pill)
+		UITheme.addStroke(pill, Color3.fromRGB(255, 148, 42), 1.5, 0.08)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = UITheme.Fonts.Display
+		lbl.TextSize = 12
+		lbl.TextColor3 = Color3.fromRGB(255, 228, 118)
+		lbl.TextStrokeColor3 = Color3.fromRGB(24, 8, 4)
+		lbl.TextStrokeTransparency = 0.25
+		lbl.Parent = pill
+
+		entry = { att = att, badge = badge, lbl = lbl }
+		burnFXMap[model] = entry
+	end
+
+	entry.lbl.Text = string.format("🔥 เผาไหม้ · %ds", math.max(1, math.ceil(timeLeft)))
+	if model == player.Character and isInMatch() then
+		burnHudChip.Visible = true
+		burnHudText.Text = string.format("🔥 กำลังเผาไหม้! (%ds)", math.max(1, math.ceil(timeLeft)))
+	end
+end
+
+local function watchBurnModel(model: Model)
+	if not model:IsA("Model") then return end
+	model:GetAttributeChangedSignal("IsBurning"):Connect(function() syncModelBurnFX(model) end)
+	model:GetAttributeChangedSignal("BurnTimeLeft"):Connect(function() syncModelBurnFX(model) end)
+	model.AncestryChanged:Connect(function()
+		if not model.Parent then syncModelBurnFX(model) end
+	end)
+	syncModelBurnFX(model)
+end
+
+for _, p in Players:GetPlayers() do
+	if p.Character then watchBurnModel(p.Character) end
+	p.CharacterAdded:Connect(watchBurnModel)
+end
+Players.PlayerAdded:Connect(function(p)
+	p.CharacterAdded:Connect(watchBurnModel)
+end)
+
+task.spawn(function()
+	local bf = workspace:WaitForChild("BoomBots", 10)
+	if not bf then return end
+	for _, b in bf:GetChildren() do
+		if b:IsA("Model") then watchBurnModel(b) end
+	end
+	bf.ChildAdded:Connect(function(c)
+		if c:IsA("Model") then watchBurnModel(c) end
+	end)
 end)

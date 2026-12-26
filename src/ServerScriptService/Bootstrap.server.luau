@@ -6,6 +6,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local LobbyConfig = require(ReplicatedStorage.Shared.LobbyConfig)
 local TerrainService = require(script.Parent.TerrainService)
 local WeaponService = require(script.Parent.WeaponService)
+local MapHazardService = require(script.Parent.MapHazardService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local LobbyService = require(script.Parent.LobbyService)
 
@@ -53,6 +54,16 @@ rollWind()
 -- Build sculpted Worms-style diorama island before players spawn
 TerrainService.buildIsland()
 WeaponService.init(explosionFXRemote, feedbackFXRemote, rocketStateRemote)
+WeaponService.setSkinProvider(PlayerDataService.getWeaponSkin)
+WeaponService.setKillHook(function(victimModel: Model, killer: Player?, deathPos: Vector3, victimName: string)
+	local victimPlayer = Players:GetPlayerFromCharacter(victimModel)
+	local graveSkinId = if victimPlayer
+		then PlayerDataService.getGravestoneSkin(victimPlayer)
+		elseif killer then PlayerDataService.getGravestoneSkin(killer)
+		else "grave_classic"
+	MapHazardService.spawnGravestone(deathPos, victimName, graveSkinId)
+end)
+MapHazardService.init(feedbackFXRemote)
 
 -- Invisible ghost SpawnLocation placed directly on the Sky-Deck Lobby Hub (frame 0 start in Lobby!)
 local spawnLoc = Instance.new("SpawnLocation")
@@ -72,10 +83,10 @@ if decal then
 end
 spawnLoc.Parent = workspace
 
--- Reused terrain spawn raycast params
+-- Reused destructible island spawn raycast params
 local spawnRayParams = RaycastParams.new()
 spawnRayParams.FilterType = Enum.RaycastFilterType.Include
-spawnRayParams.FilterDescendantsInstances = { workspace.Terrain }
+spawnRayParams.FilterDescendantsInstances = { TerrainService.getIslandFolder() }
 spawnRayParams.IgnoreWater = true
 
 local spawnXs = { -48, 48, -28, 28, 0 }
@@ -109,27 +120,28 @@ local function attachNameAndHealthTag(player: Player, character: Model, generati
 
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "WormsTag"
-	gui.Size = UDim2.new(0, 154, 0, 54)
-	gui.StudsOffset = Vector3.new(0, 3.0, 0)
+	gui.Size = UDim2.new(0, 148, 0, 46)
+	gui.StudsOffset = Vector3.zero
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 5.2, 0) -- floats cleanly ABOVE avatar/hats/weapons in world Y!
 	gui.AlwaysOnTop = true
 	gui.MaxDistance = 320
 	gui.Parent = head
 
 	local nameLabel = Instance.new("TextLabel")
-	nameLabel.Size = UDim2.new(1, 0, 0, 26)
+	nameLabel.Size = UDim2.new(1, 0, 0, 22)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.Text = player.DisplayName
 	nameLabel.TextColor3 = Color3.fromRGB(255, 240, 120)
 	nameLabel.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
 	nameLabel.TextStrokeTransparency = 0
 	nameLabel.Font = Enum.Font.SourceSansBold
-	nameLabel.TextSize = 22
+	nameLabel.TextSize = 19
 	nameLabel.Parent = gui
 
 	local hpBg = Instance.new("Frame")
 	hpBg.AnchorPoint = Vector2.new(0.5, 0)
-	hpBg.Position = UDim2.new(0.5, 0, 0, 28)
-	hpBg.Size = UDim2.new(0, 92, 0, 20)
+	hpBg.Position = UDim2.new(0.5, 0, 0, 24)
+	hpBg.Size = UDim2.new(0, 88, 0, 18)
 	hpBg.BackgroundColor3 = Color3.fromRGB(14, 18, 28)
 	hpBg.BorderSizePixel = 0
 	hpBg.Parent = gui
@@ -523,8 +535,8 @@ RunService.Heartbeat:Connect(function()
 end)
 
 -- Wire remotes
-fireRemote.OnServerEvent:Connect(function(player, aimDir, power)
-	WeaponService.fire(player, aimDir, power)
+fireRemote.OnServerEvent:Connect(function(player, aimDir, power, extra)
+	WeaponService.fire(player, aimDir, power, extra)
 end)
 
 selectWeaponRemote.OnServerEvent:Connect(function(player, weaponName)
@@ -552,7 +564,9 @@ resetRemote.OnServerEvent:Connect(function(_player)
 	end
 	lastResetTime = now
 	rollWind()
+	WeaponService.clearActiveHazards()
 	TerrainService.resetIsland()
+	MapHazardService.reset()
 	for _, player in Players:GetPlayers() do
 		if player:GetAttribute("GameState") == "Match" then
 			task.spawn(function()

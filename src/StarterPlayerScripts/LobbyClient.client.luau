@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local LobbyConfig = require(Shared:WaitForChild("LobbyConfig"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+local WeaponModels = require(Shared:WaitForChild("WeaponModels"))
 
 local remotes = ReplicatedStorage:WaitForChild(Config.REMOTES_FOLDER)
 local getLobbyDataRF = remotes:WaitForChild(Config.REMOTE_GET_LOBBY_DATA) :: RemoteFunction
@@ -36,6 +37,10 @@ local profile: any = {
 	EquippedHat = "none",
 	OwnedAuras = { none = true },
 	EquippedAura = "none",
+	OwnedExplosions = { exp_classic = true },
+	EquippedExplosionSkin = "exp_classic",
+	OwnedGravestones = { grave_classic = true },
+	EquippedGravestoneSkin = "grave_classic",
 }
 local leaderboard: { any } = {}
 local queueState: any = { Counts = {}, Countdowns = {}, Names = {} }
@@ -375,7 +380,7 @@ closeBtn.BackgroundColor3 = UITheme.Colors.Danger
 closeBtn.Font = UITheme.Fonts.Display
 closeBtn.TextSize = 22
 closeBtn.TextColor3 = UITheme.Colors.TextPrimary
-closeBtn.Text = "✕"
+closeBtn.Text = "X"
 closeBtn.Parent = modalHeader
 UITheme.addCorner(closeBtn, UITheme.Radii.Small)
 
@@ -467,8 +472,9 @@ local function renderCatalogGrid(parent: Frame, category: string, items: { any }
 	task.defer(adjustGrid)
 
 	for i, item in items do
-		local owned = (ownedSet and ownedSet[item.Id] == true)
+		local owned = Config.DEV_UNLOCK_ALL or (ownedSet and ownedSet[item.Id] == true)
 		local equipped = (equippedId == item.Id)
+		local tier = LobbyConfig.getTierInfo(item)
 
 		local card = Instance.new("Frame")
 		card.LayoutOrder = i
@@ -476,18 +482,58 @@ local function renderCatalogGrid(parent: Frame, category: string, items: { any }
 		card.BorderSizePixel = 0
 		card.Parent = scroll
 		UITheme.addCorner(card, UITheme.Radii.Medium)
-		UITheme.addStroke(card, if equipped then UITheme.Colors.AccentLime else UITheme.Colors.Stroke, if equipped then 2.4 else 1.2, if equipped then 0.05 else 0.7)
+		UITheme.addStroke(card, if equipped then UITheme.Colors.AccentLime else tier.Color, if equipped then 2.4 else 1.4, if equipped then 0.05 else 0.45)
 
-		-- Swatch Preview Area
+		-- Swatch or 3D ViewportFrame Preview Area
 		local swatch = Instance.new("Frame")
 		swatch.Position = UDim2.fromOffset(10, 10)
-		swatch.Size = UDim2.new(1, -20, 0, 58)
-		swatch.BackgroundColor3 = item.Shirt or item.Primary or item.Color or UITheme.Colors.SurfaceSoft
+		swatch.Size = UDim2.new(1, -20, 0, 62)
+		swatch.BackgroundColor3 = if (category == "weapon" or category == "explosion" or category == "gravestone")
+			then Color3.fromRGB(12, 16, 26)
+			else (item.Shirt or item.Primary or item.Color or UITheme.Colors.SurfaceSoft)
 		swatch.BorderSizePixel = 0
 		swatch.Parent = card
 		UITheme.addCorner(swatch, UITheme.Radii.Small)
+		UITheme.addStroke(swatch, tier.Color, 1.1, 0.55)
 
-		if item.Accent or item.Pants then
+		if category == "weapon" or category == "explosion" or category == "gravestone" then
+			local vp = Instance.new("ViewportFrame")
+			vp.Size = UDim2.fromScale(1, 1)
+			vp.BackgroundTransparency = 1
+			vp.Ambient = Color3.fromRGB(182, 194, 218)
+			vp.LightColor = Color3.fromRGB(255, 248, 232)
+			vp.LightDirection = Vector3.new(-0.9, -1.0, -1.2)
+			vp.Parent = swatch
+
+			local cam = Instance.new("Camera")
+			cam.FieldOfView = 32
+			cam.Parent = vp
+			vp.CurrentCamera = cam
+
+			local mdl = Instance.new("Model")
+			local piv = Instance.new("Part")
+			piv.Size = Vector3.new(0.2, 0.2, 0.2)
+			piv.Transparency = 1
+			piv.Anchored = true
+			piv.CanCollide = false
+			piv.Parent = mdl
+			mdl.PrimaryPart = piv
+
+			if category == "weapon" then
+				piv.CFrame = CFrame.Angles(math.rad(-12), math.rad(-22), math.rad(24))
+				WeaponModels.buildGeometry(mdl, piv, "Bazooka", item, true)
+				cam.CFrame = CFrame.lookAt(Vector3.new(1.0, 0.9, 9.8), Vector3.new(1.0, 0.25, 0))
+			elseif category == "explosion" then
+				piv.CFrame = CFrame.Angles(math.rad(-8), math.rad(-18), 0)
+				WeaponModels.buildExplosionPreview(mdl, piv, item, true)
+				cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.5, 6.2), Vector3.new(0, 0.05, 0))
+			else
+				piv.CFrame = CFrame.Angles(0, math.rad(-22), 0)
+				WeaponModels.buildGravestone(mdl, piv, item.Id, true)
+				cam.CFrame = CFrame.lookAt(Vector3.new(0, 1.3, 8.2), Vector3.new(0, 0.45, 0))
+			end
+			mdl.Parent = vp
+		elseif item.Accent or item.Pants then
 			local accentBar = Instance.new("Frame")
 			accentBar.AnchorPoint = Vector2.new(0, 1)
 			accentBar.Position = UDim2.fromScale(0, 1)
@@ -498,20 +544,35 @@ local function renderCatalogGrid(parent: Frame, category: string, items: { any }
 			UITheme.addCorner(accentBar, UITheme.Radii.Small)
 		end
 
-		local badgeText = item.WeaponLabel or item.Rarity
-		if badgeText then
-			local badge = Instance.new("TextLabel")
-			badge.AnchorPoint = Vector2.new(1, 0)
-			badge.Position = UDim2.new(1, -6, 0, 6)
-			badge.Size = UDim2.fromOffset(68, 22)
-			badge.BackgroundColor3 = UITheme.Colors.Surface
-			badge.BackgroundTransparency = 0.12
-			badge.Font = UITheme.Fonts.Body
-			badge.TextSize = 13
-			badge.TextColor3 = UITheme.Colors.AccentGold
-			badge.Text = badgeText
-			badge.Parent = swatch
-			UITheme.addCorner(badge, UITheme.Radii.Small)
+		local tierBadge = Instance.new("TextLabel")
+		tierBadge.AnchorPoint = Vector2.new(1, 0)
+		tierBadge.Position = UDim2.new(1, -5, 0, 5)
+		tierBadge.Size = UDim2.fromOffset(72, 20)
+		tierBadge.BackgroundColor3 = UITheme.Colors.Surface
+		tierBadge.BackgroundTransparency = 0.12
+		tierBadge.Font = UITheme.Fonts.Display
+		tierBadge.TextSize = 11
+		tierBadge.TextColor3 = tier.Color
+		tierBadge.Text = tier.Symbol .. " " .. tier.Thai
+		tierBadge.Parent = swatch
+		UITheme.addCorner(tierBadge, UITheme.Radii.Small)
+
+		if item.RobuxPrice ~= nil then
+			local rbxBadge = Instance.new("TextLabel")
+			rbxBadge.AnchorPoint = Vector2.new(0, 0)
+			rbxBadge.Position = UDim2.fromOffset(5, 5)
+			rbxBadge.Size = UDim2.fromOffset(54, 20)
+			rbxBadge.BackgroundColor3 = if item.RobuxPrice <= 0 then Color3.fromRGB(36, 46, 58)
+				elseif item.RobuxPrice >= 450 then Color3.fromRGB(98, 62, 18)
+				else Color3.fromRGB(24, 68, 48)
+			rbxBadge.Font = UITheme.Fonts.Display
+			rbxBadge.TextSize = 11
+			rbxBadge.TextColor3 = if item.RobuxPrice <= 0 then Color3.fromRGB(205, 220, 238)
+				elseif item.RobuxPrice >= 450 then Color3.fromRGB(255, 226, 108)
+				else Color3.fromRGB(118, 255, 168)
+			rbxBadge.Text = if item.RobuxPrice <= 0 then "ฟรี" else string.format("R$ %d", item.RobuxPrice)
+			rbxBadge.Parent = swatch
+			UITheme.addCorner(rbxBadge, UITheme.Radii.Small)
 		end
 
 		local itemName = Instance.new("TextLabel")
@@ -762,18 +823,20 @@ local function renderWardrobeModal()
 	tabList.Parent = tabRow
 
 	local tabs = {
-		{ Id = "skin", Label = "สกินตัวละคร" },
+		{ Id = "skin", Label = "ตัวละคร" },
 		{ Id = "hat", Label = "หมวก" },
 		{ Id = "aura", Label = "ออร่า" },
-		{ Id = "weapon", Label = "สกินอาวุธ" },
+		{ Id = "weapon", Label = "อาวุธ" },
+		{ Id = "explosion", Label = "ระเบิด" },
+		{ Id = "gravestone", Label = "หลุมศพ" },
 	}
 	for _, t in tabs do
 		local selected = (wardrobeTab == t.Id)
 		local tb = Instance.new("TextButton")
-		tb.Size = UDim2.fromOffset(132, 38)
+		tb.Size = UDim2.fromOffset(112, 38)
 		tb.BackgroundColor3 = if selected then Color3.fromRGB(134, 78, 224) else UITheme.Colors.SurfaceSoft
 		tb.Font = UITheme.Fonts.Display
-		tb.TextSize = 17
+		tb.TextSize = 16
 		tb.TextColor3 = UITheme.Colors.TextPrimary
 		tb.Text = t.Label
 		tb.Parent = tabRow
@@ -796,6 +859,10 @@ local function renderWardrobeModal()
 		renderCatalogGrid(gridHolder, "aura", LobbyConfig.AURA_CATALOG, profile.OwnedAuras, profile.EquippedAura)
 	elseif wardrobeTab == "weapon" then
 		renderCatalogGrid(gridHolder, "weapon", LobbyConfig.WEAPON_SHOP_CATALOG, profile.OwnedWeapons, profile.EquippedWeaponSkin)
+	elseif wardrobeTab == "explosion" then
+		renderCatalogGrid(gridHolder, "explosion", LobbyConfig.EXPLOSION_CATALOG, profile.OwnedExplosions, profile.EquippedExplosionSkin)
+	elseif wardrobeTab == "gravestone" then
+		renderCatalogGrid(gridHolder, "gravestone", LobbyConfig.GRAVESTONE_CATALOG, profile.OwnedGravestones, profile.EquippedGravestoneSkin)
 	else
 		renderCatalogGrid(gridHolder, "skin", LobbyConfig.SKIN_CATALOG, profile.OwnedSkins, profile.EquippedSkin)
 	end

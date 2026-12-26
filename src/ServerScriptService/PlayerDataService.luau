@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local LobbyConfig = require(ReplicatedStorage.Shared.LobbyConfig)
 
 local PlayerDataService = {}
@@ -21,6 +22,10 @@ type Profile = {
 	EquippedHat: string,
 	OwnedAuras: { [string]: boolean },
 	EquippedAura: string,
+	OwnedExplosions: { [string]: boolean },
+	EquippedExplosionSkin: string,
+	OwnedGravestones: { [string]: boolean },
+	EquippedGravestoneSkin: string,
 }
 
 local profiles: { [number]: Profile } = {}
@@ -40,8 +45,20 @@ local function initDataStore()
 	end
 end
 
+local function unlockAllForDev(prof: Profile)
+	if not Config.DEV_UNLOCK_ALL then
+		return
+	end
+	for _, item in LobbyConfig.SKIN_CATALOG do prof.OwnedSkins[item.Id] = true end
+	for _, item in LobbyConfig.WEAPON_SHOP_CATALOG do prof.OwnedWeapons[item.Id] = true end
+	for _, item in LobbyConfig.HAT_CATALOG do prof.OwnedHats[item.Id] = true end
+	for _, item in LobbyConfig.AURA_CATALOG do prof.OwnedAuras[item.Id] = true end
+	for _, item in LobbyConfig.EXPLOSION_CATALOG do prof.OwnedExplosions[item.Id] = true end
+	for _, item in LobbyConfig.GRAVESTONE_CATALOG do prof.OwnedGravestones[item.Id] = true end
+end
+
 local function makeDefaultProfile(): Profile
-	return {
+	local prof: Profile = {
 		Coins = LobbyConfig.STARTING_COINS,
 		Wins = 0,
 		Matches = 0,
@@ -54,7 +71,13 @@ local function makeDefaultProfile(): Profile
 		EquippedHat = "none",
 		OwnedAuras = { none = true },
 		EquippedAura = "none",
+		OwnedExplosions = { exp_classic = true },
+		EquippedExplosionSkin = "exp_classic",
+		OwnedGravestones = { grave_classic = true },
+		EquippedGravestoneSkin = "grave_classic",
 	}
+	unlockAllForDev(prof)
+	return prof
 end
 
 local function mergeProfile(raw: any): Profile
@@ -106,6 +129,27 @@ local function mergeProfile(raw: any): Profile
 	if type(raw.EquippedAura) == "string" and def.OwnedAuras[raw.EquippedAura] then
 		def.EquippedAura = raw.EquippedAura
 	end
+	if type(raw.OwnedExplosions) == "table" then
+		for k, v in raw.OwnedExplosions do
+			if v == true and LobbyConfig.findById(LobbyConfig.EXPLOSION_CATALOG, k) then
+				def.OwnedExplosions[k] = true
+			end
+		end
+	end
+	if type(raw.EquippedExplosionSkin) == "string" and def.OwnedExplosions[raw.EquippedExplosionSkin] then
+		def.EquippedExplosionSkin = raw.EquippedExplosionSkin
+	end
+	if type(raw.OwnedGravestones) == "table" then
+		for k, v in raw.OwnedGravestones do
+			if v == true and LobbyConfig.findById(LobbyConfig.GRAVESTONE_CATALOG, k) then
+				def.OwnedGravestones[k] = true
+			end
+		end
+	end
+	if type(raw.EquippedGravestoneSkin) == "string" and def.OwnedGravestones[raw.EquippedGravestoneSkin] then
+		def.EquippedGravestoneSkin = raw.EquippedGravestoneSkin
+	end
+	unlockAllForDev(def)
 	return def
 end
 
@@ -127,6 +171,8 @@ local function syncAttributes(player: Player, prof: Profile)
 	player:SetAttribute("EquippedWeaponSkin", prof.EquippedWeaponSkin)
 	player:SetAttribute("EquippedHat", prof.EquippedHat)
 	player:SetAttribute("EquippedAura", prof.EquippedAura)
+	player:SetAttribute("EquippedExplosionSkin", prof.EquippedExplosionSkin)
+	player:SetAttribute("EquippedGravestoneSkin", prof.EquippedGravestoneSkin)
 end
 
 local function notifyChanged(player: Player, prof: Profile)
@@ -178,6 +224,10 @@ function PlayerDataService.save(player: Player)
 		EquippedHat = prof.EquippedHat,
 		OwnedAuras = cloneSet(prof.OwnedAuras),
 		EquippedAura = prof.EquippedAura,
+		OwnedExplosions = cloneSet(prof.OwnedExplosions),
+		EquippedExplosionSkin = prof.EquippedExplosionSkin,
+		OwnedGravestones = cloneSet(prof.OwnedGravestones),
+		EquippedGravestoneSkin = prof.EquippedGravestoneSkin,
 	}
 	pcall(function()
 		dataStore:SetAsync("u_" .. tostring(player.UserId), payload)
@@ -209,7 +259,16 @@ function PlayerDataService.getSnapshot(player: Player)
 		EquippedHat = prof.EquippedHat,
 		OwnedAuras = cloneSet(prof.OwnedAuras),
 		EquippedAura = prof.EquippedAura,
+		OwnedExplosions = cloneSet(prof.OwnedExplosions),
+		EquippedExplosionSkin = prof.EquippedExplosionSkin,
+		OwnedGravestones = cloneSet(prof.OwnedGravestones),
+		EquippedGravestoneSkin = prof.EquippedGravestoneSkin,
 	}
+end
+
+function PlayerDataService.getGravestoneSkin(player: Player): string
+	local prof = PlayerDataService.get(player)
+	return prof.EquippedGravestoneSkin or "grave_classic"
 end
 
 function PlayerDataService.getSkinColors(player: Player): (Color3, Color3, Color3)
@@ -250,6 +309,14 @@ function PlayerDataService.purchaseOrEquip(player: Player, category: string, ite
 		catalog = LobbyConfig.AURA_CATALOG
 		ownedTable = prof.OwnedAuras
 		equippedKey = "EquippedAura"
+	elseif category == "explosion" then
+		catalog = LobbyConfig.EXPLOSION_CATALOG
+		ownedTable = prof.OwnedExplosions
+		equippedKey = "EquippedExplosionSkin"
+	elseif category == "gravestone" then
+		catalog = LobbyConfig.GRAVESTONE_CATALOG
+		ownedTable = prof.OwnedGravestones
+		equippedKey = "EquippedGravestoneSkin"
 	else
 		return false, "หมวดสินค้าไม่ถูกต้อง", PlayerDataService.getSnapshot(player)
 	end
@@ -268,6 +335,10 @@ function PlayerDataService.purchaseOrEquip(player: Player, category: string, ite
 			prof.EquippedHat = id
 		elseif category == "aura" then
 			prof.EquippedAura = id
+		elseif category == "explosion" then
+			prof.EquippedExplosionSkin = id
+		elseif category == "gravestone" then
+			prof.EquippedGravestoneSkin = id
 		end
 	end
 

@@ -2,6 +2,22 @@ local Config = {}
 
 Config.GAME_TITLE = "Boom Squad: มิตรภาพจบตรงนี้"
 
+-- Dev Mode: unlock ALL weapon skins, character skins, hats, auras & explosion skins free for testing!
+-- Set to false before public release to re-enable coin/Robux prices.
+Config.DEV_UNLOCK_ALL = true
+
+-- Current map label (practice room while developing / solo testing)
+Config.MAP_LABEL = "ห้องซ้อม"
+
+-- Burn Status Effect (applied ONLY by incendiary weapons & their burning craters!)
+Config.BURN_STATUS = {
+	TICK_INTERVAL = 0.5,
+	DEFAULT_DPS = 6,
+	DEFAULT_DURATION = 3.5,
+	CRATER_RADIUS_PAD = 2.4,
+	RIM_TOUCH_RADIUS = 3.6,
+}
+
 -- Temporary blocky fallback visual attached to real character bones (set true only if Avatar meshes return HTTP 403)
 Config.USE_FALLBACK_AVATAR = false
 
@@ -14,9 +30,9 @@ Config.CAMERA_MAX_Z = 185
 Config.CAMERA_OFFSET_Y = 6
 Config.CAMERA_ROCKET_HOLD = 0.85
 
--- Island & Water Bounds (World studs)
+-- Island & Water Bounds (World studs; 8 = crisp 2-voxel-thick Worms-style slab!)
 Config.ISLAND_HALF_WIDTH = 74
-Config.ISLAND_THICKNESS_Z = 16
+Config.ISLAND_THICKNESS_Z = 8
 Config.WATER_TOP_Y = -22
 Config.WATER_DEATH_Y = -21.5
 Config.SPAWN_Y = 28
@@ -65,9 +81,16 @@ Config.JUMP_CHARGE = {
 	PREVIEW_STEP = 0.07,
 }
 
--- Weapons & Mobility Gadgets
+-- Weapons & Mobility Gadgets (all 30/30 Arsenal slots filled!)
 Config.QUICK_WEAPONS = { "Bazooka", "Grenade", "Bat" }
-Config.WEAPONS = { "Bazooka", "Grenade", "Bat", "Grapple", "JetBooster", "WarpPad" }
+Config.WEAPONS = {
+	"Bazooka", "HomingRocket", "SkyShell", "TwinRocket", "DrillShell",
+	"Grenade", "ClusterBomb", "RubberBomb", "StickyBomb", "MagnetBomb",
+	"Bat", "RocketFist", "Shovel", "HammerSlam", "WindFan",
+	"TurboChicken", "RubberDuck", "LandMine", "PartyBalloon", "BouncyPig",
+	"AirDrop", "FireRain", "MeteorRain", "IceStorm", "ThunderBolt",
+	"Grapple", "JetBooster", "WarpPad", "SkipTurn", "MedCrate",
+}
 
 -- ==========================================================
 -- Centralized Weapon & Gadget Stats (single source of truth; no endTurn logic yet)
@@ -96,6 +119,8 @@ Config.WEAPON_STATS = {
 		windFactor = 0.25,
 		fuse = 0,
 		bounce = 0,
+		gravity = 32,
+		cooldown = 0.9,
 	},
 	SkyShell = {
 		category = "ranged",
@@ -106,6 +131,8 @@ Config.WEAPON_STATS = {
 		windFactor = 0.4,
 		fuse = 0,
 		bounce = 0,
+		gravity = 72,
+		cooldown = 1.0,
 	},
 	Grenade = {
 		category = "ranged",
@@ -128,6 +155,8 @@ Config.WEAPON_STATS = {
 		windFactor = 0.0,
 		fuse = 3.0,
 		bounce = 0.35,
+		gravity = 88,
+		cooldown = 1.0,
 	},
 	RubberBomb = {
 		category = "ranged",
@@ -137,7 +166,9 @@ Config.WEAPON_STATS = {
 		knockback = 70,
 		windFactor = 0.0,
 		fuse = 4.0,
-		bounce = 0.85,
+		bounce = 0.86,
+		gravity = 82,
+		cooldown = 0.85,
 	},
 	TurboChicken = {
 		category = "ranged",
@@ -146,8 +177,9 @@ Config.WEAPON_STATS = {
 		craterRadius = 14,
 		knockback = 95,
 		windFactor = 0.0,
-		fuse = 0,
+		fuse = 4.5,
 		bounce = 0,
+		cooldown = 1.2,
 	},
 	RubberDuck = {
 		category = "ranged",
@@ -158,16 +190,19 @@ Config.WEAPON_STATS = {
 		windFactor = 0.0,
 		fuse = 5.0,
 		bounce = 0.45,
+		gravity = 76,
+		cooldown = 1.1,
 	},
 	LandMine = {
 		category = "ranged",
-		damage = 42,
-		damageRadius = 14,
-		craterRadius = 10,
+		damage = 38,
+		damageRadius = 15,
+		craterRadius = 9,
 		knockback = 76,
 		windFactor = 0.0,
-		fuse = 2.0,
+		fuse = 3.0,
 		bounce = 0.05,
+		cooldown = 0.8,
 	},
 	AirDrop = {
 		category = "ranged",
@@ -178,6 +213,7 @@ Config.WEAPON_STATS = {
 		windFactor = 0.6,
 		fuse = 0,
 		bounce = 0,
+		cooldown = 1.8,
 	},
 	FireRain = {
 		category = "ranged",
@@ -186,8 +222,130 @@ Config.WEAPON_STATS = {
 		craterRadius = 8,
 		knockback = 42,
 		windFactor = 0.5,
+		fuse = 2.4,
+		bounce = 0.2,
+		gravity = 84,
+		cooldown = 1.2,
+		burn = true,
+		burnDps = 10,
+		burnCraterDuration = 6.5,
+		burnStatusDuration = 4.0,
+		burnStatusDps = 6,
+	},
+	TwinRocket = {
+		category = "ranged",
+		damage = 44,
+		damageRadius = 15,
+		craterRadius = 10,
+		knockback = 72,
+		windFactor = 0.8,
 		fuse = 0,
 		bounce = 0,
+		gravity = 64,
+		cooldown = 0.95,
+	},
+	DrillShell = {
+		category = "ranged",
+		damage = 42,
+		damageRadius = 15,
+		craterRadius = 12,
+		knockback = 68,
+		windFactor = 0.2,
+		fuse = 0,
+		bounce = 0,
+		gravity = 56,
+		cooldown = 1.0,
+	},
+	StickyBomb = {
+		category = "ranged",
+		damage = 46,
+		damageRadius = 16,
+		craterRadius = 11,
+		knockback = 78,
+		windFactor = 0.0,
+		fuse = 2.2,
+		bounce = 0,
+		gravity = 82,
+		cooldown = 0.85,
+	},
+	MagnetBomb = {
+		category = "ranged",
+		damage = 40,
+		damageRadius = 18,
+		craterRadius = 10,
+		knockback = 64,
+		windFactor = 0.0,
+		fuse = 2.8,
+		bounce = 0.22,
+		gravity = 82,
+		cooldown = 1.0,
+	},
+	PartyBalloon = {
+		category = "ranged",
+		damage = 38,
+		damageRadius = 16,
+		craterRadius = 9,
+		knockback = 74,
+		windFactor = 1.0,
+		fuse = 4.0,
+		bounce = 0.5,
+		gravity = -12,
+		cooldown = 0.95,
+	},
+	BouncyPig = {
+		category = "ranged",
+		damage = 48,
+		damageRadius = 17,
+		craterRadius = 12,
+		knockback = 86,
+		windFactor = 0.0,
+		fuse = 4.2,
+		bounce = 0.65,
+		gravity = 76,
+		cooldown = 1.1,
+	},
+	MeteorRain = {
+		category = "ranged",
+		damage = 58,
+		damageRadius = 22,
+		craterRadius = 14,
+		knockback = 84,
+		windFactor = 0.3,
+		fuse = 0,
+		bounce = 0,
+		cooldown = 1.8,
+		burn = true,
+		burnDps = 8,
+		burnCraterDuration = 5.5,
+		burnStatusDuration = 3.5,
+		burnStatusDps = 5,
+	},
+	IceStorm = {
+		category = "ranged",
+		damage = 32,
+		damageRadius = 20,
+		craterRadius = 5,
+		knockback = 72,
+		windFactor = 0.4,
+		fuse = 0,
+		bounce = 0,
+		cooldown = 1.4,
+	},
+	ThunderBolt = {
+		category = "ranged",
+		damage = 54,
+		damageRadius = 15,
+		craterRadius = 11,
+		knockback = 92,
+		windFactor = 0.0,
+		fuse = 0,
+		bounce = 0,
+		cooldown = 1.2,
+		burn = true,
+		burnDps = 6,
+		burnCraterDuration = 4.0,
+		burnStatusDuration = 2.5,
+		burnStatusDps = 4,
 	},
 
 	-- Melee
@@ -220,6 +378,26 @@ Config.WEAPON_STATS = {
 		windup = 0.12,
 		digRadius = 5.5,
 		cooldown = 0.5,
+	},
+	HammerSlam = {
+		category = "melee",
+		damage = 36,
+		reach = 10.5,
+		knockback = 84,
+		upBias = 0.62,
+		windup = 0.22,
+		digRadius = 8.0,
+		cooldown = 0.85,
+	},
+	WindFan = {
+		category = "melee",
+		damage = 0,
+		reach = 16.0,
+		knockback = 115,
+		upBias = 0.42,
+		windup = 0.08,
+		digRadius = 0,
+		cooldown = 0.7,
 	},
 
 	-- Utility / Mobility
@@ -254,7 +432,16 @@ Config.WEAPON_STATS = {
 		maxRange = 0,
 		fuel = 0,
 		speed = 0,
-		cooldown = 0,
+		cooldown = 0.5,
+	},
+	MedCrate = {
+		category = "utility",
+		maxRange = 0,
+		fuel = 0,
+		speed = 100,
+		instant = true,
+		healAmount = 30,
+		cooldown = 1.5,
 	},
 }
 
@@ -303,6 +490,30 @@ Config.BAZOOKA = {
 	PREVIEW_DOTS = 6,
 }
 
+Config.HOMING_ROCKET = {
+	MIN_SPEED = 28,
+	MAX_SPEED = 86,
+	CRUISE_SPEED = 74,
+	GRAVITY = Config.WEAPON_STATS.HomingRocket.gravity,
+	PROJECTILE_RADIUS = 0.72,
+	BOOST_DELAY = 0.45,        -- arcs out cleanly before seeker ignites!
+	TURN_RATE = 4.8,           -- rad/s homing steering agility
+	ARRIVE_RADIUS = 3.2,
+	BLAST_RADIUS = Config.WEAPON_STATS.HomingRocket.craterRadius,
+	SCORCH_THICKNESS = 2.6,
+	DAMAGE_RADIUS = Config.WEAPON_STATS.HomingRocket.damageRadius,
+	MAX_DAMAGE = Config.WEAPON_STATS.HomingRocket.damage,
+	MAX_KNOCKBACK = Config.WEAPON_STATS.HomingRocket.knockback,
+	WIND_FACTOR = Config.WEAPON_STATS.HomingRocket.windFactor,
+	CHARGE_RATE = 1.15,
+	MIN_POWER = 0.22,
+	COOLDOWN = Config.WEAPON_STATS.HomingRocket.cooldown,
+	MAX_LIFETIME = 6.5,
+	LOCK_MAX_X = 150,
+	LOCK_MIN_Y = -26,
+	LOCK_MAX_Y = 92,
+}
+
 Config.GRENADE = {
 	MIN_SPEED = 20,
 	MAX_SPEED = 88,
@@ -331,6 +542,371 @@ Config.BAT = {
 	UP_BIAS = Config.WEAPON_STATS.Bat.upBias,
 	WINDUP = Config.WEAPON_STATS.Bat.windup,
 	COOLDOWN = Config.WEAPON_STATS.Bat.cooldown,
+}
+
+Config.SKYSHELL = {
+	MIN_SPEED = 36,
+	MAX_SPEED = 112,
+	GRAVITY = Config.WEAPON_STATS.SkyShell.gravity,
+	PROJECTILE_RADIUS = 0.72,
+	SPLIT_COUNT = 3,
+	BLAST_RADIUS = 7.5,
+	SCORCH_THICKNESS = 2.2,
+	DAMAGE_RADIUS = 12.5,
+	MAX_DAMAGE = 24,
+	MAX_KNOCKBACK = 62,
+	WIND_FACTOR = Config.WEAPON_STATS.SkyShell.windFactor,
+	CHARGE_RATE = 1.0,
+	MIN_POWER = 0.22,
+	COOLDOWN = Config.WEAPON_STATS.SkyShell.cooldown,
+	MAX_LIFETIME = 7.5,
+}
+
+Config.CLUSTER_BOMB = {
+	MIN_SPEED = 20,
+	MAX_SPEED = 86,
+	GRAVITY = Config.WEAPON_STATS.ClusterBomb.gravity,
+	PROJECTILE_RADIUS = 0.78,
+	FUSE_SECONDS = Config.WEAPON_STATS.ClusterBomb.fuse,
+	BOUNCE_RESTITUTION = Config.WEAPON_STATS.ClusterBomb.bounce,
+	BOUNCE_FRICTION = 0.76,
+	SETTLE_VN = 12,
+	SETTLE_VT = 9,
+	BLAST_RADIUS = 9.0,
+	SCORCH_THICKNESS = 2.5,
+	DAMAGE_RADIUS = 13.5,
+	MAX_DAMAGE = 26,
+	MAX_KNOCKBACK = 62,
+	CLUSTER_COUNT = 5,
+	MINI_BLAST_RADIUS = 6.2,
+	MINI_DAMAGE_RADIUS = 10.5,
+	MINI_MAX_DAMAGE = 18,
+	MINI_MAX_KNOCKBACK = 52,
+	CHARGE_RATE = 1.05,
+	MIN_POWER = 0.16,
+	COOLDOWN = Config.WEAPON_STATS.ClusterBomb.cooldown,
+}
+
+Config.RUBBER_BOMB = {
+	MIN_SPEED = 24,
+	MAX_SPEED = 94,
+	GRAVITY = Config.WEAPON_STATS.RubberBomb.gravity,
+	PROJECTILE_RADIUS = 0.80,
+	FUSE_SECONDS = Config.WEAPON_STATS.RubberBomb.fuse,
+	BOUNCE_RESTITUTION = Config.WEAPON_STATS.RubberBomb.bounce,
+	BOUNCE_FRICTION = 0.94,
+	SETTLE_VN = 6,
+	SETTLE_VT = 4,
+	BLAST_RADIUS = Config.WEAPON_STATS.RubberBomb.craterRadius,
+	SCORCH_THICKNESS = 2.4,
+	DAMAGE_RADIUS = Config.WEAPON_STATS.RubberBomb.damageRadius,
+	MAX_DAMAGE = Config.WEAPON_STATS.RubberBomb.damage,
+	MAX_KNOCKBACK = Config.WEAPON_STATS.RubberBomb.knockback,
+	CHARGE_RATE = 1.05,
+	MIN_POWER = 0.18,
+	COOLDOWN = Config.WEAPON_STATS.RubberBomb.cooldown,
+}
+
+Config.ROCKET_FIST = {
+	RANGE = Config.WEAPON_STATS.RocketFist.reach,
+	DAMAGE = Config.WEAPON_STATS.RocketFist.damage,
+	KNOCKBACK_SPEED = Config.WEAPON_STATS.RocketFist.knockback,
+	UP_BIAS = Config.WEAPON_STATS.RocketFist.upBias,
+	WINDUP = Config.WEAPON_STATS.RocketFist.windup,
+	SELF_HOP_VY = 24,
+	COOLDOWN = Config.WEAPON_STATS.RocketFist.cooldown,
+}
+
+Config.SHOVEL = {
+	RANGE = Config.WEAPON_STATS.Shovel.reach,
+	DIG_RADIUS = Config.WEAPON_STATS.Shovel.digRadius,
+	SCORCH_THICKNESS = 1.2,
+	DAMAGE = Config.WEAPON_STATS.Shovel.damage,
+	KNOCKBACK_SPEED = Config.WEAPON_STATS.Shovel.knockback,
+	UP_BIAS = Config.WEAPON_STATS.Shovel.upBias,
+	WINDUP = Config.WEAPON_STATS.Shovel.windup,
+	COOLDOWN = Config.WEAPON_STATS.Shovel.cooldown,
+}
+
+Config.TURBO_CHICKEN = {
+	SPEED = 42,
+	TURN_RATE = 5.4,
+	PROJECTILE_RADIUS = 0.95,
+	MAX_LIFETIME = Config.WEAPON_STATS.TurboChicken.fuse,
+	BLAST_RADIUS = Config.WEAPON_STATS.TurboChicken.craterRadius,
+	SCORCH_THICKNESS = 3.0,
+	DAMAGE_RADIUS = Config.WEAPON_STATS.TurboChicken.damageRadius,
+	MAX_DAMAGE = Config.WEAPON_STATS.TurboChicken.damage,
+	MAX_KNOCKBACK = Config.WEAPON_STATS.TurboChicken.knockback,
+	COOLDOWN = Config.WEAPON_STATS.TurboChicken.cooldown,
+}
+
+Config.RUBBER_DUCK = {
+	MIN_SPEED = 18,
+	MAX_SPEED = 56,
+	GRAVITY = Config.WEAPON_STATS.RubberDuck.gravity,
+	WADDLE_SPEED = 18,
+	HOP_VY = 22,
+	PROJECTILE_RADIUS = 0.88,
+	FUSE_SECONDS = Config.WEAPON_STATS.RubberDuck.fuse,
+	BOUNCE_RESTITUTION = Config.WEAPON_STATS.RubberDuck.bounce,
+	BLAST_RADIUS = Config.WEAPON_STATS.RubberDuck.craterRadius,
+	SCORCH_THICKNESS = 2.8,
+	DAMAGE_RADIUS = Config.WEAPON_STATS.RubberDuck.damageRadius,
+	MAX_DAMAGE = Config.WEAPON_STATS.RubberDuck.damage,
+	MAX_KNOCKBACK = Config.WEAPON_STATS.RubberDuck.knockback,
+	CHARGE_RATE = 1.2,
+	MIN_POWER = 0.16,
+	COOLDOWN = Config.WEAPON_STATS.RubberDuck.cooldown,
+}
+
+Config.AIR_DROP = {
+	PLANE_Y = 76,
+	PLANE_SPEED = 78,
+	BOMB_COUNT = 5,
+	DROP_SPACING = 8.5,
+	GRAVITY = 68,
+	PROJECTILE_RADIUS = 0.72,
+	BLAST_RADIUS = 8.5,
+	SCORCH_THICKNESS = 2.2,
+	DAMAGE_RADIUS = 13.5,
+	MAX_DAMAGE = 26,
+	MAX_KNOCKBACK = 62,
+	WIND_FACTOR = Config.WEAPON_STATS.AirDrop.windFactor,
+	COOLDOWN = Config.WEAPON_STATS.AirDrop.cooldown,
+	MAX_X = 120,
+}
+
+Config.FIRE_RAIN = {
+	MIN_SPEED = 22,
+	MAX_SPEED = 86,
+	GRAVITY = Config.WEAPON_STATS.FireRain.gravity,
+	PROJECTILE_RADIUS = 0.72,
+	FUSE_SECONDS = Config.WEAPON_STATS.FireRain.fuse,
+	FLAME_COUNT = 7,
+	BURN_DURATION = 4.2,
+	BURN_TICK = 0.55,
+	BURN_DAMAGE = 5,
+	BURN_RADIUS = 4.8,
+	BLAST_RADIUS = 5.5,
+	SCORCH_THICKNESS = 2.2,
+	DAMAGE_RADIUS = 10,
+	MAX_DAMAGE = 18,
+	MAX_KNOCKBACK = 34,
+	WIND_FACTOR = Config.WEAPON_STATS.FireRain.windFactor,
+	CHARGE_RATE = 1.05,
+	MIN_POWER = 0.18,
+	COOLDOWN = Config.WEAPON_STATS.FireRain.cooldown,
+	BURN_CRATER = true,
+	BURN_CRATER_DPS = Config.WEAPON_STATS.FireRain.burnDps,
+	BURN_CRATER_DURATION = Config.WEAPON_STATS.FireRain.burnCraterDuration,
+	BURN_STATUS_DURATION = Config.WEAPON_STATS.FireRain.burnStatusDuration,
+	BURN_STATUS_DPS = Config.WEAPON_STATS.FireRain.burnStatusDps,
+}
+
+Config.SKIP_TURN = {
+	COOLDOWN = 0.5,
+}
+
+Config.TWIN_ROCKET = {
+	MIN_SPEED = 28,
+	MAX_SPEED = 112,
+	GRAVITY = 64,
+	PROJECTILE_RADIUS = 0.68,
+	BLAST_RADIUS = 8.2,
+	SCORCH_THICKNESS = 2.4,
+	DAMAGE_RADIUS = 12.5,
+	MAX_DAMAGE = 24,
+	MAX_KNOCKBACK = 62,
+	WIND_FACTOR = 0.8,
+	SPREAD_DEG = 5.5,
+	CHARGE_RATE = 1.0,
+	MIN_POWER = 0.18,
+	COOLDOWN = 0.95,
+	MAX_LIFETIME = 7.5,
+}
+
+Config.DRILL_SHELL = {
+	MIN_SPEED = 30,
+	MAX_SPEED = 104,
+	GRAVITY = 56,
+	PROJECTILE_RADIUS = 0.72,
+	DRILL_DURATION = 0.68,
+	DRILL_RADIUS = 4.6,
+	BLAST_RADIUS = 11.5,
+	SCORCH_THICKNESS = 2.6,
+	DAMAGE_RADIUS = 15,
+	MAX_DAMAGE = 42,
+	MAX_KNOCKBACK = 68,
+	WIND_FACTOR = 0.2,
+	CHARGE_RATE = 1.05,
+	MIN_POWER = 0.2,
+	COOLDOWN = 1.0,
+	MAX_LIFETIME = 7.5,
+}
+
+Config.STICKY_BOMB = {
+	MIN_SPEED = 22,
+	MAX_SPEED = 88,
+	GRAVITY = 82,
+	PROJECTILE_RADIUS = 0.75,
+	FUSE_SECONDS = 2.2,
+	BLAST_RADIUS = 11,
+	SCORCH_THICKNESS = 2.6,
+	DAMAGE_RADIUS = 16,
+	MAX_DAMAGE = 46,
+	MAX_KNOCKBACK = 78,
+	CHARGE_RATE = 1.05,
+	MIN_POWER = 0.16,
+	COOLDOWN = 0.85,
+}
+
+Config.MAGNET_BOMB = {
+	MIN_SPEED = 22,
+	MAX_SPEED = 84,
+	GRAVITY = 82,
+	PROJECTILE_RADIUS = 0.78,
+	FUSE_SECONDS = 2.8,
+	PULL_RADIUS = 28,
+	PULL_SPEED = 42,
+	BOUNCE_RESTITUTION = 0.22,
+	BLAST_RADIUS = 10,
+	SCORCH_THICKNESS = 2.4,
+	DAMAGE_RADIUS = 18,
+	MAX_DAMAGE = 40,
+	MAX_KNOCKBACK = 64,
+	CHARGE_RATE = 1.05,
+	MIN_POWER = 0.16,
+	COOLDOWN = 1.0,
+}
+
+Config.HAMMER_SLAM = {
+	RANGE = 10.5,
+	DIG_RADIUS = 8.0,
+	SCORCH_THICKNESS = 2.2,
+	DAMAGE = 36,
+	KNOCKBACK_SPEED = 84,
+	UP_BIAS = 0.62,
+	WINDUP = 0.22,
+	COOLDOWN = 0.85,
+}
+
+Config.WIND_FAN = {
+	RANGE = 16.0,
+	KNOCKBACK_SPEED = 115,
+	UP_BIAS = 0.42,
+	WINDUP = 0.08,
+	COOLDOWN = 0.7,
+}
+
+Config.PARTY_BALLOON = {
+	MIN_SPEED = 16,
+	MAX_SPEED = 44,
+	FLOAT_ACCEL = 11,
+	DRIFT_WIND = 1.25,
+	PROJECTILE_RADIUS = 1.05,
+	FUSE_SECONDS = 4.0,
+	BLAST_RADIUS = 9.0,
+	SCORCH_THICKNESS = 2.0,
+	DAMAGE_RADIUS = 16,
+	MAX_DAMAGE = 38,
+	MAX_KNOCKBACK = 74,
+	CHARGE_RATE = 1.15,
+	MIN_POWER = 0.2,
+	COOLDOWN = 0.95,
+}
+
+Config.BOUNCY_PIG = {
+	MIN_SPEED = 20,
+	MAX_SPEED = 54,
+	GRAVITY = 76,
+	RUN_SPEED = 26,
+	HOP_VY = 32,
+	PROJECTILE_RADIUS = 0.95,
+	FUSE_SECONDS = 4.2,
+	BLAST_RADIUS = 12,
+	SCORCH_THICKNESS = 2.6,
+	DAMAGE_RADIUS = 17,
+	MAX_DAMAGE = 48,
+	MAX_KNOCKBACK = 86,
+	CHARGE_RATE = 1.2,
+	MIN_POWER = 0.16,
+	COOLDOWN = 1.1,
+}
+
+Config.METEOR_RAIN = {
+	COUNT = 6,
+	SPREAD_X = 48,
+	START_Y = 92,
+	GRAVITY = 52,
+	BLAST_RADIUS = 8.5,
+	SCORCH_THICKNESS = 2.5,
+	DAMAGE_RADIUS = 13.5,
+	MAX_DAMAGE = 26,
+	MAX_KNOCKBACK = 64,
+	COOLDOWN = 1.8,
+	MAX_X = 120,
+	BURN_CRATER = true,
+	BURN_CRATER_DPS = Config.WEAPON_STATS.MeteorRain.burnDps,
+	BURN_CRATER_DURATION = Config.WEAPON_STATS.MeteorRain.burnCraterDuration,
+	BURN_STATUS_DURATION = Config.WEAPON_STATS.MeteorRain.burnStatusDuration,
+	BURN_STATUS_DPS = Config.WEAPON_STATS.MeteorRain.burnStatusDps,
+}
+
+Config.ICE_STORM = {
+	COUNT = 6,
+	SPREAD_X = 44,
+	START_Y = 82,
+	GRAVITY = 48,
+	BLAST_RADIUS = 3.5,
+	SCORCH_THICKNESS = 0.8,
+	DAMAGE_RADIUS = 12,
+	MAX_DAMAGE = 14,
+	MAX_KNOCKBACK = 56,
+	COOLDOWN = 1.4,
+	MAX_X = 120,
+	NO_SMOKE = true,
+}
+
+Config.THUNDER_BOLT = {
+	BLAST_RADIUS = 11,
+	SCORCH_THICKNESS = 3.0,
+	DAMAGE_RADIUS = 15,
+	MAX_DAMAGE = 54,
+	MAX_KNOCKBACK = 92,
+	COOLDOWN = 1.2,
+	MAX_X = 120,
+	BURN_CRATER = true,
+	BURN_CRATER_DPS = Config.WEAPON_STATS.ThunderBolt.burnDps,
+	BURN_CRATER_DURATION = Config.WEAPON_STATS.ThunderBolt.burnCraterDuration,
+	BURN_STATUS_DURATION = Config.WEAPON_STATS.ThunderBolt.burnStatusDuration,
+	BURN_STATUS_DPS = Config.WEAPON_STATS.ThunderBolt.burnStatusDps,
+}
+
+Config.MED_CRATE = {
+	HEAL_AMOUNT = 30,
+	COOLDOWN = 1.5,
+}
+
+Config.LANDMINE = {
+	MAX_DAMAGE = Config.WEAPON_STATS.LandMine.damage,
+	DAMAGE_RADIUS = Config.WEAPON_STATS.LandMine.damageRadius,
+	BLAST_RADIUS = Config.WEAPON_STATS.LandMine.craterRadius,
+	SCORCH_THICKNESS = 2.6,
+	MAX_KNOCKBACK = Config.WEAPON_STATS.LandMine.knockback,
+	FUSE_SECONDS = Config.WEAPON_STATS.LandMine.fuse,
+	TRIGGER_RADIUS = 5.0,
+	SPAWN_XS = { -30, -4, 20, 36 },
+}
+
+Config.BOTS = {
+	MAX_HEALTH = 100,
+	RESPAWN_DELAY = 0,
+	SPAWNS = {
+		{ name = "บอทเป้าซ้อม #1", x = -18, startY = 23, color = Color3.fromRGB(238, 86, 72) },
+		{ name = "บอทสายยืนนิ่ง #2", x = 10, startY = 23, color = Color3.fromRGB(68, 174, 248) },
+		{ name = "บอทพร้อมปลิว #3", x = 48, startY = 48, color = Color3.fromRGB(168, 108, 246) },
+	},
 }
 
 -- Game Feel (trauma-based shake tiers from game-feel skill)
