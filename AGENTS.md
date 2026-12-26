@@ -6,3 +6,9 @@
 - **Build & Sync:** Keep `src/` as the source of truth; rebuild `places/BoomSquad.rbxl` with `rojo build -o places\BoomSquad.rbxl` on milestone commits.
 - **Security:** Keep damage, turns, currency, economy, and explosion positions validated server-side.
 - **IP Safety:** Do not copy Team17 / *Worms* assets, names, or audio.
+- **Default Skills (always apply for this project):**
+  - **Graphics & Visuals:** Read and follow `game-visuals` (`~/.gemini/config/skills/game-visuals/SKILL.md`) for lighting, materials, particles, atmosphere, and readability.
+  - **Game Feel & Juice:** Read and follow `game-feel` (`~/.gemini/config/skills/game-feel/SKILL.md`) for screen shake, hit-stop, knockback, squash/stretch, and punchy feedback.
+  - **Projectiles & Physics:** Read and follow `roblox-physics` (`~/.gemini/config/skills/roblox-physics/SKILL.md`) and `physics-tuning` (`~/.gemini/config/skills/physics-tuning/SKILL.md`) for raycasts, tunneling prevention, arcs, gravity, and network ownership.
+  - **Characters & Rigs:** Read and follow `roblox-characters` (`~/.gemini/config/skills/roblox-characters/SKILL.md`) for R15/R6/`AnimationConstraint` belly-crawl rigs, respawn, and `Humanoid` tuning.
+  - **UX/UI & Mobile HUD:** Read and follow `roblox-ui` (`~/.gemini/config/skills/roblox-ui/SKILL.md`) and `game-ui-ux` (`~/.gemini/config/skills/game-ui-ux/SKILL.md`) for responsive `ScreenGui`, safe areas, scaling, touch controls, and readable HUD/menus.
