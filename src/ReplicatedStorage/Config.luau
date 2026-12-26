@@ -2,8 +2,8 @@ local Config = {}
 
 Config.GAME_TITLE = "Boom Squad: มิตรภาพจบตรงนี้"
 
--- Temporary blocky fallback visual attached to real character bones (set false once Avatar assets load again)
-Config.USE_FALLBACK_AVATAR = true
+-- Temporary blocky fallback visual attached to real character bones (set true only if Avatar meshes return HTTP 403)
+Config.USE_FALLBACK_AVATAR = false
 
 -- 2.5D Diorama Plane & Camera (Low FOV = crisp flat Worms-style side view!)
 Config.PLANE_Z = 0
