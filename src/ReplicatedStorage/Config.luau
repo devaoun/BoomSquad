@@ -49,17 +49,17 @@ Config.MOVEMENT = {
 	BAZOOKA_OFFSET_Y = 0.05,
 }
 
--- Hold-to-Charge Forward Jump (stops instantly while charging, leaps in facing direction!)
+-- Hold-to-Charge Forward Jump (compact classic Worms hop/leap!)
 Config.JUMP_CHARGE = {
-	CHARGE_RATE = 1.15,
-	MIN_POWER = 0.18,
-	MIN_VX = 14,
-	MAX_VX = 48,
-	MIN_VY = 30,
-	MAX_VY = 72,
+	CHARGE_RATE = 1.25,
+	MIN_POWER = 0.2,
+	MIN_VX = 8,
+	MAX_VX = 28,
+	MIN_VY = 24,
+	MAX_VY = 52,
 	COOLDOWN = 0.25,
-	PREVIEW_DOTS = 11,
-	PREVIEW_STEP = 0.072,
+	PREVIEW_DOTS = 9,
+	PREVIEW_STEP = 0.06,
 }
 
 -- Weapons (All 3 MVP weapons!)

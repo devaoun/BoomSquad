@@ -46,6 +46,7 @@ local targetCamZ = Config.CAMERA_Z
 local currentCamZ = Config.CAMERA_Z
 local zoomPunch = 0
 local lastAimSend = 0
+local batSwingTimers: { [number]: number } = {} -- userId -> os.clock() end time of swing whip animation
 
 -- Accessibility: trauma-shake strength & reduce motion (per game-feel & roblox-ui)
 local shakeEnabled = not GuiService.ReducedMotionEnabled
@@ -810,6 +811,22 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any)
 		spawnWaterSplash(a)
 	elseif kind == "bat_swing" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small)
+		-- Trigger arm whip pose on the nearest character swinging the bat
+		local nearestUserId = 0
+		local bestDist = 18
+		for _, p in Players:GetPlayers() do
+			local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp then
+				local d = (hrp.Position - a).Magnitude
+				if d < bestDist then
+					bestDist = d
+					nearestUserId = p.UserId
+				end
+			end
+		end
+		if nearestUserId ~= 0 then
+			batSwingTimers[nearestUserId] = os.clock() + 0.28
+		end
 		local slash = makeFXPart(fxFolder, Vector3.new(10, 4.5, 0.4), Color3.fromRGB(255, 245, 165), Enum.Material.Neon, Enum.PartType.Block, 0.15)
 		slash.CFrame = CFrame.new(a + Vector3.new(0, 0, 2.0)) * CFrame.Angles(0, 0, math.atan2(b.Y, b.X))
 		TweenService:Create(slash, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
@@ -1072,6 +1089,10 @@ type WormAnimState = {
 	phase: number,
 	root: RigJoint?,
 	neck: RigJoint?,
+	rightShoulder: RigJoint?,
+	leftShoulder: RigJoint?,
+	rightElbow: RigJoint?,
+	leftElbow: RigJoint?,
 	shadow: Part?,
 	airTime: number,
 }
@@ -1108,42 +1129,114 @@ local function setJointCF(j: RigJoint, cf: CFrame)
 	end
 end
 
-local function findRootJoint(char: Model): RigJoint?
-	local lower = char:FindFirstChild("LowerTorso")
-	if lower then
-		local r = wrapJoint(lower:FindFirstChild("Root"))
-		if r then return r end
-	end
-	local hrp = char:FindFirstChild("HumanoidRootPart")
-	if hrp then
-		local r = wrapJoint(hrp:FindFirstChild("RootJoint"))
-		if r then return r end
+local function findNamedJoint(char: Model, names: { string }, preferredParents: { string }?): RigJoint?
+	if preferredParents then
+		for _, pName in preferredParents do
+			local parent = char:FindFirstChild(pName)
+			if parent then
+				for _, jName in names do
+					local j = wrapJoint(parent:FindFirstChild(jName))
+					if j then return j end
+				end
+			end
+		end
 	end
 	for _, desc in char:GetDescendants() do
-		if (desc.Name == "Root" or desc.Name == "RootJoint") and (desc:IsA("Motor6D") or desc:IsA("AnimationConstraint")) then
-			return wrapJoint(desc)
+		if desc:IsA("Motor6D") or desc:IsA("AnimationConstraint") then
+			for _, jName in names do
+				if desc.Name == jName then
+					return wrapJoint(desc)
+				end
+			end
 		end
 	end
 	return nil
 end
 
+local function findRootJoint(char: Model): RigJoint?
+	return findNamedJoint(char, { "Root", "RootJoint" }, { "LowerTorso", "HumanoidRootPart" })
+end
+
 local function findNeckJoint(char: Model): RigJoint?
-	local head = char:FindFirstChild("Head")
-	if head then
-		local n = wrapJoint(head:FindFirstChild("Neck"))
-		if n then return n end
-	end
-	local torso = char:FindFirstChild("Torso")
-	if torso then
-		local n = wrapJoint(torso:FindFirstChild("Neck"))
-		if n then return n end
-	end
-	for _, desc in char:GetDescendants() do
-		if desc.Name == "Neck" and (desc:IsA("Motor6D") or desc:IsA("AnimationConstraint")) then
-			return wrapJoint(desc)
+	return findNamedJoint(char, { "Neck" }, { "Head", "Torso" })
+end
+
+local function findRightShoulder(char: Model): RigJoint?
+	return findNamedJoint(char, { "RightShoulder", "Right Shoulder" }, { "RightUpperArm", "Torso" })
+end
+
+local function findLeftShoulder(char: Model): RigJoint?
+	return findNamedJoint(char, { "LeftShoulder", "Left Shoulder" }, { "LeftUpperArm", "Torso" })
+end
+
+local function findRightElbow(char: Model): RigJoint?
+	return findNamedJoint(char, { "RightElbow" }, { "RightLowerArm" })
+end
+
+local function findLeftElbow(char: Model): RigJoint?
+	return findNamedJoint(char, { "LeftElbow" }, { "LeftLowerArm" })
+end
+
+-- Distinct expressive weapon-holding arm poses (works on both Motor6D & AnimationConstraint!)
+local function applyWeaponArmPose(p: Player, char: Model, state: WormAnimState, dt: number)
+	local weaponModel = char:FindFirstChild("BoomWeapon")
+	local wName = (weaponModel and weaponModel:GetAttribute("WeaponName")) or (p:GetAttribute("Weapon")) or "Bazooka"
+	local alpha = math.clamp(dt * 16, 0, 1)
+
+	-- Track gentle aim tilt for local player's arms
+	local aimTilt = if p == player then math.clamp(aimDir.Y, -0.7, 0.9) * math.rad(35) else 0
+	local isLocalCharging = (p == player and isCharging)
+	local chargeAmt = if isLocalCharging then chargePower else 0
+	local swingRem = (batSwingTimers[p.UserId] or 0) - os.clock()
+	local isSwinging = swingRem > 0
+
+	local rShoulderRot = CFrame.new()
+	local lShoulderRot = CFrame.new()
+	local rElbowRot = CFrame.new()
+	local lElbowRot = CFrame.new()
+
+	if wName == "Bazooka" then
+		-- Classic shoulder-mounted Bazooka hold: right grips trigger, left braces barrel forward!
+		rShoulderRot = CFrame.Angles(math.rad(132) + aimTilt, math.rad(-14), math.rad(12))
+		lShoulderRot = CFrame.Angles(math.rad(148) + aimTilt, math.rad(28), math.rad(-18))
+		rElbowRot = CFrame.Angles(math.rad(48), 0, 0)
+		lElbowRot = CFrame.Angles(math.rad(62), 0, 0)
+	elseif wName == "Grenade" then
+		-- Grenade throw stance: right arm cocked back/up (pulls back further while charging!), left aims forward
+		local windup = math.rad(chargeAmt * 42)
+		rShoulderRot = CFrame.Angles(math.rad(88) - windup, math.rad(-22), math.rad(24))
+		lShoulderRot = CFrame.Angles(math.rad(142) + aimTilt, math.rad(18), math.rad(-12))
+		rElbowRot = CFrame.Angles(math.rad(72) + math.rad(chargeAmt * 22), 0, 0)
+		lElbowRot = CFrame.Angles(math.rad(24), 0, 0)
+	elseif wName == "Bat" then
+		-- Slugger stance: both arms raised ready, snapping forward hard during swing!
+		if isSwinging then
+			local t = 1 - math.clamp(swingRem / 0.28, 0, 1)
+			local whip = math.sin(t * math.pi)
+			rShoulderRot = CFrame.Angles(math.rad(158), math.rad(42 * whip), math.rad(-28 * whip))
+			lShoulderRot = CFrame.Angles(math.rad(150), math.rad(52 * whip), math.rad(-18 * whip))
+			rElbowRot = CFrame.Angles(math.rad(18), 0, 0)
+			lElbowRot = CFrame.Angles(math.rad(22), 0, 0)
+		else
+			rShoulderRot = CFrame.Angles(math.rad(106), math.rad(-34), math.rad(36))
+			lShoulderRot = CFrame.Angles(math.rad(118), math.rad(38), math.rad(22))
+			rElbowRot = CFrame.Angles(math.rad(54), 0, 0)
+			lElbowRot = CFrame.Angles(math.rad(62), 0, 0)
 		end
 	end
-	return nil
+
+	if state.rightShoulder then
+		setJointCF(state.rightShoulder, getJointCF(state.rightShoulder):Lerp(state.rightShoulder.baseCF * rShoulderRot, alpha))
+	end
+	if state.leftShoulder then
+		setJointCF(state.leftShoulder, getJointCF(state.leftShoulder):Lerp(state.leftShoulder.baseCF * lShoulderRot, alpha))
+	end
+	if state.rightElbow then
+		setJointCF(state.rightElbow, getJointCF(state.rightElbow):Lerp(state.rightElbow.baseCF * rElbowRot, alpha))
+	end
+	if state.leftElbow then
+		setJointCF(state.leftElbow, getJointCF(state.leftElbow):Lerp(state.leftElbow.baseCF * lElbowRot, alpha))
+	end
 end
 
 local function clearWormState(char: Model)
@@ -1188,6 +1281,10 @@ local function updateWormMovementAndShadows(dt: number)
 				phase = 0,
 				root = findRootJoint(char),
 				neck = findNeckJoint(char),
+				rightShoulder = findRightShoulder(char),
+				leftShoulder = findLeftShoulder(char),
+				rightElbow = findRightElbow(char),
+				leftElbow = findLeftElbow(char),
 				shadow = shadow,
 				airTime = 0,
 			}
@@ -1195,6 +1292,10 @@ local function updateWormMovementAndShadows(dt: number)
 		else
 			if not state.root then state.root = findRootJoint(char) end
 			if not state.neck then state.neck = findNeckJoint(char) end
+			if not state.rightShoulder then state.rightShoulder = findRightShoulder(char) end
+			if not state.leftShoulder then state.leftShoulder = findLeftShoulder(char) end
+			if not state.rightElbow then state.rightElbow = findRightElbow(char) end
+			if not state.leftElbow then state.leftElbow = findLeftElbow(char) end
 		end
 
 		-- Soft contact drop shadow directly beneath every Avatar (readability during jumps!)
@@ -1285,6 +1386,9 @@ local function updateWormMovementAndShadows(dt: number)
 				setJointCF(state.neck, getJointCF(state.neck):Lerp(CFrame.Angles(targetLift, 0, 0) * state.neck.baseCF, math.clamp(dt * 10, 0, 1)))
 			end
 		end
+
+		-- Apply distinct arm-holding pose matching equipped weapon (Bazooka / Grenade / Bat)!
+		applyWeaponArmPose(p, char, state, dt)
 	end
 
 	for char in wormStates do
