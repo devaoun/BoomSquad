@@ -28,12 +28,27 @@ end
 local fireRemote = ensureRemote(Config.REMOTE_FIRE)
 local resetRemote = ensureRemote(Config.REMOTE_RESET)
 local explosionFXRemote = ensureRemote(Config.REMOTE_EXPLOSION_FX)
+local rocketStateRemote = ensureRemote(Config.REMOTE_ROCKET_STATE)
+local aimUpdateRemote = ensureRemote(Config.REMOTE_AIM_UPDATE)
 
--- Build the floating sky island before players spawn
+-- Randomize wind value (exposed as attribute so all clients read it immediately)
+local function rollWind()
+	if Config.WIND.ENABLED then
+		local maxW = Config.WIND.MAX_ACCEL
+		local w = math.floor(((math.random() * 2 - 1) * maxW) * 10 + 0.5) / 10
+		ReplicatedStorage:SetAttribute("Wind", w)
+	else
+		ReplicatedStorage:SetAttribute("Wind", 0)
+	end
+end
+
+rollWind()
+
+-- Build sculpted Worms-style diorama island before players spawn
 TerrainService.buildIsland()
-WeaponService.init(explosionFXRemote)
+WeaponService.init(explosionFXRemote, rocketStateRemote)
 
--- Add an invisible SpawnLocation above the island so players never spawn inside rock for a frame
+-- Invisible SpawnLocation high above the island so players never spawn inside rock for a frame
 local spawnLoc = Instance.new("SpawnLocation")
 spawnLoc.Name = "SafeSpawn"
 spawnLoc.Size = Vector3.new(6, 1, 6)
@@ -49,35 +64,130 @@ if decal then
 end
 spawnLoc.Parent = workspace
 
--- Add a subtle invisible floor-free spawn marker helper
-local spawnPositions = {
-	Vector3.new(-44, 24, Config.PLANE_Z),
-	Vector3.new(44, 24, Config.PLANE_Z),
-	Vector3.new(-22, 31, Config.PLANE_Z),
-	Vector3.new(24, 33, Config.PLANE_Z),
-	Vector3.new(0, 26, Config.PLANE_Z),
-}
-
+-- Raycast straight down to place players cleanly on the sculpted grass surface
+local spawnXs = { -48, 48, -28, 28, 0 }
 local nextSpawnIndex = 1
+
 local function getSpawnPosition(): Vector3
-	local pos = spawnPositions[nextSpawnIndex]
-	nextSpawnIndex = (nextSpawnIndex % #spawnPositions) + 1
-	return pos
+	local x = spawnXs[nextSpawnIndex]
+	nextSpawnIndex = (nextSpawnIndex % #spawnXs) + 1
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { workspace.Terrain }
+	params.IgnoreWater = true
+	local hit = workspace:Raycast(Vector3.new(x, 65, Config.PLANE_Z), Vector3.new(0, -100, 0), params)
+	local y = if hit then hit.Position.Y + 4.5 else Config.SPAWN_Y
+	return Vector3.new(x, y, Config.PLANE_Z)
 end
 
-local function setupCharacter(character: Model)
+-- Crisp Worms-style overhead Name + HP bar tag (replaces default Roblox health bar)
+local function attachNameAndHealthTag(player: Player, character: Model)
+	local head = character:WaitForChild("Head", 5) :: BasePart?
+	local humanoid = character:WaitForChild("Humanoid", 5) :: Humanoid?
+	if not head or not humanoid then
+		return
+	end
+
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+
+	local old = head:FindFirstChild("WormsTag")
+	if old then
+		old:Destroy()
+	end
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "WormsTag"
+	gui.Size = UDim2.new(0, 118, 0, 40)
+	gui.StudsOffset = Vector3.new(0, 2.8, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 300
+	gui.Parent = head
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Size = UDim2.new(1, 0, 0, 20)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Text = player.DisplayName
+	nameLabel.TextColor3 = Color3.fromRGB(255, 240, 120)
+	nameLabel.TextStrokeColor3 = Color3.fromRGB(16, 18, 26)
+	nameLabel.TextStrokeTransparency = 0
+	nameLabel.Font = Enum.Font.FredokaOne
+	nameLabel.TextSize = 15
+	nameLabel.Parent = gui
+
+	local hpBg = Instance.new("Frame")
+	hpBg.AnchorPoint = Vector2.new(0.5, 0)
+	hpBg.Position = UDim2.new(0.5, 0, 0, 22)
+	hpBg.Size = UDim2.new(0, 74, 0, 14)
+	hpBg.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
+	hpBg.BorderSizePixel = 0
+	hpBg.Parent = gui
+
+	local hpBgCorner = Instance.new("UICorner")
+	hpBgCorner.CornerRadius = UDim.new(0, 5)
+	hpBgCorner.Parent = hpBg
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Thickness = 1.5
+	stroke.Parent = hpBg
+
+	local hpFill = Instance.new("Frame")
+	hpFill.Size = UDim2.new(1, -2, 1, -2)
+	hpFill.Position = UDim2.new(0, 1, 0, 1)
+	hpFill.BackgroundColor3 = Color3.fromRGB(78, 224, 88)
+	hpFill.BorderSizePixel = 0
+	hpFill.Parent = hpBg
+
+	local fillCorner = Instance.new("UICorner")
+	fillCorner.CornerRadius = UDim.new(0, 4)
+	fillCorner.Parent = hpFill
+
+	local hpText = Instance.new("TextLabel")
+	hpText.Size = UDim2.new(1, 0, 1, 0)
+	hpText.BackgroundTransparency = 1
+	hpText.TextColor3 = Color3.fromRGB(255, 255, 255)
+	hpText.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	hpText.TextStrokeTransparency = 0.25
+	hpText.Font = Enum.Font.GothamBold
+	hpText.TextSize = 10
+	hpText.Text = tostring(math.floor(humanoid.Health))
+	hpText.Parent = hpBg
+
+	local function refresh()
+		local pct = math.clamp(humanoid.Health / math.max(1, humanoid.MaxHealth), 0, 1)
+		hpFill.Size = UDim2.new(pct, -2, 1, -2)
+		hpText.Text = tostring(math.max(0, math.floor(humanoid.Health + 0.5)))
+		if pct > 0.55 then
+			hpFill.BackgroundColor3 = Color3.fromRGB(78, 224, 88)
+		elseif pct > 0.25 then
+			hpFill.BackgroundColor3 = Color3.fromRGB(255, 200, 48)
+		else
+			hpFill.BackgroundColor3 = Color3.fromRGB(240, 62, 52)
+		end
+	end
+
+	humanoid.HealthChanged:Connect(refresh)
+	refresh()
+end
+
+local function setupCharacter(player: Player, character: Model)
 	local hrp = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
 	if not hrp then
 		return
 	end
 	hrp.CFrame = CFrame.new(getSpawnPosition())
 	hrp.AssemblyLinearVelocity = Vector3.zero
+
+	task.spawn(attachNameAndHealthTag, player, character)
+	task.spawn(WeaponService.attachBazooka, character)
 end
 
 local function onPlayerAdded(player: Player)
-	player.CharacterAdded:Connect(setupCharacter)
+	player.CharacterAdded:Connect(function(char)
+		setupCharacter(player, char)
+	end)
 	if player.Character then
-		task.spawn(setupCharacter, player.Character)
+		task.spawn(setupCharacter, player, player.Character)
 	end
 end
 
@@ -99,13 +209,11 @@ RunService.Heartbeat:Connect(function()
 			continue
 		end
 
-		-- Ring-out: falling into water kills immediately
 		if hrp.Position.Y <= Config.WATER_DEATH_Y then
 			humanoid.Health = 0
 			continue
 		end
 
-		-- Clamp gently onto the 2.5D gameplay plane
 		if math.abs(hrp.Position.Z - Config.PLANE_Z) > 0.25 then
 			local pos = hrp.Position
 			local rot = hrp.CFrame.Rotation
@@ -121,6 +229,20 @@ fireRemote.OnServerEvent:Connect(function(player, aimDir, power)
 	WeaponService.fireBazooka(player, aimDir, power)
 end)
 
+local lastAimSync: { [number]: number } = {}
+aimUpdateRemote.OnServerEvent:Connect(function(player, aimDir)
+	local now = os.clock()
+	if now - (lastAimSync[player.UserId] or 0) < 0.08 then
+		return
+	end
+	lastAimSync[player.UserId] = now
+	WeaponService.updateAim(player, aimDir)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+	lastAimSync[player.UserId] = nil
+end)
+
 local lastResetTime = 0
 resetRemote.OnServerEvent:Connect(function(_player)
 	local now = os.clock()
@@ -128,6 +250,7 @@ resetRemote.OnServerEvent:Connect(function(_player)
 		return
 	end
 	lastResetTime = now
+	rollWind()
 	TerrainService.resetIsland()
 	for _, player in Players:GetPlayers() do
 		player:LoadCharacter()

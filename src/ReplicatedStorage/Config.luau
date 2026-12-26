@@ -2,43 +2,55 @@ local Config = {}
 
 Config.GAME_TITLE = "Boom Squad: มิตรภาพจบตรงนี้"
 
--- 2.5D Gameplay Plane
+-- 2.5D Diorama Plane & Camera (Low FOV = crisp flat Worms-style side view!)
 Config.PLANE_Z = 0
-Config.CAMERA_Z = 62
-Config.CAMERA_OFFSET_Y = 5
+Config.CAMERA_FOV = 34
+Config.CAMERA_Z = 128
+Config.CAMERA_MIN_Z = 72
+Config.CAMERA_MAX_Z = 185
+Config.CAMERA_OFFSET_Y = 6
+Config.CAMERA_ROCKET_HOLD = 0.75
 
 -- Island & Water Bounds (World studs)
-Config.ISLAND_HALF_WIDTH = 68
-Config.ISLAND_THICKNESS_Z = 18
-Config.WATER_TOP_Y = -20
-Config.WATER_DEATH_Y = -19.5
-Config.SPAWN_Y = 26
+Config.ISLAND_HALF_WIDTH = 74
+Config.ISLAND_THICKNESS_Z = 16
+Config.WATER_TOP_Y = -22
+Config.WATER_DEATH_Y = -21.5
+Config.SPAWN_Y = 28
 
 -- Snapshot region in world studs (used by CopyRegion / PasteRegion)
-Config.RESET_REGION_MIN = Vector3.new(-120, -52, -32)
-Config.RESET_REGION_MAX = Vector3.new(120, 64, 32)
+Config.RESET_REGION_MIN = Vector3.new(-128, -56, -32)
+Config.RESET_REGION_MAX = Vector3.new(128, 72, 32)
 
 -- Water ocean slab
-Config.OCEAN_HALF_X = 280
-Config.OCEAN_HALF_Z = 160
-Config.OCEAN_BOTTOM_Y = -36
+Config.OCEAN_HALF_X = 320
+Config.OCEAN_HALF_Z = 180
+Config.OCEAN_BOTTOM_Y = -42
 
--- Weapon: Bazooka (Phase 1 Prototype)
+-- Classic Worms Wind (affects Bazooka horizontally + drifting clouds/specks)
+Config.WIND = {
+	ENABLED = true,
+	MAX_ACCEL = 22, -- studs/s^2
+}
+
+-- Weapon: Bazooka (Classic Worms-inspired arcade rocket)
 Config.BAZOOKA = {
-	MIN_SPEED = 28,
-	MAX_SPEED = 115,
-	GRAVITY = 68,
-	BLAST_RADIUS = 10,
-	DAMAGE_RADIUS = 14,
-	MAX_DAMAGE = 38,
-	MAX_KNOCKBACK = 72,
-	CHARGE_RATE = 1.05, -- full charge in ~0.95s
-	MIN_POWER = 0.15,
-	COOLDOWN = 0.65,
-	MAX_LIFETIME = 7,
+	MIN_SPEED = 24,
+	MAX_SPEED = 116,
+	GRAVITY = 64,
+	BLAST_RADIUS = 11,
+	SCORCH_THICKNESS = 2.8,
+	DAMAGE_RADIUS = 16,
+	MAX_DAMAGE = 40,
+	MAX_KNOCKBACK = 76,
+	CHARGE_RATE = 1.0, -- full charge in ~1.0s
+	MIN_POWER = 0.14,
+	COOLDOWN = 0.75,
+	MAX_LIFETIME = 8,
 	RESET_COOLDOWN = 2.0,
-	PREVIEW_DOTS = 14,
-	PREVIEW_STEP = 0.08,
+	AIM_CROSSHAIR_DIST = 11.5,
+	PREVIEW_DOTS = 6,
+	PREVIEW_STEP = 0.065,
 }
 
 -- Remote names
@@ -46,5 +58,7 @@ Config.REMOTES_FOLDER = "Remotes"
 Config.REMOTE_FIRE = "FireWeapon"
 Config.REMOTE_RESET = "ResetIsland"
 Config.REMOTE_EXPLOSION_FX = "ExplosionFX"
+Config.REMOTE_ROCKET_STATE = "RocketState"
+Config.REMOTE_AIM_UPDATE = "AimUpdate"
 
 return Config
