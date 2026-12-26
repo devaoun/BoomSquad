@@ -11,16 +11,20 @@ Config.CAMERA_MAX_Z = 185
 Config.CAMERA_OFFSET_Y = 6
 Config.CAMERA_ROCKET_HOLD = 0.75
 
--- Inchworm-style Movement (slow, goofy "กระดึ้บ" scoot rhythm like Worms!)
+-- Belly-Crawl Inchworm Movement (Avatar lies flat & crawls slowly like a worm!)
 Config.MOVEMENT = {
-	BASE_WALK_SPEED = 4.8,
-	COIL_SPEED = 1.0,       -- brief pause while scrunching/coiling
-	SURGE_SPEED = 9.2,      -- quick little scoot forward
-	CYCLE_HZ = 2.6,         -- ~2.6 inchworm scoots per second
-	JUMP_POWER = 38,        -- shorter, classic Worms hop (default Roblox = 50)
-	HOP_HEIGHT = 0.65,      -- visual bob lift per scoot
-	LEAN_RAD = 0.34,        -- forward/back inchworm lean (~19 deg)
-	SQUISH_ANIM_SPEED = 0.38, -- slow down default running legs so it looks goofy
+	BASE_WALK_SPEED = 3.6,
+	COIL_SPEED = 0.8,         -- brief pause while arching/coiling
+	SURGE_SPEED = 7.8,        -- short belly-scoot push forward
+	CYCLE_HZ = 2.4,           -- ~2.4 crawls per second
+	JUMP_POWER = 36,          -- shorter, classic Worms hop (default Roblox = 50)
+	BELLY_Y_OFFSET = -1.55,   -- drops torso flat onto the grass
+	ARCH_Y_AMP = 0.52,        -- caterpillar back-arch lift while crawling
+	IDLE_PITCH_DEG = 76,      -- resting belly-down tilt (0 = upright, 90 = flat)
+	CRAWL_PITCH_AMP_DEG = 14, -- squirm tilt wave while crawling
+	HEAD_LIFT_DEG = 64,       -- crane head up so Avatar looks ahead while crawling!
+	SQUISH_ANIM_SPEED = 0.28, -- slow goofy paddling limbs
+	BAZOOKA_OFFSET_Y = 0.05,  -- sits snugly on crawling Avatar's back
 }
 
 -- Island & Water Bounds (World studs)

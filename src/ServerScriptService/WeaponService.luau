@@ -56,10 +56,11 @@ function WeaponService.attachBazooka(character: Model)
 	model.Name = "BoomBazooka"
 	model.Parent = character
 
-	-- Invisible pivot centered at shoulder height
+	-- Invisible pivot resting right above the crawling Avatar's back
+	local offsetY = Config.MOVEMENT.BAZOOKA_OFFSET_Y
 	local pivot = makePart(model, "Pivot", Vector3.new(0.4, 0.4, 0.4), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
 	pivot.Transparency = 1
-	pivot.CFrame = hrp.CFrame * CFrame.new(0, 0.7, 1.35)
+	pivot.CFrame = hrp.CFrame * CFrame.new(0, offsetY, 1.35)
 	model.PrimaryPart = pivot
 
 	-- Motor6D connects pivot to HumanoidRootPart so we can rotate cleanly in world XY plane
@@ -67,7 +68,7 @@ function WeaponService.attachBazooka(character: Model)
 	motor.Name = "AimMotor"
 	motor.Part0 = hrp
 	motor.Part1 = pivot
-	motor.C0 = CFrame.new(0, 0.7, 1.35)
+	motor.C0 = CFrame.new(0, offsetY, 1.35)
 	motor.C1 = CFrame.new()
 	motor.Parent = pivot
 
@@ -112,7 +113,7 @@ function WeaponService.updateAim(player: Player, aimDir: Vector2)
 	if motor and hrp then
 		local dir = aimDir.Unit
 		local angle = math.atan2(dir.Y, dir.X)
-		local worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + 0.7, Config.PLANE_Z + 1.35)
+		local worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z + 1.35)
 		local targetWorld = CFrame.new(worldPos) * CFrame.Angles(0, 0, angle)
 		motor.C0 = hrp.CFrame:ToObjectSpace(targetWorld)
 		motor.C1 = CFrame.new()
@@ -312,7 +313,7 @@ function WeaponService.fireBazooka(player: Player, aimDir: Vector2, power: numbe
 	WeaponService.updateAim(player, dir2D)
 
 	local speed = cfg.MIN_SPEED + (cfg.MAX_SPEED - cfg.MIN_SPEED) * clampedPower
-	local pos = Vector3.new(hrp.Position.X, hrp.Position.Y + 1.1, Config.PLANE_Z) + Vector3.new(dir2D.X, dir2D.Y, 0) * 4.4
+	local pos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z) + Vector3.new(dir2D.X, dir2D.Y, 0) * 4.4
 	local vel = Vector3.new(dir2D.X * speed, dir2D.Y * speed, 0)
 	local windAccel = if Config.WIND.ENABLED then (ReplicatedStorage:GetAttribute("Wind") or 0) else 0
 

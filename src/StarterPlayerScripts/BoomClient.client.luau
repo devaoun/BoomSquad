@@ -489,7 +489,7 @@ local function updateAimFromScreenPos(screenPos: Vector2, hrpPos: Vector3)
 	end
 	local t = (Config.PLANE_Z - ray.Origin.Z) / ray.Direction.Z
 	local worldPoint = ray.Origin + ray.Direction * t
-	local origin = Vector3.new(hrpPos.X, hrpPos.Y + 0.7, Config.PLANE_Z)
+	local origin = Vector3.new(hrpPos.X, hrpPos.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z)
 	local delta = Vector2.new(worldPoint.X - origin.X, worldPoint.Y - origin.Y)
 	if delta.Magnitude > 0.5 then
 		aimDir = delta.Unit
@@ -514,20 +514,21 @@ local function applyLocalBazookaAim(char: Model, hrp: BasePart)
 	local motor = pivot and pivot:FindFirstChild("AimMotor") :: Motor6D?
 	if motor then
 		local angle = math.atan2(aimDir.Y, aimDir.X)
-		local worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + 0.7, Config.PLANE_Z + 1.35)
+		local worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z + 1.35)
 		motor.C0 = hrp.CFrame:ToObjectSpace(CFrame.new(worldPos) * CFrame.Angles(0, 0, angle))
 		motor.C1 = CFrame.new()
 	end
 end
 
 -- ==========================================================
--- Inchworm "กระดึ้บ" Movement Visuals & Pulsed Speed
+-- Belly-Crawl Inchworm Movement (Avatar lies flat & crawls!)
 -- ==========================================================
 type WormAnimState = {
 	phase: number,
 	joint: Motor6D?,
 	baseC0: CFrame?,
-	wasHopping: boolean,
+	neck: Motor6D?,
+	baseNeckC0: CFrame?,
 	airTime: number,
 }
 local wormStates: { [Model]: WormAnimState } = {}
@@ -550,8 +551,30 @@ local function getRootJoint(char: Model): Motor6D?
 	return nil
 end
 
+local function getNeckJoint(char: Model): Motor6D?
+	local head = char:FindFirstChild("Head")
+	if head then
+		local neck = head:FindFirstChild("Neck")
+		if neck and neck:IsA("Motor6D") then
+			return neck
+		end
+	end
+	local torso = char:FindFirstChild("Torso")
+	if torso then
+		local neck = torso:FindFirstChild("Neck")
+		if neck and neck:IsA("Motor6D") then
+			return neck
+		end
+	end
+	return nil
+end
+
 local function updateWormMovement(dt: number)
 	local mv = Config.MOVEMENT
+	local idlePitchRad = math.rad(mv.IDLE_PITCH_DEG)
+	local ampPitchRad = math.rad(mv.CRAWL_PITCH_AMP_DEG)
+	local headLiftRad = math.rad(mv.HEAD_LIFT_DEG)
+
 	for _, p in Players:GetPlayers() do
 		local char = p.Character
 		if not char or not char.Parent then
@@ -566,19 +589,30 @@ local function updateWormMovement(dt: number)
 		local state = wormStates[char]
 		if not state then
 			local j = getRootJoint(char)
+			local n = getNeckJoint(char)
 			state = {
 				phase = 0,
 				joint = j,
 				baseC0 = j and j.C0 or nil,
-				wasHopping = false,
+				neck = n,
+				baseNeckC0 = n and n.C0 or nil,
 				airTime = 0,
 			}
 			wormStates[char] = state
-		elseif not state.joint then
-			local j = getRootJoint(char)
-			if j then
-				state.joint = j
-				state.baseC0 = j.C0
+		else
+			if not state.joint then
+				local j = getRootJoint(char)
+				if j then
+					state.joint = j
+					state.baseC0 = j.C0
+				end
+			end
+			if not state.neck then
+				local n = getNeckJoint(char)
+				if n then
+					state.neck = n
+					state.baseNeckC0 = n.C0
+				end
 			end
 		end
 
@@ -590,30 +624,20 @@ local function updateWormMovement(dt: number)
 			state.airTime += dt
 		end
 
-		-- Keep pulsing smoothly through our tiny micro-hops (only pause on real jumps/falls > 0.28s)
-		local isScooting = moveMag > 0.1 and state.airTime < 0.28
+		local isCrawling = moveMag > 0.1 and state.airTime < 0.35
 
-		if isScooting then
+		if isCrawling then
 			state.phase = (state.phase + dt * mv.CYCLE_HZ * math.pi * 2) % (math.pi * 2)
-			local s = math.sin(state.phase) -- -1 (coil/scrunch) -> +1 (surge/hop)
-			local surge = math.max(0, s)
+			local s = math.sin(state.phase) -- -1 (stretch flat on belly) -> +1 (arch up/coil)
+			local arch = (s + 1) * 0.5      -- 0..1
 
 			if p == player then
-				-- Pulse local speed: slow coil pause -> quick little forward scoot!
-				humanoid.WalkSpeed = mv.COIL_SPEED + (mv.SURGE_SPEED - mv.COIL_SPEED) * (surge ^ 1.35)
-				-- Tiny physical micro-hop pop once per cycle when grounded
-				if grounded and s > 0.35 and not state.wasHopping then
-					state.wasHopping = true
-					local v = hrp.AssemblyLinearVelocity
-					if math.abs(v.Y) < 4 then
-						hrp.AssemblyLinearVelocity = Vector3.new(v.X, 10.5, 0)
-					end
-				elseif s < 0 then
-					state.wasHopping = false
-				end
+				-- Slow coil while arching back, short push forward while stretching out!
+				local push = 1 - arch
+				humanoid.WalkSpeed = mv.COIL_SPEED + (mv.SURGE_SPEED - mv.COIL_SPEED) * (push ^ 1.25)
 			end
 
-			-- Slow down frantic default Roblox leg running animation
+			-- Slow down default running arms/legs so they paddle goofily on the ground
 			local animator = humanoid:FindFirstChildOfClass("Animator")
 			if animator then
 				for _, track in animator:GetPlayingAnimationTracks() do
@@ -624,20 +648,37 @@ local function updateWormMovement(dt: number)
 				end
 			end
 
-			-- Goofy inchworm arch: crouch & lean back -> lift & lean forward!
+			-- Belly-crawl caterpillar wave: flat stretch -> arched inchworm curl!
 			if state.joint and state.baseC0 then
-				local bounceY = (surge * mv.HOP_HEIGHT) - (math.max(0, -s) * 0.32)
-				local pitch = s * mv.LEAN_RAD
-				state.joint.C0 = CFrame.new(0, bounceY, 0) * CFrame.Angles(-pitch, 0, 0) * state.baseC0
+				local yOff = mv.BELLY_Y_OFFSET + arch * mv.ARCH_Y_AMP
+				local zScoot = -s * 0.38
+				local pitch = -(idlePitchRad + s * ampPitchRad)
+				local targetC0 = CFrame.new(0, yOff, zScoot) * CFrame.Angles(pitch, 0, 0) * state.baseC0
+				state.joint.C0 = state.joint.C0:Lerp(targetC0, math.clamp(dt * 18, 0, 1))
+			end
+
+			-- Keep head craned forward so player's face looks ahead hilariously
+			if state.neck and state.baseNeckC0 then
+				local nod = math.rad(s * 10)
+				local targetNeck = CFrame.Angles(headLiftRad + nod, 0, 0) * state.baseNeckC0
+				state.neck.C0 = state.neck.C0:Lerp(targetNeck, math.clamp(dt * 14, 0, 1))
 			end
 		else
 			state.phase = 0
-			state.wasHopping = false
 			if p == player then
 				humanoid.WalkSpeed = mv.BASE_WALK_SPEED
 			end
+			-- Lie flat belly-down when resting on the island; relax slightly when blasted high into air!
 			if state.joint and state.baseC0 then
-				state.joint.C0 = state.joint.C0:Lerp(state.baseC0, math.clamp(dt * 12, 0, 1))
+				local targetPitch = if state.airTime > 0.35 then -math.rad(32) else -idlePitchRad
+				local targetY = if state.airTime > 0.35 then -0.5 else mv.BELLY_Y_OFFSET
+				local targetC0 = CFrame.new(0, targetY, 0) * CFrame.Angles(targetPitch, 0, 0) * state.baseC0
+				state.joint.C0 = state.joint.C0:Lerp(targetC0, math.clamp(dt * 10, 0, 1))
+			end
+			if state.neck and state.baseNeckC0 then
+				local targetLift = if state.airTime > 0.35 then math.rad(20) else headLiftRad
+				local targetNeck = CFrame.Angles(targetLift, 0, 0) * state.baseNeckC0
+				state.neck.C0 = state.neck.C0:Lerp(targetNeck, math.clamp(dt * 10, 0, 1))
 			end
 		end
 	end
@@ -730,7 +771,7 @@ RunService.RenderStepped:Connect(function(dt)
 			barFill.BackgroundColor3 = Color3.fromRGB(255, math.floor(220 - chargePower * 165), 40)
 		end
 
-		local shoulderPos = Vector3.new(hrp.Position.X, hrp.Position.Y + 0.7, Config.PLANE_Z + 1.5)
+		local shoulderPos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z + 1.5)
 		local aimAngle = math.atan2(aimDir.Y, aimDir.X)
 
 		-- Position classic Worms orbiting bullseye crosshair
