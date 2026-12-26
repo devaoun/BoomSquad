@@ -53,8 +53,8 @@ local function weldTo(root: BasePart, part: BasePart, offset: CFrame)
 	weld.Parent = part
 end
 
--- Attach visible cartoon weapon model matching player's currently equipped weapon!
-function WeaponService.attachWeapon(character: Model, weaponName: string?)
+-- Attach visible cartoon weapon model matching player's currently equipped weapon & weapon skin!
+function WeaponService.attachWeapon(character: Model, weaponName: string?, skinDef: any?)
 	local existing = character:FindFirstChild("BoomWeapon")
 	if existing then
 		existing:Destroy()
@@ -66,6 +66,12 @@ function WeaponService.attachWeapon(character: Model, weaponName: string?)
 
 	local wName = weaponName or "Bazooka"
 	local offsetY = Config.MOVEMENT.BAZOOKA_OFFSET_Y
+	local applyTint = skinDef and (skinDef.WeaponType == "All" or skinDef.WeaponType == wName)
+	local primaryCol = if applyTint and skinDef.Primary then skinDef.Primary else nil
+	local accentCol = if applyTint and skinDef.Accent then skinDef.Accent else nil
+	local accentMat = if applyTint and skinDef.Material == "Neon" then Enum.Material.Neon
+		elseif applyTint and skinDef.Material == "Metal" then Enum.Material.Metal
+		else Enum.Material.SmoothPlastic
 
 	local model = Instance.new("Model")
 	model.Name = "BoomWeapon"
@@ -86,31 +92,31 @@ function WeaponService.attachWeapon(character: Model, weaponName: string?)
 	motor.Parent = pivot
 
 	if wName == "Bazooka" then
-		weldTo(pivot, makePart(model, "Barrel", Vector3.new(4.6, 1.05, 1.05), Color3.fromRGB(82, 114, 58), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(1.1, 0, 0))
-		weldTo(pivot, makePart(model, "Stripe", Vector3.new(0.65, 1.16, 1.16), Color3.fromRGB(250, 210, 48), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(2.3, 0, 0))
+		weldTo(pivot, makePart(model, "Barrel", Vector3.new(4.6, 1.05, 1.05), primaryCol or Color3.fromRGB(82, 114, 58), if applyTint and skinDef.Material == "Metal" then Enum.Material.Metal else Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(1.1, 0, 0))
+		weldTo(pivot, makePart(model, "Stripe", Vector3.new(0.65, 1.16, 1.16), accentCol or Color3.fromRGB(250, 210, 48), accentMat, Enum.PartType.Cylinder), CFrame.new(2.3, 0, 0))
 		weldTo(pivot, makePart(model, "Muzzle", Vector3.new(0.7, 1.48, 1.48), Color3.fromRGB(48, 52, 58), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(3.35, 0, 0))
 		weldTo(pivot, makePart(model, "Rear", Vector3.new(0.55, 1.3, 1.3), Color3.fromRGB(48, 52, 58), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(-1.15, 0, 0))
-		weldTo(pivot, makePart(model, "RocketTip", Vector3.new(0.95, 0.72, 0.72), Color3.fromRGB(232, 56, 48), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(3.65, 0, 0))
+		weldTo(pivot, makePart(model, "RocketTip", Vector3.new(0.95, 0.72, 0.72), accentCol or Color3.fromRGB(232, 56, 48), if applyTint and skinDef.Material == "Neon" then Enum.Material.Neon else Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(3.65, 0, 0))
 		weldTo(pivot, makePart(model, "Sight", Vector3.new(1.2, 0.45, 0.45), Color3.fromRGB(44, 48, 54), Enum.Material.Metal), CFrame.new(0.9, 0.72, 0))
 	elseif wName == "Grenade" then
-		weldTo(pivot, makePart(model, "Body", Vector3.new(1.5, 1.85, 1.5), Color3.fromRGB(78, 128, 62), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(1.4, 0.1, 0))
-		weldTo(pivot, makePart(model, "Band", Vector3.new(1.58, 0.42, 1.58), Color3.fromRGB(250, 210, 48), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(1.4, 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)))
+		weldTo(pivot, makePart(model, "Body", Vector3.new(1.5, 1.85, 1.5), primaryCol or Color3.fromRGB(78, 128, 62), if applyTint and skinDef.Material == "Metal" then Enum.Material.Metal else Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(1.4, 0.1, 0))
+		weldTo(pivot, makePart(model, "Band", Vector3.new(1.58, 0.42, 1.58), accentCol or Color3.fromRGB(250, 210, 48), accentMat, Enum.PartType.Cylinder), CFrame.new(1.4, 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)))
 		weldTo(pivot, makePart(model, "Pin", Vector3.new(0.45, 0.45, 0.45), Color3.fromRGB(235, 58, 48), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(1.4, 1.15, 0))
 	elseif wName == "Bat" then
 		weldTo(pivot, makePart(model, "Handle", Vector3.new(1.4, 0.48, 0.48), Color3.fromRGB(58, 42, 34), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(0.6, 0, 0))
-		weldTo(pivot, makePart(model, "Club", Vector3.new(3.4, 0.92, 0.92), Color3.fromRGB(224, 174, 88), Enum.Material.Wood, Enum.PartType.Cylinder), CFrame.new(2.7, 0, 0))
-		weldTo(pivot, makePart(model, "Tip", Vector3.new(0.55, 0.98, 0.98), Color3.fromRGB(235, 62, 52), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(4.2, 0, 0))
+		weldTo(pivot, makePart(model, "Club", Vector3.new(3.4, 0.92, 0.92), primaryCol or Color3.fromRGB(224, 174, 88), if applyTint and skinDef.Material == "Metal" then Enum.Material.Metal else Enum.Material.Wood, Enum.PartType.Cylinder), CFrame.new(2.7, 0, 0))
+		weldTo(pivot, makePart(model, "Tip", Vector3.new(0.55, 0.98, 0.98), accentCol or Color3.fromRGB(235, 62, 52), accentMat, Enum.PartType.Cylinder), CFrame.new(4.2, 0, 0))
 	end
 end
 
-function WeaponService.selectWeapon(player: Player, weaponName: string)
+function WeaponService.selectWeapon(player: Player, weaponName: string, skinDef: any?)
 	if typeof(weaponName) ~= "string" or not validWeapons[weaponName] then
 		return
 	end
 	equippedWeapon[player.UserId] = weaponName
 	player:SetAttribute("Weapon", weaponName)
-	if player.Character then
-		WeaponService.attachWeapon(player.Character, weaponName)
+	if player:GetAttribute("GameState") == "Match" and player.Character then
+		WeaponService.attachWeapon(player.Character, weaponName, skinDef)
 	end
 end
 
@@ -553,6 +559,9 @@ local function swingBat(player: Player, char: Model, hrp: BasePart, dir2D: Vecto
 end
 
 function WeaponService.fire(player: Player, aimDir: Vector2, power: number)
+	if player:GetAttribute("GameState") ~= "Match" then
+		return
+	end
 	if typeof(aimDir) ~= "Vector2" or typeof(power) ~= "number" then
 		return
 	end
