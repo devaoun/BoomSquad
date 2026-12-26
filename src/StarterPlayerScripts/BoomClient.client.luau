@@ -19,12 +19,21 @@ local feedbackFXRemote = remotes:WaitForChild(Config.REMOTE_FEEDBACK_FX) :: Remo
 local rocketStateRemote = remotes:WaitForChild(Config.REMOTE_ROCKET_STATE) :: RemoteEvent
 local aimUpdateRemote = remotes:WaitForChild(Config.REMOTE_AIM_UPDATE) :: RemoteEvent
 
+local queueActionRemote = remotes:WaitForChild(Config.REMOTE_QUEUE_ACTION) :: RemoteEvent
+
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local playerGui = player:WaitForChild("PlayerGui")
 
--- Disable W/S depth movement so players stay cleanly on the 2.5D X/Y axis
+local function isInMatch(): boolean
+	return player:GetAttribute("GameState") == "Match"
+end
+
+-- Disable W/S depth movement ONLY during Match so players walk freely in 3D inside the Lobby!
 ContextActionService:BindAction("BoomBlockDepth", function()
+	if not isInMatch() then
+		return Enum.ContextActionResult.Pass
+	end
 	return Enum.ContextActionResult.Sink
 end, false, Enum.KeyCode.W, Enum.KeyCode.S, Enum.KeyCode.Up, Enum.KeyCode.Down)
 
@@ -392,7 +401,7 @@ local actionRow = Instance.new("Frame")
 actionRow.Name = "ActionRow"
 actionRow.AnchorPoint = Vector2.new(1, 0)
 actionRow.Position = UDim2.fromScale(1, 0)
-actionRow.Size = UDim2.fromOffset(268, 44)
+actionRow.Size = UDim2.fromOffset(368, 44)
 actionRow.BackgroundTransparency = 1
 actionRow.Parent = topBar
 
@@ -401,6 +410,23 @@ actionList.FillDirection = Enum.FillDirection.Horizontal
 actionList.HorizontalAlignment = Enum.HorizontalAlignment.Right
 actionList.Padding = UDim.new(0, 8)
 actionList.Parent = actionRow
+
+local lobbyBackBtn = Instance.new("TextButton")
+lobbyBackBtn.Name = "BackToLobbyBtn"
+lobbyBackBtn.Size = UDim2.fromOffset(92, 42)
+lobbyBackBtn.BackgroundColor3 = UITheme.Colors.AccentBlue
+lobbyBackBtn.Font = UITheme.Fonts.Body
+lobbyBackBtn.TextSize = 17
+lobbyBackBtn.TextColor3 = UITheme.Colors.TextPrimary
+lobbyBackBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
+lobbyBackBtn.TextStrokeTransparency = 0.25
+lobbyBackBtn.Text = "ล็อบบี้"
+lobbyBackBtn.AutoButtonColor = true
+lobbyBackBtn.Parent = actionRow
+UITheme.addCorner(lobbyBackBtn, UITheme.Radii.Small)
+lobbyBackBtn.Activated:Connect(function()
+	queueActionRemote:FireServer("lobby")
+end)
 
 local motionBtn = Instance.new("TextButton")
 motionBtn.Name = "MotionToggle"
@@ -958,6 +984,9 @@ RunService.PreSimulation:Connect(function()
 end)
 
 ContextActionService:BindAction("BoomChargeJump", function(_name, inputState)
+	if not isInMatch() then
+		return Enum.ContextActionResult.Pass
+	end
 	if inputState == Enum.UserInputState.Begin then
 		beginJumpCharge()
 	elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
@@ -967,6 +996,9 @@ ContextActionService:BindAction("BoomChargeJump", function(_name, inputState)
 end, false, Enum.KeyCode.Space)
 
 local function beginFireCharge()
+	if not isInMatch() then
+		return
+	end
 	if currentWeapon == "Bat" then
 		fireRemote:FireServer(aimDir, 1)
 		return
@@ -991,7 +1023,7 @@ local function releaseShot()
 end
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed then
+	if gameProcessed or not isInMatch() then
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -1261,6 +1293,9 @@ end
 -- Apply limb Transforms right after Animator updates (safe for R15 AnimationConstraint + layered clothing!)
 RunService.PreSimulation:Connect(function()
 	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("GameState") ~= "Match" then
+			continue
+		end
 		local char = p.Character
 		local state = char and wormStates[char]
 		if char and state then
@@ -1296,6 +1331,15 @@ local function updateWormMovementAndShadows(dt: number)
 	for _, p in Players:GetPlayers() do
 		local char = p.Character
 		if not char or not char.Parent then
+			continue
+		end
+		if p:GetAttribute("GameState") ~= "Match" then
+			local existing = wormStates[char]
+			if existing then
+				if existing.root then setJointCF(existing.root, existing.root.baseCF) end
+				if existing.neck then setJointCF(existing.neck, existing.neck.baseCF) end
+				clearWormState(char)
+			end
 			continue
 		end
 		local humanoid = char:FindFirstChildOfClass("Humanoid")
@@ -1458,12 +1502,45 @@ local function updateWormMovementAndShadows(dt: number)
 end
 
 -- ==========================================================
--- Main Render Loop
+-- Main Render Loop (auto-switches between 3D Lobby & 2.5D Match!)
 -- ==========================================================
+local wasInMatch = false
 RunService.RenderStepped:Connect(function(dt)
+	updateWormMovementAndShadows(dt)
+
+	local inMatch = isInMatch()
+	screenGui.Enabled = inMatch
+	if not inMatch then
+		crosshairGui.Enabled = false
+		batArcIndicator.Transparency = 1
+		if wasInMatch then
+			wasInMatch = false
+			isCharging = false
+			isJumpCharging = false
+			leapActive = false
+			for _, dot in shortDots do dot.Transparency = 1 end
+			for _, dot in jumpDots do dot.Transparency = 1 end
+			for _, seg in chargeSegs do seg.Transparency = 1 end
+			barBg.Visible = false
+			chargeLabel.Text = ""
+			camera.CameraType = Enum.CameraType.Custom
+			camera.FieldOfView = 70
+			local c = player.Character
+			local hum = c and c:FindFirstChildOfClass("Humanoid")
+			if hum then
+				camera.CameraSubject = hum
+			end
+		end
+		if camera.CameraType ~= Enum.CameraType.Custom then
+			camera.CameraType = Enum.CameraType.Custom
+			camera.FieldOfView = 70
+		end
+		return
+	end
+	wasInMatch = true
+
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = Config.CAMERA_FOV
-	updateWormMovementAndShadows(dt)
 
 	local now = os.clock()
 	local wind = ReplicatedStorage:GetAttribute("Wind") or 0

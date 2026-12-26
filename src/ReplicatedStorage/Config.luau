@@ -136,5 +136,10 @@ Config.REMOTE_EXPLOSION_FX = "ExplosionFX"
 Config.REMOTE_FEEDBACK_FX = "FeedbackFX"
 Config.REMOTE_ROCKET_STATE = "RocketState"
 Config.REMOTE_AIM_UPDATE = "AimUpdate"
+Config.REMOTE_GET_LOBBY_DATA = "GetLobbyData"
+Config.REMOTE_LOBBY_UPDATED = "LobbyDataUpdated"
+Config.REMOTE_SHOP_ACTION = "ShopAction"
+Config.REMOTE_QUEUE_ACTION = "QueueAction"
+Config.REMOTE_OPEN_ZONE = "OpenLobbyZone"
 
 return Config

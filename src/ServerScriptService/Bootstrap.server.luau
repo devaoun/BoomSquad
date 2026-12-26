@@ -3,8 +3,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local LobbyConfig = require(ReplicatedStorage.Shared.LobbyConfig)
 local TerrainService = require(script.Parent.TerrainService)
 local WeaponService = require(script.Parent.WeaponService)
+local PlayerDataService = require(script.Parent.PlayerDataService)
+local LobbyService = require(script.Parent.LobbyService)
 
 -- Create Remotes folder & RemoteEvents
 local remotes = ReplicatedStorage:FindFirstChild(Config.REMOTES_FOLDER)
@@ -50,11 +53,11 @@ rollWind()
 TerrainService.buildIsland()
 WeaponService.init(explosionFXRemote, feedbackFXRemote, rocketStateRemote)
 
--- Invisible ghost SpawnLocation (CanCollide/CanQuery/CanTouch ALL false per roblox-physics!)
+-- Invisible ghost SpawnLocation placed directly on the Sky-Deck Lobby Hub (frame 0 start in Lobby!)
 local spawnLoc = Instance.new("SpawnLocation")
 spawnLoc.Name = "SafeSpawn"
 spawnLoc.Size = Vector3.new(6, 1, 6)
-spawnLoc.Position = Vector3.new(0, Config.SPAWN_Y, Config.PLANE_Z)
+spawnLoc.CFrame = LobbyService.getSpawnCFrame()
 spawnLoc.Anchored = true
 spawnLoc.CanCollide = false
 spawnLoc.CanQuery = false
@@ -182,30 +185,36 @@ end
 local charGens: { [number]: number } = {}
 local lastAimSync: { [number]: number } = {}
 
--- Temporary pure-Part visual avatar overlay (zero rbxassetid needed while Avatar meshes fail HTTP 403!)
-local function attachFallbackVisuals(player: Player, character: Model)
+-- Pure-Part visual avatar overlay welded rigidly with C0 (zero rbxassetid needed while Avatar meshes fail HTTP 403!)
+local function attachFallbackVisuals(player: Player, character: Model, forceRebuild: boolean?)
 	if not Config.USE_FALLBACK_AVATAR then
+		local old = character:FindFirstChild("FallbackVisual")
+		if old then
+			old:Destroy()
+		end
+		for _, desc in character:GetDescendants() do
+			if desc:IsA("BasePart") and desc.Name ~= "HumanoidRootPart" then
+				desc.Transparency = 0
+			end
+		end
 		return
 	end
-	local old = character:FindFirstChild("FallbackVisual")
-	if old then
-		old:Destroy()
-	end
 
-	local folder = Instance.new("Folder")
+	local shirtColor, pantsColor, skinColor = PlayerDataService.getSkinColors(player)
+	local skinKey = tostring(player:GetAttribute("EquippedSkin") or "classic")
+	local existing = character:FindFirstChild("FallbackVisual")
+	if existing and not forceRebuild and character:GetAttribute("FallbackSkin") == skinKey then
+		return
+	end
+	if existing then
+		existing:Destroy()
+	end
+	character:SetAttribute("FallbackSkin", skinKey)
+
+	-- Use a Model parented directly under character + Weld (C0 offset) so parts never drift or disappear on replication!
+	local folder = Instance.new("Model")
 	folder.Name = "FallbackVisual"
 	folder.Parent = character
-
-	local palette = {
-		Color3.fromRGB(58, 162, 245),
-		Color3.fromRGB(242, 92, 78),
-		Color3.fromRGB(72, 202, 118),
-		Color3.fromRGB(245, 168, 52),
-		Color3.fromRGB(168, 108, 242),
-	}
-	local shirtColor = palette[(math.abs(player.UserId) % #palette) + 1]
-	local skinColor = Color3.fromRGB(255, 222, 92)
-	local pantsColor = Color3.fromRGB(48, 62, 86)
 
 	local count = 0
 	local function makeBox(limbName: string, size: Vector3, color: Color3, shape: Enum.PartType?, offset: CFrame?): Part?
@@ -224,14 +233,18 @@ local function attachFallbackVisuals(player: Player, character: Model)
 		p.CanCollide = false
 		p.CanQuery = false
 		p.CanTouch = false
+		p.CastShadow = true
 		p.Massless = true
 		p.Transparency = 0
 		p.CFrame = limb.CFrame * (offset or CFrame.new())
 		p.Parent = folder
 
-		local weld = Instance.new("WeldConstraint")
+		local weld = Instance.new("Weld")
+		weld.Name = limbName .. "_Weld"
 		weld.Part0 = limb
 		weld.Part1 = p
+		weld.C0 = offset or CFrame.new()
+		weld.C1 = CFrame.new()
 		weld.Parent = p
 		count += 1
 		return p
@@ -281,7 +294,7 @@ local function attachFallbackVisuals(player: Player, character: Model)
 		makeBox("Right Leg", Vector3.new(0.9, 1.9, 0.9), pantsColor)
 		makeBox("Left Leg", Vector3.new(0.9, 1.9, 0.9), pantsColor)
 	end
-	print(string.format("[BoomSquad] FallbackVisual built: %d parts on %s at %s", count, character.Name, tostring(character:GetPivot().Position)))
+	print(string.format("[BoomSquad] FallbackVisual built: %d parts (%s) on %s at %s", count, skinKey, character.Name, tostring(character:GetPivot().Position)))
 end
 
 local function attachCartoonOutline(character: Model)
@@ -299,14 +312,115 @@ local function attachCartoonOutline(character: Model)
 	hl.Parent = character
 end
 
+local function removeOutline(character: Model)
+	local old = character:FindFirstChild("CartoonOutline")
+	if old then
+		old:Destroy()
+	end
+end
+
 local function safeAttachWeapon(player: Player, character: Model)
 	local ok, err = pcall(function()
-		WeaponService.attachWeapon(character, WeaponService.getEquipped(player))
+		WeaponService.attachWeapon(character, WeaponService.getEquipped(player), PlayerDataService.getWeaponSkin(player))
 	end)
 	if not ok then
 		warn("[BoomSquad] attachWeapon FAILED:", err)
 	end
 end
+
+local function removeWeapon(character: Model)
+	local old = character:FindFirstChild("BoomWeapon")
+	if old then
+		old:Destroy()
+	end
+end
+
+local function applyPlayerAppearance(player: Player)
+	local char = player.Character
+	if not char then
+		return
+	end
+	attachFallbackVisuals(player, char)
+	PlayerDataService.applyCosmeticsToCharacter(player, char)
+	if player:GetAttribute("GameState") == "Match" then
+		attachCartoonOutline(char)
+		safeAttachWeapon(player, char)
+	else
+		removeWeapon(char)
+		removeOutline(char)
+	end
+end
+
+local function placeInLobby(player: Player)
+	player:SetAttribute("GameState", "Lobby")
+	player:SetAttribute("MatchMode", "")
+	local char = player.Character
+	if not char then
+		return
+	end
+	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = LobbyConfig.LOBBY_WALK_SPEED
+		humanoid.UseJumpPower = true
+		humanoid.JumpPower = LobbyConfig.LOBBY_JUMP_POWER
+		humanoid.AutoRotate = true -- normal 3D movement inside Lobby
+		humanoid.Health = humanoid.MaxHealth
+	end
+	if hrp then
+		local jitter = Vector3.new((math.random() - 0.5) * 8, 0, (math.random() - 0.5) * 4)
+		hrp.CFrame = LobbyService.getSpawnCFrame() + jitter
+		hrp.AssemblyLinearVelocity = Vector3.zero
+	end
+	removeWeapon(char)
+	removeOutline(char)
+	local head = char:FindFirstChild("Head")
+	local tag = head and head:FindFirstChild("WormsTag")
+	if tag then
+		tag:Destroy()
+	end
+end
+
+local function placeInMatch(player: Player, modeId: string?)
+	player:SetAttribute("GameState", "Match")
+	player:SetAttribute("MatchMode", modeId or "Solo")
+	local char = player.Character
+	if not char then
+		return
+	end
+	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = Config.MOVEMENT.BASE_WALK_SPEED
+		humanoid.UseJumpPower = true
+		humanoid.JumpPower = Config.MOVEMENT.JUMP_POWER
+		humanoid.AutoRotate = false -- strict 2.5D instant left/right flip controlled by client
+		humanoid.Health = humanoid.MaxHealth
+	end
+	if hrp then
+		hrp.CFrame = CFrame.new(getSpawnPosition())
+		hrp.AssemblyLinearVelocity = Vector3.zero
+	end
+	local gen = charGens[player.UserId] or 0
+	task.spawn(attachNameAndHealthTag, player, char, gen)
+	task.spawn(attachCartoonOutline, char)
+	task.spawn(safeAttachWeapon, player, char)
+end
+
+-- Initialize Lobby Map, Economy, Shop, Queues & 3D Rank Leaderboard Billboard
+LobbyService.init(remotes, {
+	onEnterMatch = function(player, modeId)
+		placeInMatch(player, modeId)
+	end,
+	onEnterLobby = function(player)
+		placeInLobby(player)
+	end,
+	onAppearanceChanged = function(player)
+		applyPlayerAppearance(player)
+	end,
+})
+-- Keep default SpawnLocation synced with Lobby spawn so players NEVER flash on the battle island
+spawnLoc.CFrame = LobbyService.getSpawnCFrame()
 
 local function setupCharacter(player: Player, character: Model)
 	local gen = (charGens[player.UserId] or 0) + 1
@@ -318,42 +432,42 @@ local function setupCharacter(player: Player, character: Model)
 	if not hrp or player.Character ~= character or charGens[player.UserId] ~= gen then
 		return
 	end
-	if humanoid then
-		humanoid.WalkSpeed = Config.MOVEMENT.BASE_WALK_SPEED
-		humanoid.UseJumpPower = true
-		humanoid.JumpPower = Config.MOVEMENT.JUMP_POWER
-		humanoid.AutoRotate = false -- strict 2.5D instant left/right flip controlled by client
-	end
 
-	-- Wait briefly so Roblox's initial SpawnLocation placement doesn't overwrite our spawn X back to 0
+	-- Wait briefly so Roblox's initial SpawnLocation placement doesn't overwrite our spawn position
 	task.wait(0.15)
 	if not hrp.Parent or player.Character ~= character or charGens[player.UserId] ~= gen then
 		return
 	end
-	hrp.CFrame = CFrame.new(getSpawnPosition())
-	hrp.AssemblyLinearVelocity = Vector3.zero
 
-	task.spawn(attachNameAndHealthTag, player, character, gen)
-	task.spawn(attachCartoonOutline, character)
+	if player:GetAttribute("GameState") == "Match" then
+		placeInMatch(player, tostring(player:GetAttribute("MatchMode") or "Solo"))
+	else
+		placeInLobby(player)
+	end
+
 	task.spawn(function()
 		character:WaitForChild("Head", 3)
 		if player.Character == character and charGens[player.UserId] == gen then
 			attachFallbackVisuals(player, character)
+			PlayerDataService.applyCosmeticsToCharacter(player, character)
 		end
 	end)
-	task.spawn(safeAttachWeapon, player, character)
 end
 
 local function onPlayerAdded(player: Player)
 	player:SetAttribute("Weapon", WeaponService.getEquipped(player))
+	LobbyService.onPlayerAdded(player)
 	player.CharacterAdded:Connect(function(char)
 		setupCharacter(player, char)
 	end)
 	player.CharacterAppearanceLoaded:Connect(function(char)
 		if player.Character == char then
 			attachFallbackVisuals(player, char)
-			attachCartoonOutline(char)
-			safeAttachWeapon(player, char)
+			PlayerDataService.applyCosmeticsToCharacter(player, char)
+			if player:GetAttribute("GameState") == "Match" then
+				attachCartoonOutline(char)
+				safeAttachWeapon(player, char)
+			end
 		end
 	end)
 	if player.Character then
@@ -367,11 +481,12 @@ for _, player in Players:GetPlayers() do
 end
 
 Players.PlayerRemoving:Connect(function(player)
+	LobbyService.onPlayerRemoving(player)
 	charGens[player.UserId] = nil
 	lastAimSync[player.UserId] = nil
 end)
 
--- Keep all characters locked on the 2.5D Z=0 plane & check water ring-outs
+-- Keep Match characters locked on the 2.5D Z=0 plane & rescue Lobby jumpers if they fall off the sky plaza
 RunService.Heartbeat:Connect(function()
 	for _, player in Players:GetPlayers() do
 		local char = player.Character
@@ -384,19 +499,24 @@ RunService.Heartbeat:Connect(function()
 			continue
 		end
 
-		if hrp.Position.Y <= Config.WATER_DEATH_Y then
-			local splashPos = Vector3.new(hrp.Position.X, Config.WATER_TOP_Y, Config.PLANE_Z)
-			humanoid.Health = 0
-			feedbackFXRemote:FireAllClients("splash", splashPos)
-			continue
-		end
+		if player:GetAttribute("GameState") == "Match" then
+			if hrp.Position.Y <= Config.WATER_DEATH_Y then
+				local splashPos = Vector3.new(hrp.Position.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				humanoid.Health = 0
+				feedbackFXRemote:FireAllClients("splash", splashPos)
+				continue
+			end
 
-		if math.abs(hrp.Position.Z - Config.PLANE_Z) > 0.25 then
-			local pos = hrp.Position
-			local rot = hrp.CFrame.Rotation
-			hrp.CFrame = CFrame.new(pos.X, pos.Y, Config.PLANE_Z) * rot
-			local vel = hrp.AssemblyLinearVelocity
-			hrp.AssemblyLinearVelocity = Vector3.new(vel.X, vel.Y, 0)
+			if math.abs(hrp.Position.Z - Config.PLANE_Z) > 0.25 then
+				local pos = hrp.Position
+				local rot = hrp.CFrame.Rotation
+				hrp.CFrame = CFrame.new(pos.X, pos.Y, Config.PLANE_Z) * rot
+				local vel = hrp.AssemblyLinearVelocity
+				hrp.AssemblyLinearVelocity = Vector3.new(vel.X, vel.Y, 0)
+			end
+		elseif hrp.Position.Y < LobbyConfig.LOBBY_FALL_RESET_Y then
+			hrp.CFrame = LobbyService.getSpawnCFrame()
+			hrp.AssemblyLinearVelocity = Vector3.zero
 		end
 	end
 end)
@@ -407,7 +527,7 @@ fireRemote.OnServerEvent:Connect(function(player, aimDir, power)
 end)
 
 selectWeaponRemote.OnServerEvent:Connect(function(player, weaponName)
-	WeaponService.selectWeapon(player, weaponName)
+	WeaponService.selectWeapon(player, weaponName, PlayerDataService.getWeaponSkin(player))
 end)
 
 aimUpdateRemote.OnServerEvent:Connect(function(player, aimDir)
@@ -429,8 +549,10 @@ resetRemote.OnServerEvent:Connect(function(_player)
 	rollWind()
 	TerrainService.resetIsland()
 	for _, player in Players:GetPlayers() do
-		task.spawn(function()
-			player:LoadCharacterAsync()
-		end)
+		if player:GetAttribute("GameState") == "Match" then
+			task.spawn(function()
+				player:LoadCharacterAsync()
+			end)
+		end
 	end
 end)
