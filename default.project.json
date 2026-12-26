@@ -1,0 +1,39 @@
+{
+  "name": "BoomSquad",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$properties": {
+        "FilteringEnabled": true
+      }
+    },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/ReplicatedStorage"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/ServerScriptService"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/StarterPlayerScripts"
+        }
+      }
+    },
+    "StarterGui": {
+      "$path": "src/StarterGui"
+    },
+    "Lighting": {
+      "$properties": {
+        "Ambient": [0.45, 0.5, 0.6],
+        "Brightness": 2.2,
+        "ClockTime": 14.5,
+        "OutdoorAmbient": [0.55, 0.62, 0.72]
+      }
+    }
+  }
+}

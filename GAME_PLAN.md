@@ -1,6 +1,6 @@
 # แผนการสร้างเกม Roblox: Boom Squad: มิตรภาพจบตรงนี้
 
-> **สถานะโปรเจกต์:** Phase 0 — เตรียมโปรเจกต์ (ตัดสินใจหลักครบแล้ว)  
+> **สถานะโปรเจกต์:** Phase 1 — ต้นแบบแรกพร้อมทดสอบใน Roblox Studio (เกาะระเบิดได้ + กล้อง 2.5D + Bazooka)  
 > **วันที่เริ่มเอกสาร:** 26 ธันวาคม 2026  
 > **ชื่อเกม:** *Boom Squad: มิตรภาพจบตรงนี้*
 
@@ -119,13 +119,15 @@
 ### Phase 0 — เตรียมความพร้อม (1–2 วัน)
 - [x] สร้างโฟลเดอร์โปรเจกต์ `RobloxBoomSquad` พร้อม `.gitignore` และ `GAME_PLAN.md`
 - [x] สร้าง Repo บน GitHub และ Push ขึ้น Git ครั้งแรก
-- [ ] ติดตั้งและเปิด **Roblox Studio** ลองสร้าง Part / ทดสอบปุ่ม Play
+- [x] ติดตั้ง **Roblox Studio**, **Rojo CLI (v7.8.1)**, ปลั๊กอิน **Rojo** ใน Studio และ Extension VS Code (Rojo + Luau LSP)
 - [x] ตัดสินใจ **Open Decisions** ในหัวข้อที่ 9 (2.5D, Avatar, Code + Rojo, *Boom Squad: มิตรภาพจบตรงนี้*)
 
 ### Phase 1 — ต้นแบบเกาะระเบิดได้ (สัปดาห์ที่ 1)
-- [ ] สร้างเกาะลอยฟ้าด้วย Terrain + ผืนน้ำด้านล่าง
-- [ ] เขียนสคริปต์แรก: ปืน Bazooka ยิงกระสุนออกไป → ชนพื้นแล้ว `Explosion` + `Terrain:FillBall(..., Enum.Material.Air)`
-- [ ] Commit งานและบันทึกไฟล์ `.rbxl` เวอร์ชันแรก
+- [x] สร้างเกาะลอยฟ้าด้วย Terrain + ผืนน้ำด้านล่าง (`TerrainService.luau`)
+- [x] เขียนสคริปต์แรก: ปืน Bazooka ยิงกระสุนออกไป → ชนพื้นแล้ว `Explosion` + `Terrain:FillBall(..., Enum.Material.Air)` (`WeaponService.luau`)
+- [x] เพิ่มกล้อง 2.5D + เล็งเมาส์/สัมผัส + ชาร์จแรงยิง + ปุ่มรีเซ็ตเกาะ (`BoomClient.client.luau`)
+- [x] Commit งานและบันทึกไฟล์ `.rbxl` เวอร์ชันแรก (`places/BoomSquad.rbxl`)
+- [ ] เปิดทดสอบใน Roblox Studio และปรับจูนแรงระเบิด/มุมกล้องรอบแรก
 
 ### Phase 2 — การเล็ง แรงยิง และชีวิต (สัปดาห์ที่ 2)
 - [ ] กดค้างชาร์จแรงยิง + แสดงเกจพลัง
