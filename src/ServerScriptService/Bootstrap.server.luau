@@ -182,6 +182,104 @@ end
 local charGens: { [number]: number } = {}
 local lastAimSync: { [number]: number } = {}
 
+-- Temporary pure-Part visual avatar overlay (zero rbxassetid needed while Avatar meshes fail HTTP 403!)
+local function attachFallbackVisuals(player: Player, character: Model)
+	if not Config.USE_FALLBACK_AVATAR then
+		return
+	end
+	local old = character:FindFirstChild("FallbackVisual")
+	if old then
+		old:Destroy()
+	end
+
+	local folder = Instance.new("Folder")
+	folder.Name = "FallbackVisual"
+	folder.Parent = character
+
+	local palette = {
+		Color3.fromRGB(58, 162, 245),
+		Color3.fromRGB(242, 92, 78),
+		Color3.fromRGB(72, 202, 118),
+		Color3.fromRGB(245, 168, 52),
+		Color3.fromRGB(168, 108, 242),
+	}
+	local shirtColor = palette[(math.abs(player.UserId) % #palette) + 1]
+	local skinColor = Color3.fromRGB(255, 222, 92)
+	local pantsColor = Color3.fromRGB(48, 62, 86)
+
+	local function makeBox(limbName: string, size: Vector3, color: Color3, shape: Enum.PartType?, offset: CFrame?): Part?
+		local limb = character:FindFirstChild(limbName) :: BasePart?
+		if not limb then
+			return nil
+		end
+		limb.Transparency = 1
+		local p = Instance.new("Part")
+		p.Name = limbName .. "_Vis"
+		p.Size = size
+		p.Color = color
+		p.Material = Enum.Material.SmoothPlastic
+		p.Shape = shape or Enum.PartType.Block
+		p.Anchored = false
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Massless = true
+		p.CFrame = limb.CFrame * (offset or CFrame.new())
+		p.Parent = folder
+
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = limb
+		weld.Part1 = p
+		weld.Parent = p
+		return p
+	end
+
+	-- Hide broken accessories so nothing floats weirdly
+	for _, child in character:GetChildren() do
+		if child:IsA("Accessory") then
+			for _, desc in child:GetDescendants() do
+				if desc:IsA("BasePart") then
+					desc.Transparency = 1
+				end
+			end
+		end
+	end
+
+	-- Head + cute cartoon face (front = -Z)
+	makeBox("Head", Vector3.new(1.35, 1.35, 1.35), skinColor, Enum.PartType.Ball)
+	makeBox("Head", Vector3.new(0.24, 0.28, 0.14), Color3.fromRGB(20, 22, 28), Enum.PartType.Block, CFrame.new(-0.28, 0.12, -0.62))
+	makeBox("Head", Vector3.new(0.24, 0.28, 0.14), Color3.fromRGB(20, 22, 28), Enum.PartType.Block, CFrame.new(0.28, 0.12, -0.62))
+	makeBox("Head", Vector3.new(0.46, 0.12, 0.12), Color3.fromRGB(20, 22, 28), Enum.PartType.Block, CFrame.new(0, -0.22, -0.62))
+
+	-- R15 parts (falls back cleanly to R6 below if missing)
+	if character:FindFirstChild("UpperTorso") then
+		makeBox("UpperTorso", Vector3.new(1.9, 1.45, 1.0), shirtColor)
+		makeBox("LowerTorso", Vector3.new(1.8, 0.55, 0.96), pantsColor)
+
+		makeBox("RightUpperArm", Vector3.new(0.82, 1.15, 0.82), shirtColor)
+		makeBox("RightLowerArm", Vector3.new(0.76, 1.0, 0.76), skinColor)
+		makeBox("RightHand", Vector3.new(0.72, 0.45, 0.72), skinColor)
+
+		makeBox("LeftUpperArm", Vector3.new(0.82, 1.15, 0.82), shirtColor)
+		makeBox("LeftLowerArm", Vector3.new(0.76, 1.0, 0.76), skinColor)
+		makeBox("LeftHand", Vector3.new(0.72, 0.45, 0.72), skinColor)
+
+		makeBox("RightUpperLeg", Vector3.new(0.85, 1.15, 0.85), pantsColor)
+		makeBox("RightLowerLeg", Vector3.new(0.8, 1.05, 0.8), pantsColor)
+		makeBox("RightFoot", Vector3.new(0.82, 0.42, 1.05), Color3.fromRGB(36, 40, 48))
+
+		makeBox("LeftUpperLeg", Vector3.new(0.85, 1.15, 0.85), pantsColor)
+		makeBox("LeftLowerLeg", Vector3.new(0.8, 1.05, 0.8), pantsColor)
+		makeBox("LeftFoot", Vector3.new(0.82, 0.42, 1.05), Color3.fromRGB(36, 40, 48))
+	else
+		makeBox("Torso", Vector3.new(2.0, 2.0, 1.0), shirtColor)
+		makeBox("Right Arm", Vector3.new(0.9, 1.9, 0.9), skinColor)
+		makeBox("Left Arm", Vector3.new(0.9, 1.9, 0.9), skinColor)
+		makeBox("Right Leg", Vector3.new(0.9, 1.9, 0.9), pantsColor)
+		makeBox("Left Leg", Vector3.new(0.9, 1.9, 0.9), pantsColor)
+	end
+end
+
 local function setupCharacter(player: Player, character: Model)
 	local gen = (charGens[player.UserId] or 0) + 1
 	charGens[player.UserId] = gen
@@ -201,6 +299,7 @@ local function setupCharacter(player: Player, character: Model)
 	hrp.AssemblyLinearVelocity = Vector3.zero
 
 	task.spawn(attachNameAndHealthTag, player, character, gen)
+	task.spawn(attachFallbackVisuals, player, character)
 	task.spawn(WeaponService.attachWeapon, character, WeaponService.getEquipped(player))
 end
 
