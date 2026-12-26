@@ -1177,13 +1177,11 @@ local function findLeftElbow(char: Model): RigJoint?
 	return findNamedJoint(char, { "LeftElbow" }, { "LeftLowerArm" })
 end
 
--- Distinct expressive weapon-holding arm poses (works on both Motor6D & AnimationConstraint!)
-local function applyWeaponArmPose(p: Player, char: Model, state: WormAnimState, dt: number)
+-- Distinct expressive weapon-holding arm poses via Transform (NEVER mutates RigAttachment / WrapDeformer!)
+local function applyWeaponArmPose(p: Player, char: Model, state: WormAnimState)
 	local weaponModel = char:FindFirstChild("BoomWeapon")
 	local wName = (weaponModel and weaponModel:GetAttribute("WeaponName")) or (p:GetAttribute("Weapon")) or "Bazooka"
-	local alpha = math.clamp(dt * 16, 0, 1)
 
-	-- Track gentle aim tilt for local player's arms
 	local aimTilt = if p == player then math.clamp(aimDir.Y, -0.7, 0.9) * math.rad(35) else 0
 	local isLocalCharging = (p == player and isCharging)
 	local chargeAmt = if isLocalCharging then chargePower else 0
@@ -1196,20 +1194,17 @@ local function applyWeaponArmPose(p: Player, char: Model, state: WormAnimState, 
 	local lElbowRot = CFrame.new()
 
 	if wName == "Bazooka" then
-		-- Classic shoulder-mounted Bazooka hold: right grips trigger, left braces barrel forward!
 		rShoulderRot = CFrame.Angles(math.rad(132) + aimTilt, math.rad(-14), math.rad(12))
 		lShoulderRot = CFrame.Angles(math.rad(148) + aimTilt, math.rad(28), math.rad(-18))
 		rElbowRot = CFrame.Angles(math.rad(48), 0, 0)
 		lElbowRot = CFrame.Angles(math.rad(62), 0, 0)
 	elseif wName == "Grenade" then
-		-- Grenade throw stance: right arm cocked back/up (pulls back further while charging!), left aims forward
 		local windup = math.rad(chargeAmt * 42)
 		rShoulderRot = CFrame.Angles(math.rad(88) - windup, math.rad(-22), math.rad(24))
 		lShoulderRot = CFrame.Angles(math.rad(142) + aimTilt, math.rad(18), math.rad(-12))
 		rElbowRot = CFrame.Angles(math.rad(72) + math.rad(chargeAmt * 22), 0, 0)
 		lElbowRot = CFrame.Angles(math.rad(24), 0, 0)
 	elseif wName == "Bat" then
-		-- Slugger stance: both arms raised ready, snapping forward hard during swing!
 		if isSwinging then
 			local t = 1 - math.clamp(swingRem / 0.28, 0, 1)
 			local whip = math.sin(t * math.pi)
@@ -1225,19 +1220,33 @@ local function applyWeaponArmPose(p: Player, char: Model, state: WormAnimState, 
 		end
 	end
 
-	if state.rightShoulder then
-		setJointCF(state.rightShoulder, getJointCF(state.rightShoulder):Lerp(state.rightShoulder.baseCF * rShoulderRot, alpha))
+	local function setTransform(j: RigJoint?, rot: CFrame)
+		if not j or not j.inst or not j.inst.Parent then
+			return
+		end
+		if j.kind == "Motor6D" then
+			(j.inst :: Motor6D).Transform = rot
+		elseif j.kind == "AnimationConstraint" then
+			(j.inst :: AnimationConstraint).Transform = rot
+		end
 	end
-	if state.leftShoulder then
-		setJointCF(state.leftShoulder, getJointCF(state.leftShoulder):Lerp(state.leftShoulder.baseCF * lShoulderRot, alpha))
-	end
-	if state.rightElbow then
-		setJointCF(state.rightElbow, getJointCF(state.rightElbow):Lerp(state.rightElbow.baseCF * rElbowRot, alpha))
-	end
-	if state.leftElbow then
-		setJointCF(state.leftElbow, getJointCF(state.leftElbow):Lerp(state.leftElbow.baseCF * lElbowRot, alpha))
-	end
+
+	setTransform(state.rightShoulder, rShoulderRot)
+	setTransform(state.leftShoulder, lShoulderRot)
+	setTransform(state.rightElbow, rElbowRot)
+	setTransform(state.leftElbow, lElbowRot)
 end
+
+-- Apply limb Transforms right after Animator updates (safe for R15 AnimationConstraint + layered clothing!)
+RunService.PreSimulation:Connect(function()
+	for _, p in Players:GetPlayers() do
+		local char = p.Character
+		local state = char and wormStates[char]
+		if char and state then
+			applyWeaponArmPose(p, char, state)
+		end
+	end
+end)
 
 local function clearWormState(char: Model)
 	local st = wormStates[char]
@@ -1289,6 +1298,13 @@ local function updateWormMovementAndShadows(dt: number)
 				airTime = 0,
 			}
 			wormStates[char] = state
+			if p == player then
+				print(string.format("[BoomSquad] Spawn OK pos=(%.1f,%.1f,%.1f) root=%s rSh=%s",
+					hrp.Position.X, hrp.Position.Y, hrp.Position.Z,
+					state.root and state.root.kind or "nil",
+					state.rightShoulder and state.rightShoulder.kind or "nil"
+				))
+			end
 		else
 			if not state.root then state.root = findRootJoint(char) end
 			if not state.neck then state.neck = findNeckJoint(char) end
@@ -1386,9 +1402,6 @@ local function updateWormMovementAndShadows(dt: number)
 				setJointCF(state.neck, getJointCF(state.neck):Lerp(CFrame.Angles(targetLift, 0, 0) * state.neck.baseCF, math.clamp(dt * 10, 0, 1)))
 			end
 		end
-
-		-- Apply distinct arm-holding pose matching equipped weapon (Bazooka / Grenade / Bat)!
-		applyWeaponArmPose(p, char, state, dt)
 	end
 
 	for char in wormStates do
