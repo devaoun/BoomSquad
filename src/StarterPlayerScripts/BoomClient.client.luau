@@ -26,6 +26,10 @@ end, false, Enum.KeyCode.W, Enum.KeyCode.S, Enum.KeyCode.Up, Enum.KeyCode.Down)
 local aimDir = Vector2.new(1, 0.45).Unit
 local isCharging = false
 local chargePower = 0
+local isJumpCharging = false
+local jumpCharge = 0
+local lastJumpTime = 0
+local facingDir = 1 -- +1 = right (+X), -1 = left (-X)
 local shakeIntensity = 0
 local camFocus = Vector3.new(0, 12, Config.PLANE_Z)
 local targetCamZ = Config.CAMERA_Z
@@ -192,7 +196,7 @@ hintLabel.TextStrokeColor3 = Color3.fromRGB(16, 20, 30)
 hintLabel.TextStrokeTransparency = 0.25
 hintLabel.Font = Enum.Font.GothamBold
 hintLabel.TextSize = 12
-hintLabel.Text = "A/D เดิน · Space กระโดด · Scroll ซูม · คลิกซ้ายค้างชาร์จแรงยิง"
+hintLabel.Text = "A/D คลาน · Space ค้างชาร์จโดดไปข้างหน้า · Scroll ซูม · คลิกซ้ายค้างยิง"
 hintLabel.Parent = screenGui
 
 -- Compact numeric power bar bottom-center (backup to the world-space Worms power wedge!)
@@ -215,6 +219,19 @@ local barFillCorner = Instance.new("UICorner")
 barFillCorner.CornerRadius = UDim.new(1, 0)
 barFillCorner.Parent = barFill
 
+local barLabel = Instance.new("TextLabel")
+barLabel.AnchorPoint = Vector2.new(0.5, 1)
+barLabel.Position = UDim2.new(0.5, 0, 0, -2)
+barLabel.Size = UDim2.new(0, 180, 0, 16)
+barLabel.BackgroundTransparency = 1
+barLabel.Font = Enum.Font.GothamBold
+barLabel.TextSize = 11
+barLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+barLabel.TextStrokeColor3 = Color3.fromRGB(16, 20, 30)
+barLabel.TextStrokeTransparency = 0.25
+barLabel.Text = ""
+barLabel.Parent = barBg
+
 local fireBtn = Instance.new("TextButton")
 fireBtn.AnchorPoint = Vector2.new(1, 1)
 fireBtn.Position = UDim2.new(1, -22, 1, -24)
@@ -229,6 +246,21 @@ fireBtn.Parent = screenGui
 local fireCorner = Instance.new("UICorner")
 fireCorner.CornerRadius = UDim.new(0, 14)
 fireCorner.Parent = fireBtn
+
+local jumpBtn = Instance.new("TextButton")
+jumpBtn.AnchorPoint = Vector2.new(1, 1)
+jumpBtn.Position = UDim2.new(1, -144, 1, -24)
+jumpBtn.Size = UDim2.new(0, 92, 0, 54)
+jumpBtn.BackgroundColor3 = Color3.fromRGB(48, 198, 152)
+jumpBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+jumpBtn.Font = Enum.Font.FredokaOne
+jumpBtn.TextSize = 22
+jumpBtn.Text = "โดด"
+jumpBtn.Visible = UserInputService.TouchEnabled
+jumpBtn.Parent = screenGui
+local jumpCorner = Instance.new("UICorner")
+jumpCorner.CornerRadius = UDim.new(0, 14)
+jumpCorner.Parent = jumpBtn
 
 -- ==========================================================
 -- Classic Worms Orbiting Bullseye Crosshair + Power Wedge
@@ -269,6 +301,14 @@ local shortDots = {}
 for i = 1, Config.BAZOOKA.PREVIEW_DOTS do
 	local sz = math.max(0.35, 0.72 - i * 0.05)
 	table.insert(shortDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), Color3.fromRGB(255, 250, 210), Enum.Material.Neon, Enum.PartType.Ball, 0.2 + i * 0.1))
+end
+
+-- Cyan/lime dotted jump preview arc while holding Space!
+local jumpDots = {}
+for i = 1, Config.JUMP_CHARGE.PREVIEW_DOTS do
+	local sz = math.max(0.38, 0.86 - i * 0.045)
+	local col = Color3.fromRGB(72, 248, 178):Lerp(Color3.fromRGB(160, 255, 255), i / Config.JUMP_CHARGE.PREVIEW_DOTS)
+	table.insert(jumpDots, makeFXPart(fxFolder, Vector3.new(sz, sz, sz), col, Enum.Material.Neon, Enum.PartType.Ball, 1))
 end
 
 -- Classic Worms growing segmented power bar straight out of the barrel while charging!
@@ -433,6 +473,84 @@ end)
 -- ==========================================================
 -- Input & Aiming
 -- ==========================================================
+local function beginJumpCharge()
+	if isJumpCharging then
+		return
+	end
+	if os.clock() - lastJumpTime < Config.JUMP_CHARGE.COOLDOWN then
+		return
+	end
+	local char = player.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not hrp or humanoid.Health <= 0 then
+		return
+	end
+	if humanoid.FloorMaterial == Enum.Material.Air then
+		return
+	end
+	isJumpCharging = true
+	jumpCharge = Config.JUMP_CHARGE.MIN_POWER
+	-- Stop horizontal movement immediately!
+	humanoid.WalkSpeed = 0
+	local v = hrp.AssemblyLinearVelocity
+	hrp.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
+end
+
+local function releaseJumpCharge()
+	if not isJumpCharging then
+		return
+	end
+	isJumpCharging = false
+	local power = math.clamp(jumpCharge, Config.JUMP_CHARGE.MIN_POWER, 1)
+	jumpCharge = 0
+	lastJumpTime = os.clock()
+
+	for _, dot in jumpDots do
+		dot.Transparency = 1
+	end
+	if not isCharging then
+		barFill.Size = UDim2.new(0, 0, 1, 0)
+		barLabel.Text = ""
+	end
+
+	local char = player.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not hrp or humanoid.Health <= 0 then
+		return
+	end
+	local cfg = Config.JUMP_CHARGE
+	local vx = facingDir * (cfg.MIN_VX + (cfg.MAX_VX - cfg.MIN_VX) * power)
+	local vy = cfg.MIN_VY + (cfg.MAX_VY - cfg.MIN_VY) * power
+
+	-- Orient Avatar toward facing direction and launch cleanly forward!
+	hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + Vector3.new(facingDir, 0, 0))
+	humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+	hrp.AssemblyLinearVelocity = Vector3.new(vx, vy, 0)
+end
+
+-- Override Space to become hold-to-charge forward jump (sinks default vertical Jump)
+ContextActionService:BindAction("BoomChargeJump", function(_name, inputState)
+	if inputState == Enum.UserInputState.Begin then
+		beginJumpCharge()
+	elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
+		releaseJumpCharge()
+	end
+	return Enum.ContextActionResult.Sink
+end, false, Enum.KeyCode.Space)
+
+jumpBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		beginJumpCharge()
+	end
+end)
+jumpBtn.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		releaseJumpCharge()
+	end
+end)
+
 local function releaseShot()
 	if not isCharging then
 		return
@@ -441,7 +559,10 @@ local function releaseShot()
 	local powerToSend = math.max(Config.BAZOOKA.MIN_POWER, chargePower)
 	fireRemote:FireServer(aimDir, powerToSend)
 	chargePower = 0
-	barFill.Size = UDim2.new(0, 0, 1, 0)
+	if not isJumpCharging then
+		barFill.Size = UDim2.new(0, 0, 1, 0)
+		barLabel.Text = ""
+	end
 end
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -665,9 +786,37 @@ local function updateWormMovement(dt: number)
 			state.airTime += dt
 		end
 
-		local isCrawling = moveMag > 0.1 and state.airTime < 0.35
+		-- Track facing direction from movement when NOT charging jump
+		if p == player and not isJumpCharging then
+			if humanoid.MoveDirection.X > 0.1 then
+				facingDir = 1
+			elseif humanoid.MoveDirection.X < -0.1 then
+				facingDir = -1
+			end
+		end
 
-		if isCrawling then
+		local localJumpCharging = (p == player and isJumpCharging)
+		local isCrawling = (not localJumpCharging) and moveMag > 0.1 and state.airTime < 0.35
+
+		if localJumpCharging then
+			-- Stop dead in place and coil up like a loaded spring!
+			state.phase = 0
+			humanoid.WalkSpeed = 0
+			local v = hrp.AssemblyLinearVelocity
+			hrp.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
+
+			if state.root then
+				local shiver = math.sin(os.clock() * 48) * 0.08 * jumpCharge
+				local yOff = mv.BELLY_Y_OFFSET - 0.16 + jumpCharge * 0.34
+				local pitch = -math.rad(idlePitchRad * 180 / math.pi + 8 + jumpCharge * 8)
+				local targetCF = CFrame.new(shiver, yOff, 0.25 * jumpCharge) * CFrame.Angles(pitch, 0, 0) * state.root.baseCF
+				setJointCF(state.root, getJointCF(state.root):Lerp(targetCF, math.clamp(dt * 18, 0, 1)))
+			end
+			if state.neck then
+				local targetNeck = CFrame.Angles(headLiftRad + math.rad(12 * jumpCharge), 0, 0) * state.neck.baseCF
+				setJointCF(state.neck, getJointCF(state.neck):Lerp(targetNeck, math.clamp(dt * 16, 0, 1)))
+			end
+		elseif isCrawling then
 			state.phase = (state.phase + dt * mv.CYCLE_HZ * math.pi * 2) % (math.pi * 2)
 			local s = math.sin(state.phase)
 			local arch = (s + 1) * 0.5
@@ -800,10 +949,35 @@ RunService.RenderStepped:Connect(function(dt)
 			aimUpdateRemote:FireServer(aimDir)
 		end
 
-		if isCharging then
-			chargePower = math.min(1, chargePower + Config.BAZOOKA.CHARGE_RATE * dt)
-			barFill.Size = UDim2.new(chargePower, 0, 1, 0)
-			barFill.BackgroundColor3 = Color3.fromRGB(255, math.floor(220 - chargePower * 165), 40)
+		if isJumpCharging then
+			jumpCharge = math.min(1, jumpCharge + Config.JUMP_CHARGE.CHARGE_RATE * dt)
+			barFill.Size = UDim2.new(jumpCharge, 0, 1, 0)
+			barFill.BackgroundColor3 = Color3.fromRGB(56, 238, 168):Lerp(Color3.fromRGB(165, 255, 110), jumpCharge)
+			barLabel.Text = string.format("แรงโดด %d%%", math.floor(jumpCharge * 100 + 0.5))
+
+			-- Draw cyan/lime forward leap arc preview in facingDir!
+			local jcfg = Config.JUMP_CHARGE
+			local power = math.clamp(jumpCharge, jcfg.MIN_POWER, 1)
+			local vx = facingDir * (jcfg.MIN_VX + (jcfg.MAX_VX - jcfg.MIN_VX) * power)
+			local vy = jcfg.MIN_VY + (jcfg.MAX_VY - jcfg.MIN_VY) * power
+			local g = workspace.Gravity
+			for i, dot in jumpDots do
+				local t = i * jcfg.PREVIEW_STEP
+				local px = hrp.Position.X + vx * t
+				local py = hrp.Position.Y + vy * t - 0.5 * g * t * t
+				dot.Position = Vector3.new(px, py, Config.PLANE_Z + 1.2)
+				dot.Transparency = math.clamp(0.1 + i * 0.07, 0.1, 0.85)
+			end
+		else
+			for _, dot in jumpDots do
+				dot.Transparency = 1
+			end
+			if isCharging then
+				chargePower = math.min(1, chargePower + Config.BAZOOKA.CHARGE_RATE * dt)
+				barFill.Size = UDim2.new(chargePower, 0, 1, 0)
+				barFill.BackgroundColor3 = Color3.fromRGB(255, math.floor(220 - chargePower * 165), 40)
+				barLabel.Text = string.format("แรงยิง %d%%", math.floor(chargePower * 100 + 0.5))
+			end
 		end
 
 		local shoulderPos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z + 1.5)

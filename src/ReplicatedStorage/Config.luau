@@ -17,7 +17,7 @@ Config.MOVEMENT = {
 	COIL_SPEED = 0.8,         -- brief pause while arching/coiling
 	SURGE_SPEED = 7.8,        -- short belly-scoot push forward
 	CYCLE_HZ = 2.4,           -- ~2.4 crawls per second
-	JUMP_POWER = 36,          -- shorter, classic Worms hop (default Roblox = 50)
+	JUMP_POWER = 0,           -- disabled; replaced by hold-to-charge forward leap!
 	BELLY_Y_OFFSET = -1.55,   -- drops torso flat onto the grass
 	ARCH_Y_AMP = 0.52,        -- caterpillar back-arch lift while crawling
 	IDLE_PITCH_DEG = 76,      -- resting belly-down tilt (0 = upright, 90 = flat)
@@ -25,6 +25,19 @@ Config.MOVEMENT = {
 	HEAD_LIFT_DEG = 64,       -- crane head up so Avatar looks ahead while crawling!
 	SQUISH_ANIM_SPEED = 0.28, -- slow goofy paddling limbs
 	BAZOOKA_OFFSET_Y = 0.05,  -- sits snugly on crawling Avatar's back
+}
+
+-- Hold-to-Charge Forward Jump (stops instantly while charging, leaps in facing direction!)
+Config.JUMP_CHARGE = {
+	CHARGE_RATE = 1.15, -- full charge in ~0.87s
+	MIN_POWER = 0.18,
+	MIN_VX = 14,
+	MAX_VX = 48,
+	MIN_VY = 30,
+	MAX_VY = 72,
+	COOLDOWN = 0.25,
+	PREVIEW_DOTS = 10,
+	PREVIEW_STEP = 0.075,
 }
 
 -- Island & Water Bounds (World studs)
