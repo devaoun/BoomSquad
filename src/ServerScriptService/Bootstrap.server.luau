@@ -320,6 +320,7 @@ local function onPlayerAdded(player: Player)
 	player.CharacterAppearanceLoaded:Connect(function(char)
 		if player.Character == char then
 			attachFallbackVisuals(player, char)
+			WeaponService.attachWeapon(char, WeaponService.getEquipped(player))
 		end
 	end)
 	if player.Character then

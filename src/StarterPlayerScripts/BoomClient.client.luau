@@ -1069,9 +1069,25 @@ local function applyLocalWeaponAim(char: Model, hrp: BasePart)
 	local pivot = model and model:FindFirstChild("Pivot")
 	local motor = pivot and pivot:FindFirstChild("AimMotor") :: Motor6D?
 	if motor then
+		local wName = model and model:GetAttribute("WeaponName") or currentWeapon
 		local angle = math.atan2(aimDir.Y, aimDir.X)
+
+		-- Dynamic weapon motion for Grenade wind-up & Bat swing!
+		local extraZ = 0
+		if wName == "Grenade" and isCharging then
+			local sign = if aimDir.X >= 0 then 1 else -1
+			extraZ = sign * math.rad(chargePower * 38)
+		elseif wName == "Bat" then
+			local swingRem = (batSwingTimers[player.UserId] or 0) - os.clock()
+			if swingRem > 0 then
+				local t = 1 - math.clamp(swingRem / 0.28, 0, 1)
+				local sign = if aimDir.X >= 0 then -1 else 1
+				extraZ = sign * math.sin(t * math.pi) * math.rad(105)
+			end
+		end
+
 		local worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z + 1.35)
-		motor.C0 = hrp.CFrame:ToObjectSpace(CFrame.new(worldPos) * CFrame.Angles(0, 0, angle))
+		motor.C0 = hrp.CFrame:ToObjectSpace(CFrame.new(worldPos) * CFrame.Angles(0, 0, angle + extraZ))
 		motor.C1 = CFrame.new()
 	end
 end
@@ -1194,29 +1210,32 @@ local function applyWeaponArmPose(p: Player, char: Model, state: WormAnimState)
 	local lElbowRot = CFrame.new()
 
 	if wName == "Bazooka" then
-		rShoulderRot = CFrame.Angles(math.rad(132) + aimTilt, math.rad(-14), math.rad(12))
-		lShoulderRot = CFrame.Angles(math.rad(148) + aimTilt, math.rad(28), math.rad(-18))
-		rElbowRot = CFrame.Angles(math.rad(48), 0, 0)
-		lElbowRot = CFrame.Angles(math.rad(62), 0, 0)
+		-- Bold shoulder-mounted aim: right hand grips handle, left arm braces barrel forward!
+		rShoulderRot = CFrame.Angles(math.rad(126) + aimTilt, math.rad(-16), math.rad(16))
+		lShoulderRot = CFrame.Angles(math.rad(152) + aimTilt, math.rad(32), math.rad(-22))
+		rElbowRot = CFrame.Angles(math.rad(56), 0, 0)
+		lElbowRot = CFrame.Angles(math.rad(68), 0, 0)
 	elseif wName == "Grenade" then
-		local windup = math.rad(chargeAmt * 42)
-		rShoulderRot = CFrame.Angles(math.rad(88) - windup, math.rad(-22), math.rad(24))
-		lShoulderRot = CFrame.Angles(math.rad(142) + aimTilt, math.rad(18), math.rad(-12))
-		rElbowRot = CFrame.Angles(math.rad(72) + math.rad(chargeAmt * 22), 0, 0)
-		lElbowRot = CFrame.Angles(math.rad(24), 0, 0)
+		-- High cocked wind-up pose (pulls back further as you charge!)
+		local windup = math.rad(chargeAmt * 52)
+		rShoulderRot = CFrame.Angles(math.rad(72) - windup, math.rad(-26), math.rad(28))
+		lShoulderRot = CFrame.Angles(math.rad(145) + aimTilt, math.rad(18), math.rad(-14))
+		rElbowRot = CFrame.Angles(math.rad(78) + math.rad(chargeAmt * 24), 0, 0)
+		lElbowRot = CFrame.Angles(math.rad(22), 0, 0)
 	elseif wName == "Bat" then
+		-- Slugger stance: both arms raised high, snapping violently forward on swing!
 		if isSwinging then
 			local t = 1 - math.clamp(swingRem / 0.28, 0, 1)
 			local whip = math.sin(t * math.pi)
-			rShoulderRot = CFrame.Angles(math.rad(158), math.rad(42 * whip), math.rad(-28 * whip))
-			lShoulderRot = CFrame.Angles(math.rad(150), math.rad(52 * whip), math.rad(-18 * whip))
-			rElbowRot = CFrame.Angles(math.rad(18), 0, 0)
-			lElbowRot = CFrame.Angles(math.rad(22), 0, 0)
+			rShoulderRot = CFrame.Angles(math.rad(162), math.rad(48 * whip), math.rad(-32 * whip))
+			lShoulderRot = CFrame.Angles(math.rad(155), math.rad(58 * whip), math.rad(-22 * whip))
+			rElbowRot = CFrame.Angles(math.rad(16), 0, 0)
+			lElbowRot = CFrame.Angles(math.rad(20), 0, 0)
 		else
-			rShoulderRot = CFrame.Angles(math.rad(106), math.rad(-34), math.rad(36))
-			lShoulderRot = CFrame.Angles(math.rad(118), math.rad(38), math.rad(22))
-			rElbowRot = CFrame.Angles(math.rad(54), 0, 0)
-			lElbowRot = CFrame.Angles(math.rad(62), 0, 0)
+			rShoulderRot = CFrame.Angles(math.rad(96), math.rad(-38), math.rad(42))
+			lShoulderRot = CFrame.Angles(math.rad(110), math.rad(42), math.rad(26))
+			rElbowRot = CFrame.Angles(math.rad(62), 0, 0)
+			lElbowRot = CFrame.Angles(math.rad(68), 0, 0)
 		end
 	end
 

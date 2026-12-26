@@ -93,14 +93,16 @@ function WeaponService.attachWeapon(character: Model, weaponName: string?)
 		weldTo(pivot, makePart(model, "RocketTip", Vector3.new(0.95, 0.72, 0.72), Color3.fromRGB(232, 56, 48), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(3.65, 0, 0))
 		weldTo(pivot, makePart(model, "Sight", Vector3.new(1.2, 0.45, 0.45), Color3.fromRGB(44, 48, 54), Enum.Material.Metal), CFrame.new(0.9, 0.72, 0))
 	elseif wName == "Grenade" then
-		weldTo(pivot, makePart(model, "Body", Vector3.new(1.5, 1.85, 1.5), Color3.fromRGB(78, 128, 62), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(1.4, 0.1, 0))
-		weldTo(pivot, makePart(model, "Band", Vector3.new(1.58, 0.42, 1.58), Color3.fromRGB(250, 210, 48), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(1.4, 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)))
-		weldTo(pivot, makePart(model, "Pin", Vector3.new(0.45, 0.45, 0.45), Color3.fromRGB(235, 58, 48), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(1.4, 1.15, 0))
+		weldTo(pivot, makePart(model, "Body", Vector3.new(1.5, 1.85, 1.5), Color3.fromRGB(78, 128, 62), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(1.5, 0.3, 0))
+		weldTo(pivot, makePart(model, "Band", Vector3.new(1.58, 0.42, 1.58), Color3.fromRGB(250, 210, 48), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(1.5, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)))
+		weldTo(pivot, makePart(model, "Pin", Vector3.new(0.45, 0.45, 0.45), Color3.fromRGB(235, 58, 48), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(1.5, 1.35, 0))
 	elseif wName == "Bat" then
-		weldTo(pivot, makePart(model, "Handle", Vector3.new(1.4, 0.48, 0.48), Color3.fromRGB(58, 42, 34), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(0.6, 0, 0))
-		weldTo(pivot, makePart(model, "Club", Vector3.new(3.4, 0.92, 0.92), Color3.fromRGB(224, 174, 88), Enum.Material.Wood, Enum.PartType.Cylinder), CFrame.new(2.7, 0, 0))
-		weldTo(pivot, makePart(model, "Tip", Vector3.new(0.55, 0.98, 0.98), Color3.fromRGB(235, 62, 52), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(4.2, 0, 0))
+		local batTilt = CFrame.Angles(0, 0, math.rad(38))
+		weldTo(pivot, makePart(model, "Handle", Vector3.new(1.4, 0.48, 0.48), Color3.fromRGB(58, 42, 34), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), batTilt * CFrame.new(0.8, 0, 0))
+		weldTo(pivot, makePart(model, "Club", Vector3.new(3.6, 0.96, 0.96), Color3.fromRGB(224, 174, 88), Enum.Material.Wood, Enum.PartType.Cylinder), batTilt * CFrame.new(3.0, 0, 0))
+		weldTo(pivot, makePart(model, "Tip", Vector3.new(0.6, 1.02, 1.02), Color3.fromRGB(235, 62, 52), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), batTilt * CFrame.new(4.6, 0, 0))
 	end
+	print(string.format("[BoomSquad] Weapon attached: %s (%d parts)", wName, #model:GetChildren()))
 end
 
 function WeaponService.selectWeapon(player: Player, weaponName: string)
