@@ -15,6 +15,9 @@ desktop.ini
 .idea/
 *.swp
 
-# Optional: uncomment if you use Rojo build outputs or local env files
-# *.rbxl
+# Rojo build outputs (each machine builds from src/ to avoid binary merge conflicts)
+places/*.rbxl
+places/*.rbxlx
+
+# Optional local env files
 # .env
