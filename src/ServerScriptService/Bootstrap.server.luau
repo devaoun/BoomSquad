@@ -172,8 +172,14 @@ end
 
 local function setupCharacter(player: Player, character: Model)
 	local hrp = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
+	local humanoid = character:WaitForChild("Humanoid", 5) :: Humanoid?
 	if not hrp then
 		return
+	end
+	if humanoid then
+		humanoid.WalkSpeed = Config.MOVEMENT.BASE_WALK_SPEED
+		humanoid.UseJumpPower = true
+		humanoid.JumpPower = Config.MOVEMENT.JUMP_POWER
 	end
 	hrp.CFrame = CFrame.new(getSpawnPosition())
 	hrp.AssemblyLinearVelocity = Vector3.zero

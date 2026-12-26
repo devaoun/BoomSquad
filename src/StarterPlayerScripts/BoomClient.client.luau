@@ -521,11 +521,142 @@ local function applyLocalBazookaAim(char: Model, hrp: BasePart)
 end
 
 -- ==========================================================
+-- Inchworm "กระดึ้บ" Movement Visuals & Pulsed Speed
+-- ==========================================================
+type WormAnimState = {
+	phase: number,
+	joint: Motor6D?,
+	baseC0: CFrame?,
+	wasHopping: boolean,
+	airTime: number,
+}
+local wormStates: { [Model]: WormAnimState } = {}
+
+local function getRootJoint(char: Model): Motor6D?
+	local lower = char:FindFirstChild("LowerTorso")
+	if lower then
+		local root = lower:FindFirstChild("Root")
+		if root and root:IsA("Motor6D") then
+			return root
+		end
+	end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		local rootJoint = hrp:FindFirstChild("RootJoint")
+		if rootJoint and rootJoint:IsA("Motor6D") then
+			return rootJoint
+		end
+	end
+	return nil
+end
+
+local function updateWormMovement(dt: number)
+	local mv = Config.MOVEMENT
+	for _, p in Players:GetPlayers() do
+		local char = p.Character
+		if not char or not char.Parent then
+			continue
+		end
+		local humanoid = char:FindFirstChildOfClass("Humanoid")
+		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not humanoid or not hrp or humanoid.Health <= 0 then
+			continue
+		end
+
+		local state = wormStates[char]
+		if not state then
+			local j = getRootJoint(char)
+			state = {
+				phase = 0,
+				joint = j,
+				baseC0 = j and j.C0 or nil,
+				wasHopping = false,
+				airTime = 0,
+			}
+			wormStates[char] = state
+		elseif not state.joint then
+			local j = getRootJoint(char)
+			if j then
+				state.joint = j
+				state.baseC0 = j.C0
+			end
+		end
+
+		local moveMag = humanoid.MoveDirection.Magnitude
+		local grounded = humanoid.FloorMaterial ~= Enum.Material.Air
+		if grounded then
+			state.airTime = 0
+		else
+			state.airTime += dt
+		end
+
+		-- Keep pulsing smoothly through our tiny micro-hops (only pause on real jumps/falls > 0.28s)
+		local isScooting = moveMag > 0.1 and state.airTime < 0.28
+
+		if isScooting then
+			state.phase = (state.phase + dt * mv.CYCLE_HZ * math.pi * 2) % (math.pi * 2)
+			local s = math.sin(state.phase) -- -1 (coil/scrunch) -> +1 (surge/hop)
+			local surge = math.max(0, s)
+
+			if p == player then
+				-- Pulse local speed: slow coil pause -> quick little forward scoot!
+				humanoid.WalkSpeed = mv.COIL_SPEED + (mv.SURGE_SPEED - mv.COIL_SPEED) * (surge ^ 1.35)
+				-- Tiny physical micro-hop pop once per cycle when grounded
+				if grounded and s > 0.35 and not state.wasHopping then
+					state.wasHopping = true
+					local v = hrp.AssemblyLinearVelocity
+					if math.abs(v.Y) < 4 then
+						hrp.AssemblyLinearVelocity = Vector3.new(v.X, 10.5, 0)
+					end
+				elseif s < 0 then
+					state.wasHopping = false
+				end
+			end
+
+			-- Slow down frantic default Roblox leg running animation
+			local animator = humanoid:FindFirstChildOfClass("Animator")
+			if animator then
+				for _, track in animator:GetPlayingAnimationTracks() do
+					local name = string.lower(track.Name)
+					if string.find(name, "walk") or string.find(name, "run") then
+						track:AdjustSpeed(mv.SQUISH_ANIM_SPEED)
+					end
+				end
+			end
+
+			-- Goofy inchworm arch: crouch & lean back -> lift & lean forward!
+			if state.joint and state.baseC0 then
+				local bounceY = (surge * mv.HOP_HEIGHT) - (math.max(0, -s) * 0.32)
+				local pitch = s * mv.LEAN_RAD
+				state.joint.C0 = CFrame.new(0, bounceY, 0) * CFrame.Angles(-pitch, 0, 0) * state.baseC0
+			end
+		else
+			state.phase = 0
+			state.wasHopping = false
+			if p == player then
+				humanoid.WalkSpeed = mv.BASE_WALK_SPEED
+			end
+			if state.joint and state.baseC0 then
+				state.joint.C0 = state.joint.C0:Lerp(state.baseC0, math.clamp(dt * 12, 0, 1))
+			end
+		end
+	end
+
+	-- Cleanup removed characters
+	for char in wormStates do
+		if not char.Parent then
+			wormStates[char] = nil
+		end
+	end
+end
+
+-- ==========================================================
 -- Main Render Loop
 -- ==========================================================
 RunService.RenderStepped:Connect(function(dt)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = Config.CAMERA_FOV
+	updateWormMovement(dt)
 
 	local now = os.clock()
 	local wind = ReplicatedStorage:GetAttribute("Wind") or 0

@@ -11,6 +11,18 @@ Config.CAMERA_MAX_Z = 185
 Config.CAMERA_OFFSET_Y = 6
 Config.CAMERA_ROCKET_HOLD = 0.75
 
+-- Inchworm-style Movement (slow, goofy "กระดึ้บ" scoot rhythm like Worms!)
+Config.MOVEMENT = {
+	BASE_WALK_SPEED = 4.8,
+	COIL_SPEED = 1.0,       -- brief pause while scrunching/coiling
+	SURGE_SPEED = 9.2,      -- quick little scoot forward
+	CYCLE_HZ = 2.6,         -- ~2.6 inchworm scoots per second
+	JUMP_POWER = 38,        -- shorter, classic Worms hop (default Roblox = 50)
+	HOP_HEIGHT = 0.65,      -- visual bob lift per scoot
+	LEAN_RAD = 0.34,        -- forward/back inchworm lean (~19 deg)
+	SQUISH_ANIM_SPEED = 0.38, -- slow down default running legs so it looks goofy
+}
+
 -- Island & Water Bounds (World studs)
 Config.ISLAND_HALF_WIDTH = 74
 Config.ISLAND_THICKNESS_Z = 16
