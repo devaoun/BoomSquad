@@ -30,6 +30,10 @@ local isJumpCharging = false
 local jumpCharge = 0
 local lastJumpTime = 0
 local facingDir = 1 -- +1 = right (+X), -1 = left (-X)
+local leapActive = false
+local leapVx = 0
+local leapStartTime = 0
+local leapLastY = 0
 local shakeIntensity = 0
 local camFocus = Vector3.new(0, 12, Config.PLANE_Z)
 local targetCamZ = Config.CAMERA_Z
@@ -524,11 +528,58 @@ local function releaseJumpCharge()
 	local vx = facingDir * (cfg.MIN_VX + (cfg.MAX_VX - cfg.MIN_VX) * power)
 	local vy = cfg.MIN_VY + (cfg.MAX_VY - cfg.MIN_VY) * power
 
-	-- Orient Avatar toward facing direction and launch cleanly forward!
+	-- Orient Avatar toward facing direction and launch cleanly along exact parabola!
 	hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + Vector3.new(facingDir, 0, 0))
 	humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 	hrp.AssemblyLinearVelocity = Vector3.new(vx, vy, 0)
+	leapActive = true
+	leapVx = vx
+	leapStartTime = os.clock()
+	leapLastY = vy
 end
+
+-- Keep horizontal velocity EXACT during a charge leap so Roblox Humanoid air-braking can't ruin the arc!
+local leapRayParams = RaycastParams.new()
+leapRayParams.FilterType = Enum.RaycastFilterType.Include
+leapRayParams.FilterDescendantsInstances = { workspace.Terrain }
+leapRayParams.IgnoreWater = true
+
+RunService.PreSimulation:Connect(function()
+	if not leapActive then
+		return
+	end
+	local char = player.Character
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not hrp or humanoid.Health <= 0 then
+		leapActive = false
+		return
+	end
+
+	local elapsed = os.clock() - leapStartTime
+	local vel = hrp.AssemblyLinearVelocity
+
+	-- Stop tracking when we land back on terrain
+	if elapsed > 0.16 and humanoid.FloorMaterial ~= Enum.Material.Air then
+		leapActive = false
+		return
+	end
+	-- Stop if hit by a blast knockback
+	if elapsed > 0.08 and (vel.Y > leapLastY + 14 or (math.abs(vel.X - leapVx) > 28 and math.abs(vel.X) > 2)) then
+		leapActive = false
+		return
+	end
+	-- Stop if colliding straight into a cliff/wall ahead
+	local wallHit = workspace:Raycast(hrp.Position, Vector3.new(facingDir * 2.2, 0, 0), leapRayParams)
+	if wallHit then
+		leapActive = false
+		return
+	end
+
+	-- Preserve exact horizontal leap speed (prevents Humanoid air-controller damping!)
+	hrp.AssemblyLinearVelocity = Vector3.new(leapVx, vel.Y, 0)
+	leapLastY = vel.Y
+end)
 
 -- Override Space to become hold-to-charge forward jump (sinks default vertical Jump)
 ContextActionService:BindAction("BoomChargeJump", function(_name, inputState)
@@ -955,18 +1006,35 @@ RunService.RenderStepped:Connect(function(dt)
 			barFill.BackgroundColor3 = Color3.fromRGB(56, 238, 168):Lerp(Color3.fromRGB(165, 255, 110), jumpCharge)
 			barLabel.Text = string.format("แรงโดด %d%%", math.floor(jumpCharge * 100 + 0.5))
 
-			-- Draw cyan/lime forward leap arc preview in facingDir!
+			-- Draw exact parabolic forward leap preview arc (clipped cleanly at terrain impact!)
 			local jcfg = Config.JUMP_CHARGE
 			local power = math.clamp(jumpCharge, jcfg.MIN_POWER, 1)
 			local vx = facingDir * (jcfg.MIN_VX + (jcfg.MAX_VX - jcfg.MIN_VX) * power)
 			local vy = jcfg.MIN_VY + (jcfg.MAX_VY - jcfg.MIN_VY) * power
 			local g = workspace.Gravity
+			local prevPt = hrp.Position
+			local hitGround = false
 			for i, dot in jumpDots do
-				local t = i * jcfg.PREVIEW_STEP
-				local px = hrp.Position.X + vx * t
-				local py = hrp.Position.Y + vy * t - 0.5 * g * t * t
-				dot.Position = Vector3.new(px, py, Config.PLANE_Z + 1.2)
-				dot.Transparency = math.clamp(0.1 + i * 0.07, 0.1, 0.85)
+				if hitGround then
+					dot.Transparency = 1
+				else
+					local t = i * jcfg.PREVIEW_STEP
+					local pt = Vector3.new(
+						hrp.Position.X + vx * t,
+						hrp.Position.Y + vy * t - 0.5 * g * t * t,
+						Config.PLANE_Z
+					)
+					local segHit = workspace:Raycast(prevPt, pt - prevPt, leapRayParams)
+					if segHit then
+						dot.Position = Vector3.new(segHit.Position.X, segHit.Position.Y + 0.6, Config.PLANE_Z + 1.2)
+						dot.Transparency = 0.05
+						hitGround = true
+					else
+						dot.Position = Vector3.new(pt.X, pt.Y, Config.PLANE_Z + 1.2)
+						dot.Transparency = math.clamp(0.1 + i * 0.06, 0.1, 0.78)
+					end
+					prevPt = pt
+				end
 			end
 		else
 			for _, dot in jumpDots do
