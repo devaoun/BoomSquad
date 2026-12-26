@@ -521,49 +521,96 @@ local function applyLocalBazookaAim(char: Model, hrp: BasePart)
 end
 
 -- ==========================================================
--- Belly-Crawl Inchworm Movement (Avatar lies flat & crawls!)
+-- Belly-Crawl Inchworm Movement (Motor6D + AnimationConstraint!)
 -- ==========================================================
+type RigJoint = {
+	inst: Instance,
+	kind: string, -- "Motor6D" | "AnimationConstraint"
+	baseCF: CFrame,
+}
+
 type WormAnimState = {
 	phase: number,
-	joint: Motor6D?,
-	baseC0: CFrame?,
-	neck: Motor6D?,
-	baseNeckC0: CFrame?,
+	root: RigJoint?,
+	neck: RigJoint?,
 	airTime: number,
+	logged: boolean,
 }
 local wormStates: { [Model]: WormAnimState } = {}
 
-local function getRootJoint(char: Model): Motor6D?
+local function wrapJoint(inst: Instance?): RigJoint?
+	if not inst then
+		return nil
+	end
+	if inst:IsA("Motor6D") then
+		return { inst = inst, kind = "Motor6D", baseCF = inst.C0 }
+	elseif inst:IsA("AnimationConstraint") and inst.Attachment0 then
+		return { inst = inst, kind = "AnimationConstraint", baseCF = inst.Attachment0.CFrame }
+	end
+	return nil
+end
+
+local function getJointCF(j: RigJoint): CFrame
+	if j.kind == "Motor6D" then
+		return (j.inst :: Motor6D).C0
+	else
+		local att = (j.inst :: AnimationConstraint).Attachment0
+		return if att then att.CFrame else j.baseCF
+	end
+end
+
+local function setJointCF(j: RigJoint, cf: CFrame)
+	if j.kind == "Motor6D" then
+		(j.inst :: Motor6D).C0 = cf
+	else
+		local att = (j.inst :: AnimationConstraint).Attachment0
+		if att then
+			att.CFrame = cf
+		end
+	end
+end
+
+local function findRootJoint(char: Model): RigJoint?
 	local lower = char:FindFirstChild("LowerTorso")
 	if lower then
-		local root = lower:FindFirstChild("Root")
-		if root and root:IsA("Motor6D") then
-			return root
+		local r = wrapJoint(lower:FindFirstChild("Root"))
+		if r then
+			return r
 		end
 	end
 	local hrp = char:FindFirstChild("HumanoidRootPart")
 	if hrp then
-		local rootJoint = hrp:FindFirstChild("RootJoint")
-		if rootJoint and rootJoint:IsA("Motor6D") then
-			return rootJoint
+		local r = wrapJoint(hrp:FindFirstChild("RootJoint"))
+		if r then
+			return r
+		end
+	end
+	for _, desc in char:GetDescendants() do
+		if (desc.Name == "Root" or desc.Name == "RootJoint") and (desc:IsA("Motor6D") or desc:IsA("AnimationConstraint")) then
+			return wrapJoint(desc)
 		end
 	end
 	return nil
 end
 
-local function getNeckJoint(char: Model): Motor6D?
+local function findNeckJoint(char: Model): RigJoint?
 	local head = char:FindFirstChild("Head")
 	if head then
-		local neck = head:FindFirstChild("Neck")
-		if neck and neck:IsA("Motor6D") then
-			return neck
+		local n = wrapJoint(head:FindFirstChild("Neck"))
+		if n then
+			return n
 		end
 	end
 	local torso = char:FindFirstChild("Torso")
 	if torso then
-		local neck = torso:FindFirstChild("Neck")
-		if neck and neck:IsA("Motor6D") then
-			return neck
+		local n = wrapJoint(torso:FindFirstChild("Neck"))
+		if n then
+			return n
+		end
+	end
+	for _, desc in char:GetDescendants() do
+		if desc.Name == "Neck" and (desc:IsA("Motor6D") or desc:IsA("AnimationConstraint")) then
+			return wrapJoint(desc)
 		end
 	end
 	return nil
@@ -588,32 +635,26 @@ local function updateWormMovement(dt: number)
 
 		local state = wormStates[char]
 		if not state then
-			local j = getRootJoint(char)
-			local n = getNeckJoint(char)
 			state = {
 				phase = 0,
-				joint = j,
-				baseC0 = j and j.C0 or nil,
-				neck = n,
-				baseNeckC0 = n and n.C0 or nil,
+				root = findRootJoint(char),
+				neck = findNeckJoint(char),
 				airTime = 0,
+				logged = false,
 			}
 			wormStates[char] = state
 		else
-			if not state.joint then
-				local j = getRootJoint(char)
-				if j then
-					state.joint = j
-					state.baseC0 = j.C0
-				end
+			if not state.root then
+				state.root = findRootJoint(char)
 			end
 			if not state.neck then
-				local n = getNeckJoint(char)
-				if n then
-					state.neck = n
-					state.baseNeckC0 = n.C0
-				end
+				state.neck = findNeckJoint(char)
 			end
+		end
+
+		if p == player and not state.logged and state.root then
+			state.logged = true
+			print("[BoomSquad] Worm rig ready -> root=" .. state.root.kind .. ":" .. state.root.inst:GetFullName())
 		end
 
 		local moveMag = humanoid.MoveDirection.Magnitude
@@ -628,16 +669,14 @@ local function updateWormMovement(dt: number)
 
 		if isCrawling then
 			state.phase = (state.phase + dt * mv.CYCLE_HZ * math.pi * 2) % (math.pi * 2)
-			local s = math.sin(state.phase) -- -1 (stretch flat on belly) -> +1 (arch up/coil)
-			local arch = (s + 1) * 0.5      -- 0..1
+			local s = math.sin(state.phase)
+			local arch = (s + 1) * 0.5
 
 			if p == player then
-				-- Slow coil while arching back, short push forward while stretching out!
 				local push = 1 - arch
 				humanoid.WalkSpeed = mv.COIL_SPEED + (mv.SURGE_SPEED - mv.COIL_SPEED) * (push ^ 1.25)
 			end
 
-			-- Slow down default running arms/legs so they paddle goofily on the ground
 			local animator = humanoid:FindFirstChildOfClass("Animator")
 			if animator then
 				for _, track in animator:GetPlayingAnimationTracks() do
@@ -648,42 +687,38 @@ local function updateWormMovement(dt: number)
 				end
 			end
 
-			-- Belly-crawl caterpillar wave: flat stretch -> arched inchworm curl!
-			if state.joint and state.baseC0 then
+			if state.root then
 				local yOff = mv.BELLY_Y_OFFSET + arch * mv.ARCH_Y_AMP
 				local zScoot = -s * 0.38
 				local pitch = -(idlePitchRad + s * ampPitchRad)
-				local targetC0 = CFrame.new(0, yOff, zScoot) * CFrame.Angles(pitch, 0, 0) * state.baseC0
-				state.joint.C0 = state.joint.C0:Lerp(targetC0, math.clamp(dt * 18, 0, 1))
+				local targetCF = CFrame.new(0, yOff, zScoot) * CFrame.Angles(pitch, 0, 0) * state.root.baseCF
+				setJointCF(state.root, getJointCF(state.root):Lerp(targetCF, math.clamp(dt * 18, 0, 1)))
 			end
 
-			-- Keep head craned forward so player's face looks ahead hilariously
-			if state.neck and state.baseNeckC0 then
+			if state.neck then
 				local nod = math.rad(s * 10)
-				local targetNeck = CFrame.Angles(headLiftRad + nod, 0, 0) * state.baseNeckC0
-				state.neck.C0 = state.neck.C0:Lerp(targetNeck, math.clamp(dt * 14, 0, 1))
+				local targetNeck = CFrame.Angles(headLiftRad + nod, 0, 0) * state.neck.baseCF
+				setJointCF(state.neck, getJointCF(state.neck):Lerp(targetNeck, math.clamp(dt * 14, 0, 1)))
 			end
 		else
 			state.phase = 0
 			if p == player then
 				humanoid.WalkSpeed = mv.BASE_WALK_SPEED
 			end
-			-- Lie flat belly-down when resting on the island; relax slightly when blasted high into air!
-			if state.joint and state.baseC0 then
+			if state.root then
 				local targetPitch = if state.airTime > 0.35 then -math.rad(32) else -idlePitchRad
 				local targetY = if state.airTime > 0.35 then -0.5 else mv.BELLY_Y_OFFSET
-				local targetC0 = CFrame.new(0, targetY, 0) * CFrame.Angles(targetPitch, 0, 0) * state.baseC0
-				state.joint.C0 = state.joint.C0:Lerp(targetC0, math.clamp(dt * 10, 0, 1))
+				local targetCF = CFrame.new(0, targetY, 0) * CFrame.Angles(targetPitch, 0, 0) * state.root.baseCF
+				setJointCF(state.root, getJointCF(state.root):Lerp(targetCF, math.clamp(dt * 10, 0, 1)))
 			end
-			if state.neck and state.baseNeckC0 then
+			if state.neck then
 				local targetLift = if state.airTime > 0.35 then math.rad(20) else headLiftRad
-				local targetNeck = CFrame.Angles(targetLift, 0, 0) * state.baseNeckC0
-				state.neck.C0 = state.neck.C0:Lerp(targetNeck, math.clamp(dt * 10, 0, 1))
+				local targetNeck = CFrame.Angles(targetLift, 0, 0) * state.neck.baseCF
+				setJointCF(state.neck, getJointCF(state.neck):Lerp(targetNeck, math.clamp(dt * 10, 0, 1)))
 			end
 		end
 	end
 
-	-- Cleanup removed characters
 	for char in wormStates do
 		if not char.Parent then
 			wormStates[char] = nil
