@@ -35,6 +35,7 @@ local explosionFXRemote = ensureRemote(Config.REMOTE_EXPLOSION_FX)
 local feedbackFXRemote = ensureRemote(Config.REMOTE_FEEDBACK_FX)
 local rocketStateRemote = ensureRemote(Config.REMOTE_ROCKET_STATE)
 local aimUpdateRemote = ensureRemote(Config.REMOTE_AIM_UPDATE)
+local utilityRemote = ensureRemote(Config.REMOTE_UTILITY)
 
 -- Randomize wind value (exposed as attribute so all clients read it immediately)
 local function rollWind()
@@ -528,6 +529,10 @@ end)
 
 selectWeaponRemote.OnServerEvent:Connect(function(player, weaponName)
 	WeaponService.selectWeapon(player, weaponName, PlayerDataService.getWeaponSkin(player))
+end)
+
+utilityRemote.OnServerEvent:Connect(function(player, action, payload)
+	WeaponService.useUtility(player, action, payload)
 end)
 
 aimUpdateRemote.OnServerEvent:Connect(function(player, aimDir)

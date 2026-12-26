@@ -63,6 +63,85 @@ UITheme.WeaponsMeta = {
 		Color = Color3.fromRGB(236, 176, 58),
 		UsesWind = false,
 	},
+	Grapple = {
+		Key = "4",
+		Label = "ตะขอโหน",
+		Short = "โหน!",
+		Color = Color3.fromRGB(84, 214, 186),
+		UsesWind = false,
+	},
+	JetBooster = {
+		Key = "5",
+		Label = "เจ็ตแพ็ก",
+		Short = "บิน!",
+		Color = Color3.fromRGB(98, 202, 255),
+		UsesWind = false,
+	},
+	WarpPad = {
+		Key = "6",
+		Label = "วาปฉุกเฉิน",
+		Short = "วาป!",
+		Color = Color3.fromRGB(168, 132, 255),
+		UsesWind = false,
+	},
+}
+
+-- Classic categorized item grid data (100% original Boom Squad entries; locked slots preview upcoming phases)
+UITheme.ArsenalCategories = {
+	{
+		Key = "F1",
+		Title = "เครื่องยิง",
+		Items = {
+			{ Id = "Bazooka", Label = "บาซูก้า", Icon = "🚀", Color = Color3.fromRGB(255, 124, 42), Ammo = "∞", Desc = "จรวดตามลม ระเบิดหลุมใหญ่", Unlocked = true },
+			{ Id = "HomingRocket", Label = "จรวดล็อกเป้า", Icon = "🎯", Color = Color3.fromRGB(92, 168, 255), Ammo = "-", Desc = "เร็วๆ นี้ · ตามเป้าที่คลิก", Unlocked = false },
+			{ Id = "SkyShell", Label = "กระสุนตกดิ่ง", Icon = "☄", Color = Color3.fromRGB(168, 126, 255), Ammo = "-", Desc = "เร็วๆ นี้ · ยิงโค้งสูงแตกกลางอากาศ", Unlocked = false },
+		},
+	},
+	{
+		Key = "F2",
+		Title = "ระเบิดขว้าง",
+		Items = {
+			{ Id = "Grenade", Label = "ระเบิดมือ", Icon = "💣", Color = Color3.fromRGB(92, 196, 86), Ammo = "∞", Desc = "นับ 3 วิ เด้งต่ำจอดแม่น", Unlocked = true },
+			{ Id = "ClusterBomb", Label = "ระเบิดพวง", Icon = "🧨", Color = Color3.fromRGB(238, 92, 72), Ammo = "-", Desc = "เร็วๆ นี้ · แตกกระจายหลายลูก", Unlocked = false },
+			{ Id = "RubberBomb", Label = "ระเบิดเด้งดึ๋ง", Icon = "🔴", Color = Color3.fromRGB(255, 84, 152), Ammo = "-", Desc = "เร็วๆ นี้ · เด้งทะลุซอกแคบ", Unlocked = false },
+		},
+	},
+	{
+		Key = "F3",
+		Title = "ประชิด",
+		Items = {
+			{ Id = "Bat", Label = "ไม้ตีปลิว", Icon = "🏏", Color = Color3.fromRGB(236, 176, 58), Ammo = "∞", Desc = "หวดโฮมรัน ตีศัตรูตกน้ำ", Unlocked = true },
+			{ Id = "RocketFist", Label = "หมัดจรวด", Icon = "🥊", Color = Color3.fromRGB(255, 108, 64), Ammo = "-", Desc = "เร็วๆ นี้ · อัปเปอร์คัตสุดแรง", Unlocked = false },
+			{ Id = "Shovel", Label = "พลั่วขุดดิน", Icon = "⛏", Color = Color3.fromRGB(142, 168, 196), Ammo = "-", Desc = "เร็วๆ นี้ · ขุดทะลุหน้าผา", Unlocked = false },
+		},
+	},
+	{
+		Key = "F4",
+		Title = "ป่วนฮา",
+		Items = {
+			{ Id = "TurboChicken", Label = "ไก่ติดจรวด", Icon = "🐔", Color = Color3.fromRGB(255, 206, 68), Ammo = "-", Desc = "เร็วๆ นี้ · บังคับบินชนได้", Unlocked = false },
+			{ Id = "RubberDuck", Label = "เป็ดระเบิด", Icon = "🦆", Color = Color3.fromRGB(255, 224, 96), Ammo = "-", Desc = "เร็วๆ นี้ · กดจุดชนวนเอง", Unlocked = false },
+			{ Id = "LandMine", Label = "กับดักระเบิด", Icon = "⚠", Color = Color3.fromRGB(224, 132, 64), Ammo = "-", Desc = "เร็วๆ นี้ · วางดักทางเดิน", Unlocked = false },
+		},
+	},
+	{
+		Key = "F5",
+		Title = "ถล่มพื้นที่",
+		Items = {
+			{ Id = "AirDrop", Label = "ฝนระเบิด", Icon = "✈", Color = Color3.fromRGB(240, 88, 82), Ammo = "-", Desc = "เร็วๆ นี้ · ทิ้งจากฟากฟ้า", Unlocked = false },
+			{ Id = "FireRain", Label = "ทะเลเพลิง", Icon = "🔥", Color = Color3.fromRGB(255, 128, 36), Ammo = "-", Desc = "เร็วๆ นี้ · เผาพื้นต่อเนื่อง", Unlocked = false },
+		},
+	},
+	{
+		Key = "F6",
+		Title = "อุปกรณ์",
+		Items = {
+			{ Id = "Grapple", Label = "ตะขอโหน", Icon = "⚓", Color = Color3.fromRGB(84, 214, 186), Ammo = "∞", Desc = "ยิงเกาะหิน · A/D แกว่ง · W/S ดึง-ผ่อน · Space ดีด", Unlocked = true },
+			{ Id = "JetBooster", Label = "เจ็ตแพ็ก", Icon = "🛸", Color = Color3.fromRGB(98, 202, 255), Ammo = "∞", Desc = "กดคลิก/Space ค้างบิน · A/D บังคับทิศ", Unlocked = true },
+			{ Id = "WarpPad", Label = "วาปฉุกเฉิน", Icon = "🌀", Color = Color3.fromRGB(168, 132, 255), Ammo = "∞", Desc = "ชี้จุดว่างแล้วคลิกเพื่อเทเลพอร์ตทันที", Unlocked = true },
+			{ Id = "SkipTurn", Label = "ข้ามตา", Icon = "⏭", Color = Color3.fromRGB(178, 192, 212), Ammo = "-", Desc = "เร็วๆ นี้ · ส่งเทิร์นให้คนถัดไป", Unlocked = false },
+		},
+	},
 }
 
 function UITheme.addCorner(parent: Instance, radius: UDim): UICorner

@@ -49,38 +49,254 @@ Config.MOVEMENT = {
 	CRAWL_PITCH_AMP_DEG = 14,
 	HEAD_LIFT_DEG = 64,
 	SQUISH_ANIM_SPEED = 0.28,
-	BAZOOKA_OFFSET_Y = 0.45,
+	BAZOOKA_OFFSET_Y = 0.55,
 }
 
--- Hold-to-Charge Forward Jump (compact classic Worms hop/leap!)
+-- Hold-to-Charge Forward Jump (high, compact classic Worms arc!)
 Config.JUMP_CHARGE = {
 	CHARGE_RATE = 1.25,
 	MIN_POWER = 0.2,
 	MIN_VX = 8,
-	MAX_VX = 28,
-	MIN_VY = 24,
-	MAX_VY = 52,
+	MAX_VX = 22,
+	MIN_VY = 38,
+	MAX_VY = 78,
 	COOLDOWN = 0.25,
-	PREVIEW_DOTS = 9,
-	PREVIEW_STEP = 0.06,
+	PREVIEW_DOTS = 11,
+	PREVIEW_STEP = 0.07,
 }
 
--- Weapons (All 3 MVP weapons!)
-Config.WEAPONS = { "Bazooka", "Grenade", "Bat" }
+-- Weapons & Mobility Gadgets
+Config.QUICK_WEAPONS = { "Bazooka", "Grenade", "Bat" }
+Config.WEAPONS = { "Bazooka", "Grenade", "Bat", "Grapple", "JetBooster", "WarpPad" }
+
+-- ==========================================================
+-- Centralized Weapon & Gadget Stats (single source of truth; no endTurn logic yet)
+-- Categories: "ranged" | "melee" | "utility"
+-- ==========================================================
+Config.WEAPON_STATS = {
+	-- Ranged & Explosive
+	Bazooka = {
+		category = "ranged",
+		damage = 40,
+		damageRadius = 16,
+		craterRadius = 11,
+		knockback = 78,
+		windFactor = 1.0,
+		fuse = 0,
+		bounce = 0,
+		gravity = 64,
+		cooldown = 0.75,
+	},
+	HomingRocket = {
+		category = "ranged",
+		damage = 38,
+		damageRadius = 14,
+		craterRadius = 10,
+		knockback = 72,
+		windFactor = 0.25,
+		fuse = 0,
+		bounce = 0,
+	},
+	SkyShell = {
+		category = "ranged",
+		damage = 45,
+		damageRadius = 18,
+		craterRadius = 13,
+		knockback = 80,
+		windFactor = 0.4,
+		fuse = 0,
+		bounce = 0,
+	},
+	Grenade = {
+		category = "ranged",
+		damage = 46,
+		damageRadius = 17.5,
+		craterRadius = 12,
+		knockback = 84,
+		windFactor = 0.0,
+		fuse = 3.0,
+		bounce = 0.30,
+		gravity = 88,
+		cooldown = 0.85,
+	},
+	ClusterBomb = {
+		category = "ranged",
+		damage = 55,
+		damageRadius = 22,
+		craterRadius = 15,
+		knockback = 75,
+		windFactor = 0.0,
+		fuse = 3.0,
+		bounce = 0.35,
+	},
+	RubberBomb = {
+		category = "ranged",
+		damage = 36,
+		damageRadius = 14,
+		craterRadius = 9,
+		knockback = 70,
+		windFactor = 0.0,
+		fuse = 4.0,
+		bounce = 0.85,
+	},
+	TurboChicken = {
+		category = "ranged",
+		damage = 52,
+		damageRadius = 18,
+		craterRadius = 14,
+		knockback = 95,
+		windFactor = 0.0,
+		fuse = 0,
+		bounce = 0,
+	},
+	RubberDuck = {
+		category = "ranged",
+		damage = 48,
+		damageRadius = 17,
+		craterRadius = 12,
+		knockback = 88,
+		windFactor = 0.0,
+		fuse = 5.0,
+		bounce = 0.45,
+	},
+	LandMine = {
+		category = "ranged",
+		damage = 42,
+		damageRadius = 14,
+		craterRadius = 10,
+		knockback = 76,
+		windFactor = 0.0,
+		fuse = 2.0,
+		bounce = 0.05,
+	},
+	AirDrop = {
+		category = "ranged",
+		damage = 60,
+		damageRadius = 24,
+		craterRadius = 16,
+		knockback = 82,
+		windFactor = 0.6,
+		fuse = 0,
+		bounce = 0,
+	},
+	FireRain = {
+		category = "ranged",
+		damage = 50,
+		damageRadius = 20,
+		craterRadius = 8,
+		knockback = 42,
+		windFactor = 0.5,
+		fuse = 0,
+		bounce = 0,
+	},
+
+	-- Melee
+	Bat = {
+		category = "melee",
+		damage = 22,
+		reach = 11.5,
+		knockback = 98,
+		upBias = 0.52,
+		windup = 0.20,
+		digRadius = 0,
+		cooldown = 0.65,
+	},
+	RocketFist = {
+		category = "melee",
+		damage = 30,
+		reach = 9.0,
+		knockback = 108,
+		upBias = 0.72,
+		windup = 0.14,
+		digRadius = 0,
+		cooldown = 0.7,
+	},
+	Shovel = {
+		category = "melee",
+		damage = 14,
+		reach = 8.0,
+		knockback = 35,
+		upBias = 0.25,
+		windup = 0.12,
+		digRadius = 5.5,
+		cooldown = 0.5,
+	},
+
+	-- Utility / Mobility
+	Grapple = {
+		category = "utility",
+		maxRange = 68,
+		fuel = 0,
+		speed = 58,
+		reelSpeed = 24,
+		launchBoost = 1.15,
+		launchUp = 28,
+		cooldown = 0.25,
+	},
+	JetBooster = {
+		category = "utility",
+		maxRange = 82,
+		fuel = 3.2,
+		speed = 28,
+		thrustVx = 24,
+		cooldown = 0.0,
+	},
+	WarpPad = {
+		category = "utility",
+		maxRange = 112,
+		fuel = 0,
+		speed = 100, -- instant
+		instant = true,
+		cooldown = 0.9,
+	},
+	SkipTurn = {
+		category = "utility",
+		maxRange = 0,
+		fuel = 0,
+		speed = 0,
+		cooldown = 0,
+	},
+}
+
+Config.GRAPPLE = {
+	MAX_RANGE = Config.WEAPON_STATS.Grapple.maxRange,
+	MIN_LENGTH = 5,
+	MAX_LENGTH = Config.WEAPON_STATS.Grapple.maxRange,
+	REEL_SPEED = Config.WEAPON_STATS.Grapple.reelSpeed,
+	SWING_ACCEL = Config.WEAPON_STATS.Grapple.speed,
+	LAUNCH_BOOST = Config.WEAPON_STATS.Grapple.launchBoost,
+	LAUNCH_UP = Config.WEAPON_STATS.Grapple.launchUp,
+	COOLDOWN = Config.WEAPON_STATS.Grapple.cooldown,
+}
+
+Config.JETBOOSTER = {
+	MAX_FUEL = Config.WEAPON_STATS.JetBooster.fuel,
+	REFILL_RATE = 0.85,
+	THRUST_VY = Config.WEAPON_STATS.JetBooster.speed,
+	THRUST_VX = Config.WEAPON_STATS.JetBooster.thrustVx,
+	MAX_HEIGHT = Config.WEAPON_STATS.JetBooster.maxRange,
+}
+
+Config.WARPPAD = {
+	MAX_X = Config.WEAPON_STATS.WarpPad.maxRange,
+	MAX_Y = 78,
+	COOLDOWN = Config.WEAPON_STATS.WarpPad.cooldown,
+}
 
 Config.BAZOOKA = {
 	MIN_SPEED = 24,
 	MAX_SPEED = 116,
-	GRAVITY = 64,
+	GRAVITY = Config.WEAPON_STATS.Bazooka.gravity,
 	PROJECTILE_RADIUS = 0.72, -- used by Spherecast (no tunneling!)
-	BLAST_RADIUS = 11,
+	BLAST_RADIUS = Config.WEAPON_STATS.Bazooka.craterRadius,
 	SCORCH_THICKNESS = 2.8,
-	DAMAGE_RADIUS = 16,
-	MAX_DAMAGE = 40,
-	MAX_KNOCKBACK = 78,
+	DAMAGE_RADIUS = Config.WEAPON_STATS.Bazooka.damageRadius,
+	MAX_DAMAGE = Config.WEAPON_STATS.Bazooka.damage,
+	MAX_KNOCKBACK = Config.WEAPON_STATS.Bazooka.knockback,
+	WIND_FACTOR = Config.WEAPON_STATS.Bazooka.windFactor,
 	CHARGE_RATE = 1.0,
 	MIN_POWER = 0.14,
-	COOLDOWN = 0.75,
+	COOLDOWN = Config.WEAPON_STATS.Bazooka.cooldown,
 	MAX_LIFETIME = 8,
 	RESET_COOLDOWN = 2.0,
 	AIM_CROSSHAIR_DIST = 11.5,
@@ -90,29 +306,31 @@ Config.BAZOOKA = {
 Config.GRENADE = {
 	MIN_SPEED = 20,
 	MAX_SPEED = 88,
-	GRAVITY = 88,             -- snappier, weighty classic Worms arc (less floaty)
+	GRAVITY = Config.WEAPON_STATS.Grenade.gravity,
 	PROJECTILE_RADIUS = 0.75,
-	FUSE_SECONDS = 3.0,
-	BOUNCE_RESTITUTION = 0.30, -- loses 70% vertical speed per bounce (classic Worms MIN/low bounce!)
+	FUSE_SECONDS = Config.WEAPON_STATS.Grenade.fuse,
+	BOUNCE_RESTITUTION = Config.WEAPON_STATS.Grenade.bounce,
 	BOUNCE_FRICTION = 0.74,    -- kills extra forward slide so it settles like a "sitter"
 	SETTLE_VN = 12,            -- vertical speed threshold to stop bouncing
 	SETTLE_VT = 9,             -- horizontal speed threshold to stop rolling completely
-	BLAST_RADIUS = 12,
+	BLAST_RADIUS = Config.WEAPON_STATS.Grenade.craterRadius,
 	SCORCH_THICKNESS = 3.0,
-	DAMAGE_RADIUS = 17.5,
-	MAX_DAMAGE = 46,
-	MAX_KNOCKBACK = 84,
+	DAMAGE_RADIUS = Config.WEAPON_STATS.Grenade.damageRadius,
+	MAX_DAMAGE = Config.WEAPON_STATS.Grenade.damage,
+	MAX_KNOCKBACK = Config.WEAPON_STATS.Grenade.knockback,
+	WIND_FACTOR = Config.WEAPON_STATS.Grenade.windFactor,
 	CHARGE_RATE = 1.05,
 	MIN_POWER = 0.16,
-	COOLDOWN = 0.85,
+	COOLDOWN = Config.WEAPON_STATS.Grenade.cooldown,
 }
 
 Config.BAT = {
-	RANGE = 11.5,
-	DAMAGE = 22,
-	KNOCKBACK_SPEED = 98,
-	UP_BIAS = 0.52,
-	COOLDOWN = 0.65,
+	RANGE = Config.WEAPON_STATS.Bat.reach,
+	DAMAGE = Config.WEAPON_STATS.Bat.damage,
+	KNOCKBACK_SPEED = Config.WEAPON_STATS.Bat.knockback,
+	UP_BIAS = Config.WEAPON_STATS.Bat.upBias,
+	WINDUP = Config.WEAPON_STATS.Bat.windup,
+	COOLDOWN = Config.WEAPON_STATS.Bat.cooldown,
 }
 
 -- Game Feel (trauma-based shake tiers from game-feel skill)
@@ -141,5 +359,6 @@ Config.REMOTE_LOBBY_UPDATED = "LobbyDataUpdated"
 Config.REMOTE_SHOP_ACTION = "ShopAction"
 Config.REMOTE_QUEUE_ACTION = "QueueAction"
 Config.REMOTE_OPEN_ZONE = "OpenLobbyZone"
+Config.REMOTE_UTILITY = "UseUtility"
 
 return Config

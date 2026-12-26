@@ -8,7 +8,13 @@ local TerrainService = require(script.Parent.TerrainService)
 local WeaponService = {}
 
 local lastFireTime: { [number]: number } = {}
+local lastWarpTime: { [number]: number } = {}
 local equippedWeapon: { [number]: string } = {}
+local terrainQueryParams = RaycastParams.new()
+terrainQueryParams.FilterType = Enum.RaycastFilterType.Include
+terrainQueryParams.FilterDescendantsInstances = { workspace.Terrain }
+terrainQueryParams.IgnoreWater = true
+terrainQueryParams.RespectCanCollide = true
 local explosionFXRemote: RemoteEvent? = nil
 local feedbackFXRemote: RemoteEvent? = nil
 local rocketStateRemote: RemoteEvent? = nil
@@ -80,14 +86,14 @@ function WeaponService.attachWeapon(character: Model, weaponName: string?, skinD
 
 	local pivot = makePart(model, "Pivot", Vector3.new(0.4, 0.4, 0.4), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
 	pivot.Transparency = 1
-	pivot.CFrame = hrp.CFrame * CFrame.new(0, offsetY, 1.35)
+	pivot.CFrame = hrp.CFrame * CFrame.new(0, offsetY, 1.05)
 	model.PrimaryPart = pivot
 
 	local motor = Instance.new("Motor6D")
 	motor.Name = "AimMotor"
 	motor.Part0 = hrp
 	motor.Part1 = pivot
-	motor.C0 = CFrame.new(0, offsetY, 1.35)
+	motor.C0 = CFrame.new(0, offsetY, 1.05)
 	motor.C1 = CFrame.new()
 	motor.Parent = pivot
 
@@ -96,17 +102,35 @@ function WeaponService.attachWeapon(character: Model, weaponName: string?, skinD
 		weldTo(pivot, makePart(model, "Stripe", Vector3.new(0.65, 1.16, 1.16), accentCol or Color3.fromRGB(250, 210, 48), accentMat, Enum.PartType.Cylinder), CFrame.new(2.3, 0, 0))
 		weldTo(pivot, makePart(model, "Muzzle", Vector3.new(0.7, 1.48, 1.48), Color3.fromRGB(48, 52, 58), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(3.35, 0, 0))
 		weldTo(pivot, makePart(model, "Rear", Vector3.new(0.55, 1.3, 1.3), Color3.fromRGB(48, 52, 58), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(-1.15, 0, 0))
+		weldTo(pivot, makePart(model, "RearGrip", Vector3.new(0.45, 0.95, 0.45), Color3.fromRGB(42, 46, 52), Enum.Material.SmoothPlastic), CFrame.new(0.2, -0.78, 0) * CFrame.Angles(0, 0, math.rad(-14)))
+		weldTo(pivot, makePart(model, "FrontGrip", Vector3.new(0.4, 0.85, 0.42), Color3.fromRGB(42, 46, 52), Enum.Material.SmoothPlastic), CFrame.new(2.05, -0.72, 0) * CFrame.Angles(0, 0, math.rad(12)))
 		weldTo(pivot, makePart(model, "RocketTip", Vector3.new(0.95, 0.72, 0.72), accentCol or Color3.fromRGB(232, 56, 48), if applyTint and skinDef.Material == "Neon" then Enum.Material.Neon else Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(3.65, 0, 0))
 		weldTo(pivot, makePart(model, "Sight", Vector3.new(1.2, 0.45, 0.45), Color3.fromRGB(44, 48, 54), Enum.Material.Metal), CFrame.new(0.9, 0.72, 0))
 	elseif wName == "Grenade" then
-		weldTo(pivot, makePart(model, "Body", Vector3.new(1.5, 1.85, 1.5), primaryCol or Color3.fromRGB(78, 128, 62), if applyTint and skinDef.Material == "Metal" then Enum.Material.Metal else Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(1.5, 0.3, 0))
-		weldTo(pivot, makePart(model, "Band", Vector3.new(1.58, 0.42, 1.58), accentCol or Color3.fromRGB(250, 210, 48), accentMat, Enum.PartType.Cylinder), CFrame.new(1.5, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)))
-		weldTo(pivot, makePart(model, "Pin", Vector3.new(0.45, 0.45, 0.45), Color3.fromRGB(235, 58, 48), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(1.5, 1.35, 0))
+		weldTo(pivot, makePart(model, "Body", Vector3.new(1.45, 1.75, 1.45), primaryCol or Color3.fromRGB(78, 128, 62), if applyTint and skinDef.Material == "Metal" then Enum.Material.Metal else Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(0, 0, 0))
+		weldTo(pivot, makePart(model, "Band", Vector3.new(1.52, 0.4, 1.52), accentCol or Color3.fromRGB(250, 210, 48), accentMat, Enum.PartType.Cylinder), CFrame.Angles(0, 0, math.rad(90)))
+		weldTo(pivot, makePart(model, "Pin", Vector3.new(0.42, 0.42, 0.42), Color3.fromRGB(235, 58, 48), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0, 1.0, 0))
 	elseif wName == "Bat" then
-		local batTilt = CFrame.Angles(0, 0, math.rad(38))
-		weldTo(pivot, makePart(model, "Handle", Vector3.new(1.4, 0.48, 0.48), Color3.fromRGB(58, 42, 34), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), batTilt * CFrame.new(0.8, 0, 0))
-		weldTo(pivot, makePart(model, "Club", Vector3.new(3.6, 0.96, 0.96), primaryCol or Color3.fromRGB(224, 174, 88), if applyTint and skinDef.Material == "Metal" then Enum.Material.Metal else Enum.Material.Wood, Enum.PartType.Cylinder), batTilt * CFrame.new(3.0, 0, 0))
-		weldTo(pivot, makePart(model, "Tip", Vector3.new(0.6, 1.02, 1.02), accentCol or Color3.fromRGB(235, 62, 52), accentMat, Enum.PartType.Cylinder), batTilt * CFrame.new(4.6, 0, 0))
+		-- Knob starts right at pivot (0,0,0) so the bat pivots cleanly from the player's hands!
+		weldTo(pivot, makePart(model, "Knob", Vector3.new(0.24, 0.66, 0.66), Color3.fromRGB(40, 30, 24), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(0.05, 0, 0))
+		weldTo(pivot, makePart(model, "Handle", Vector3.new(1.5, 0.44, 0.44), Color3.fromRGB(58, 42, 34), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(0.82, 0, 0))
+		weldTo(pivot, makePart(model, "Club", Vector3.new(3.5, 0.96, 0.96), primaryCol or Color3.fromRGB(224, 174, 88), if applyTint and skinDef.Material == "Metal" then Enum.Material.Metal else Enum.Material.Wood, Enum.PartType.Cylinder), CFrame.new(3.05, 0, 0))
+		weldTo(pivot, makePart(model, "Tip", Vector3.new(0.62, 1.02, 1.02), accentCol or Color3.fromRGB(235, 62, 52), accentMat, Enum.PartType.Cylinder), CFrame.new(4.65, 0, 0))
+	elseif wName == "Grapple" then
+		weldTo(pivot, makePart(model, "Body", Vector3.new(1.65, 0.65, 0.62), primaryCol or Color3.fromRGB(58, 72, 86), Enum.Material.Metal), CFrame.new(0.55, 0, 0))
+		weldTo(pivot, makePart(model, "Spool", Vector3.new(0.75, 0.72, 0.72), Color3.fromRGB(235, 198, 92), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(0.3, 0.25, 0) * CFrame.Angles(0, math.rad(90), 0))
+		weldTo(pivot, makePart(model, "HookHead", Vector3.new(0.68, 0.92, 0.26), accentCol or Color3.fromRGB(84, 214, 186), Enum.Material.Neon), CFrame.new(1.55, 0, 0) * CFrame.Angles(0, 0, math.rad(45)))
+		weldTo(pivot, makePart(model, "Grip", Vector3.new(0.38, 0.78, 0.4), Color3.fromRGB(36, 40, 48), Enum.Material.SmoothPlastic), CFrame.new(0.1, -0.52, 0) * CFrame.Angles(0, 0, math.rad(-14)))
+	elseif wName == "JetBooster" then
+		weldTo(pivot, makePart(model, "TankL", Vector3.new(0.72, 1.95, 0.72), primaryCol or Color3.fromRGB(218, 226, 238), Enum.Material.Metal), CFrame.new(-0.32, 0.1, -0.42))
+		weldTo(pivot, makePart(model, "TankR", Vector3.new(0.72, 1.95, 0.72), primaryCol or Color3.fromRGB(218, 226, 238), Enum.Material.Metal), CFrame.new(-0.32, 0.1, 0.42))
+		weldTo(pivot, makePart(model, "Band", Vector3.new(0.84, 0.42, 1.56), accentCol or Color3.fromRGB(64, 178, 255), accentMat), CFrame.new(-0.32, 0.52, 0))
+		weldTo(pivot, makePart(model, "NozzleL", Vector3.new(0.54, 0.48, 0.54), Color3.fromRGB(52, 56, 66), Enum.Material.Metal), CFrame.new(-0.32, -0.95, -0.42))
+		weldTo(pivot, makePart(model, "NozzleR", Vector3.new(0.54, 0.48, 0.54), Color3.fromRGB(52, 56, 66), Enum.Material.Metal), CFrame.new(-0.32, -0.95, 0.42))
+	elseif wName == "WarpPad" then
+		weldTo(pivot, makePart(model, "Remote", Vector3.new(1.15, 0.42, 0.78), primaryCol or Color3.fromRGB(48, 42, 72), Enum.Material.Metal), CFrame.new(0.85, 0, 0))
+		weldTo(pivot, makePart(model, "Core", Vector3.new(0.62, 0.56, 0.62), accentCol or Color3.fromRGB(178, 128, 255), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(1.05, 0.28, 0))
+		weldTo(pivot, makePart(model, "Antenna", Vector3.new(0.14, 0.72, 0.14), Color3.fromRGB(220, 228, 240), Enum.Material.Metal), CFrame.new(0.45, 0.52, 0))
 	end
 	print(string.format("[BoomSquad] Weapon attached: %s (%d parts)", wName, #model:GetChildren()))
 end
@@ -137,8 +161,26 @@ function WeaponService.updateAim(player: Player, aimDir: Vector2)
 	local motor = pivot and pivot:FindFirstChild("AimMotor") :: Motor6D?
 	if motor and hrp then
 		local dir = aimDir.Unit
+		local wName = model:GetAttribute("WeaponName") or "Bazooka"
+		local sign = if dir.X >= 0 then 1 else -1
 		local angle = math.atan2(dir.Y, dir.X)
-		local worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z + 1.35)
+		local worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z + 1.05)
+
+		if wName == "Grenade" then
+			local holdAng = if sign >= 0 then math.rad(118) else math.rad(62)
+			worldPos = Vector3.new(hrp.Position.X, hrp.Position.Y + 0.4, Config.PLANE_Z + 1.05) + Vector3.new(math.cos(holdAng), math.sin(holdAng), 0) * 2.15
+			angle = if sign >= 0 then math.rad(18) else math.rad(-18)
+		elseif wName == "Bat" then
+			worldPos = Vector3.new(hrp.Position.X + sign * 0.25, hrp.Position.Y + 0.72, Config.PLANE_Z + 1.05)
+			angle = if sign >= 0 then math.rad(118) else math.rad(62)
+		elseif wName == "JetBooster" then
+			worldPos = Vector3.new(hrp.Position.X - sign * 0.95, hrp.Position.Y + 0.65, Config.PLANE_Z + 0.2)
+			angle = if sign >= 0 then math.rad(-14) else math.rad(14)
+		elseif wName == "WarpPad" then
+			worldPos = Vector3.new(hrp.Position.X + sign * 0.65, hrp.Position.Y + 0.35, Config.PLANE_Z + 1.0)
+			angle = if sign >= 0 then math.rad(12) else math.rad(-12)
+		end
+
 		local targetWorld = CFrame.new(worldPos) * CFrame.Angles(0, 0, angle)
 		motor.C0 = hrp.CFrame:ToObjectSpace(targetWorld)
 		motor.C1 = CFrame.new()
@@ -520,44 +562,57 @@ end
 local function swingBat(player: Player, char: Model, hrp: BasePart, dir2D: Vector2)
 	local cfg = Config.BAT
 	local aim = Vector3.new(dir2D.X, math.max(-0.2, dir2D.Y), 0).Unit
-	local center = Vector3.new(hrp.Position.X, hrp.Position.Y, Config.PLANE_Z) + aim * (cfg.RANGE * 0.55)
+	local center0 = Vector3.new(hrp.Position.X, hrp.Position.Y, Config.PLANE_Z) + aim * (cfg.RANGE * 0.55)
 
+	-- Start wind-up animation immediately on all clients
 	if feedbackFXRemote then
-		feedbackFXRemote:FireAllClients("bat_swing", center, aim)
+		feedbackFXRemote:FireAllClients("bat_swing", center0, aim)
 	end
 
-	-- Overlap check deduplicated by Model (per roblox-physics)
-	local overlapParams = OverlapParams.new()
-	overlapParams.FilterType = Enum.RaycastFilterType.Exclude
-	overlapParams.FilterDescendantsInstances = { char }
-	overlapParams.MaxParts = 48
+	-- Apply hit check right on the crack/contact frame (driven by Config.BAT.WINDUP!)
+	task.delay(cfg.WINDUP, function()
+		if not char.Parent or not hrp.Parent then
+			return
+		end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 then
+			return
+		end
+		local center = Vector3.new(hrp.Position.X, hrp.Position.Y, Config.PLANE_Z) + aim * (cfg.RANGE * 0.55)
 
-	local seen: { [Model]: boolean } = {}
-	local damageHits = {}
-	for _, part in workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.new(cfg.RANGE, 7.5, 10), overlapParams) do
-		local model = part:FindFirstAncestorOfClass("Model")
-		if model and not seen[model] then
-			seen[model] = true
-			local humanoid = model:FindFirstChildOfClass("Humanoid")
-			local targetHrp = model:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if humanoid and targetHrp and humanoid.Health > 0 then
-				humanoid:TakeDamage(cfg.DAMAGE)
-				local launchDir = Vector3.new(aim.X, math.max(cfg.UP_BIAS, aim.Y + 0.35), 0).Unit
-				targetHrp.AssemblyLinearVelocity = launchDir * cfg.KNOCKBACK_SPEED
-				local targetPlayer = Players:GetPlayerFromCharacter(model)
-				table.insert(damageHits, {
-					pos = targetHrp.Position + Vector3.new(0, 3.4, 0),
-					amount = cfg.DAMAGE,
-					label = "โฮมรัน!",
-					userId = targetPlayer and targetPlayer.UserId or 0,
-				})
+		-- Overlap check deduplicated by Model (per roblox-physics)
+		local overlapParams = OverlapParams.new()
+		overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+		overlapParams.FilterDescendantsInstances = { char }
+		overlapParams.MaxParts = 48
+
+		local seen: { [Model]: boolean } = {}
+		local damageHits = {}
+		for _, part in workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.new(cfg.RANGE, 7.5, 10), overlapParams) do
+			local model = part:FindFirstAncestorOfClass("Model")
+			if model and not seen[model] then
+				seen[model] = true
+				local humanoid = model:FindFirstChildOfClass("Humanoid")
+				local targetHrp = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if humanoid and targetHrp and humanoid.Health > 0 then
+					humanoid:TakeDamage(cfg.DAMAGE)
+					local launchDir = Vector3.new(aim.X, math.max(cfg.UP_BIAS, aim.Y + 0.35), 0).Unit
+					targetHrp.AssemblyLinearVelocity = launchDir * cfg.KNOCKBACK_SPEED
+					local targetPlayer = Players:GetPlayerFromCharacter(model)
+					table.insert(damageHits, {
+						pos = targetHrp.Position + Vector3.new(0, 3.4, 0),
+						amount = cfg.DAMAGE,
+						label = "โฮมรัน!",
+						userId = targetPlayer and targetPlayer.UserId or 0,
+					})
+				end
 			end
 		end
-	end
 
-	if #damageHits > 0 and feedbackFXRemote then
-		feedbackFXRemote:FireAllClients("bat_hit", center, damageHits)
-	end
+		if #damageHits > 0 and feedbackFXRemote then
+			feedbackFXRemote:FireAllClients("bat_hit", center, damageHits)
+		end
+	end)
 end
 
 function WeaponService.fire(player: Player, aimDir: Vector2, power: number)
@@ -604,8 +659,100 @@ function WeaponService.fire(player: Player, aimDir: Vector2, power: number)
 	end
 end
 
+-- Terrain voxel clearance check so WarpPad never teleports players inside solid rock/dirt
+local function isTerrainSpotClear(worldPos: Vector3): boolean
+	local voxelSize = 4
+	local minV = Vector3.new(
+		math.floor((worldPos.X - 2) / voxelSize) * voxelSize,
+		math.floor((worldPos.Y - 2) / voxelSize) * voxelSize,
+		math.floor((Config.PLANE_Z - 2) / voxelSize) * voxelSize
+	)
+	local maxV = minV + Vector3.new(voxelSize * 2, voxelSize * 2, voxelSize * 2)
+	local region = Region3.new(minV, maxV):ExpandToGrid(voxelSize)
+	local ok, mats, occs = pcall(function()
+		return workspace.Terrain:ReadVoxels(region, voxelSize)
+	end)
+	if not ok then
+		return false
+	end
+	local size = mats.Size
+	for x = 1, size.X do
+		for y = 1, size.Y do
+			for z = 1, size.Z do
+				if mats[x][y][z] ~= Enum.Material.Air and mats[x][y][z] ~= Enum.Material.Water and occs[x][y][z] > 0.35 then
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
+
+function WeaponService.useUtility(player: Player, action: string, payload: any)
+	if player:GetAttribute("GameState") ~= "Match" or typeof(action) ~= "string" then
+		return
+	end
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+	if not char or not hrp or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+
+	local wName = WeaponService.getEquipped(player)
+	if action == "grapple_fire" and wName == "Grapple" then
+		if typeof(payload) ~= "Vector2" or payload.Magnitude < 0.01 or payload.X ~= payload.X or payload.Y ~= payload.Y then
+			return
+		end
+		local dir = payload.Unit
+		local origin = Vector3.new(hrp.Position.X, hrp.Position.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z)
+		local hit = workspace:Raycast(origin, Vector3.new(dir.X, dir.Y, 0) * Config.GRAPPLE.MAX_RANGE, terrainQueryParams)
+		if hit and feedbackFXRemote then
+			local hookPos = Vector3.new(hit.Position.X, hit.Position.Y, Config.PLANE_Z)
+			feedbackFXRemote:FireAllClients("grapple_attach", player.UserId, hookPos)
+		elseif feedbackFXRemote then
+			feedbackFXRemote:FireClient(player, "grapple_miss", origin + Vector3.new(dir.X, dir.Y, 0) * 14)
+		end
+	elseif action == "grapple_release" then
+		if feedbackFXRemote then
+			feedbackFXRemote:FireAllClients("grapple_release", player.UserId)
+		end
+	elseif action == "jet_state" then
+		local active = (payload == true and wName == "JetBooster")
+		if feedbackFXRemote then
+			feedbackFXRemote:FireAllClients("jet_state", player.UserId, active)
+		end
+	elseif action == "warp" and wName == "WarpPad" then
+		local now = os.clock()
+		if now - (lastWarpTime[player.UserId] or 0) < Config.WARPPAD.COOLDOWN then
+			return
+		end
+		if typeof(payload) ~= "Vector2" or payload.X ~= payload.X or payload.Y ~= payload.Y then
+			return
+		end
+		local target = Vector3.new(payload.X, payload.Y, Config.PLANE_Z)
+		if math.abs(target.X) > Config.WARPPAD.MAX_X or target.Y <= Config.WATER_TOP_Y + 3 or target.Y > Config.WARPPAD.MAX_Y then
+			return
+		end
+		if not isTerrainSpotClear(target) then
+			if feedbackFXRemote then
+				feedbackFXRemote:FireClient(player, "warp_blocked", target)
+			end
+			return
+		end
+		lastWarpTime[player.UserId] = now
+		local oldPos = hrp.Position
+		hrp.CFrame = CFrame.new(target) * hrp.CFrame.Rotation
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		if feedbackFXRemote then
+			feedbackFXRemote:FireAllClients("warp_fx", oldPos, target)
+		end
+	end
+end
+
 Players.PlayerRemoving:Connect(function(player)
 	lastFireTime[player.UserId] = nil
+	lastWarpTime[player.UserId] = nil
 	equippedWeapon[player.UserId] = nil
 end)
 
