@@ -330,7 +330,9 @@ function WeaponService.fireBazooka(player: Player, aimDir: Vector2, power: numbe
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
 	rayParams.FilterDescendantsInstances = { char, rocket }
 	rayParams.IgnoreWater = true
+	rayParams.RespectCanCollide = true
 
+	local selfHitEnabled = false
 	local elapsed = 0
 	local conn: RBXScriptConnection? = nil
 	local function stop(finalPos: Vector3)
@@ -358,9 +360,13 @@ function WeaponService.fireBazooka(player: Player, aimDir: Vector2, power: numbe
 
 	conn = RunService.Heartbeat:Connect(function(dt)
 		elapsed += dt
-		-- After brief grace period, allow self-hit so bad shots are hilarious!
-		if elapsed > 0.28 and rayParams.FilterDescendantsInstances[1] == char then
-			rayParams.FilterDescendantsInstances = { rocket }
+		-- Only enable self-hit once the rocket has cleared the shooter (no invisible head-clips!)
+		if not selfHitEnabled and elapsed > 0.55 then
+			local curHrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if not curHrp or (pos - curHrp.Position).Magnitude > 7.5 then
+				selfHitEnabled = true
+				rayParams.FilterDescendantsInstances = { rocket }
+			end
 		end
 
 		vel = Vector3.new(vel.X + windAccel * dt, vel.Y - cfg.GRAVITY * dt, 0)
@@ -368,6 +374,7 @@ function WeaponService.fireBazooka(player: Player, aimDir: Vector2, power: numbe
 		local hit = workspace:Raycast(pos, step, rayParams)
 		if hit then
 			local hitPos = hit.Position
+			print("[BoomSquad] Rocket hit:", hit.Instance:GetFullName(), hitPos)
 			stop(hitPos)
 			detonate(hitPos, player)
 			return
