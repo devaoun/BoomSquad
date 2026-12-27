@@ -24,6 +24,9 @@
         "$path": "src/ServerScriptService"
       }
     },
+    "ServerStorage": {
+      "$path": "assets/lobby"
+    },
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "Client": {

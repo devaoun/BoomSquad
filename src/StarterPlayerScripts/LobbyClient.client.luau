@@ -3061,9 +3061,9 @@ local function initLobbyCritters()
 
 	-- Featured Central Holographic Rotating Skin Bundle State!
 	local holoPacks = {
-		{ SkinId = "w_galaxy", Label = "แพ็ก ดาราจักรไร้สิ้นสุด" },
-		{ SkinId = "w_champ_gold", Label = "แพ็ก ตำนานแชมป์โลก" },
-		{ SkinId = "w_cyber_set", Label = "แพ็ก โปรโตคอลไซเบอร์" },
+		{ SkinId = "cosmic_mecha", Label = "แพ็ก อัศวินอวกาศ" },
+		{ SkinId = "pharaoh_dune", Label = "แพ็ก ฟาโรห์สุริยะ" },
+		{ SkinId = "cyber_arcade", Label = "แพ็ก ตู้เกมเรโทร '89" },
 	}
 	local holoPackIdx = 1
 	local holoCycleTimer = 18
@@ -3072,6 +3072,12 @@ local function initLobbyCritters()
 	local holoBasePivot: CFrame? = nil
 	local holoActiveSkin: any = nil
 	local holoPromptHooked: ProximityPrompt? = nil
+	local holoBuiltWithMeshes = false
+	local crittersBuiltWithMeshes = false
+
+	local function areAllMeshesReady(): boolean
+		return ReplicatedStorage:GetAttribute("WeaponMeshesReady") == true and ReplicatedStorage:GetAttribute("SkinMeshesReady") == true
+	end
 
 	local function rebuildCenterHoloBundle(showcaseMdl: Model)
 		local pack = holoPacks[holoPackIdx]
@@ -3086,6 +3092,7 @@ local function initLobbyCritters()
 		end
 		local centerPos = Vector3.new(basePart.Position.X, basePart.Position.Y + 4.9, basePart.Position.Z)
 		holoBasePivot = CFrame.new(centerPos)
+		holoBuiltWithMeshes = areAllMeshesReady()
 
 		if holoBundleMdl then
 			holoBundleMdl:Destroy()
@@ -3095,12 +3102,12 @@ local function initLobbyCritters()
 		bundle.Name = "HoloBundleSpinner"
 		bundle.Parent = showcaseMdl
 
-		-- 4 real in-game weapons staggered in 2 floating holographic tiers (exact mockup feel!)
+		-- 4 bespoke Skin System v2 Blender weapons staggered in 2 floating holographic tiers!
 		local slots = {
 			{ Wep = "Bazooka", Off = CFrame.new(2.5, 1.45, -0.5) * CFrame.Angles(0, math.rad(-14), math.rad(10)), Scale = 0.96 },
-			{ Wep = "HomingRocket", Off = CFrame.new(-2.6, 1.30, -0.5) * CFrame.Angles(0, math.rad(16), math.rad(12)), Scale = 0.90 },
-			{ Wep = "Grenade", Off = CFrame.new(-2.0, -1.05, 1.35) * CFrame.Angles(0, math.rad(22), math.rad(-8)), Scale = 0.92 },
-			{ Wep = "HammerSlam", Off = CFrame.new(2.1, -0.95, 1.35) * CFrame.Angles(0, math.rad(-20), math.rad(-14)), Scale = 0.86 },
+			{ Wep = "Bat", Off = CFrame.new(-2.7, 1.35, -0.5) * CFrame.Angles(0, math.rad(16), math.rad(28)), Scale = 0.88 },
+			{ Wep = "Grenade", Off = CFrame.new(-2.1, -1.05, 1.35) * CFrame.Angles(0, math.rad(22), math.rad(-8)), Scale = 0.96 },
+			{ Wep = "AirDrop", Off = CFrame.new(2.1, -0.95, 1.35) * CFrame.Angles(0, math.rad(-20), math.rad(-8)), Scale = 0.84 },
 		}
 		for _, sl in slots do
 			local wm = Instance.new("Model")
@@ -3231,17 +3238,23 @@ local function initLobbyCritters()
 			else string.format("ดูสกิน / ซื้อ %d C", skin.Price or 0)
 	end
 
-	local function assignRandomWeaponAndSkin(c: any, showPop: boolean)
+	local function rebuildCritterWeapon(c: any)
 		if c.WeaponModel then
 			c.WeaponModel:Destroy()
 			c.WeaponModel = nil
 		end
+		if c.WeaponId and c.SkinDef then
+			c.WeaponModel = buildSkinnedCritterWeapon(c.Model, c.WeaponId, c.SkinDef)
+			refreshCritterPrompt(c)
+		end
+	end
+
+	local function assignRandomWeaponAndSkin(c: any, showPop: boolean)
 		local wepId = weaponPool[rng:NextInteger(1, #weaponPool)]
 		local skinDef = paidSkins[rng:NextInteger(1, #paidSkins)]
 		c.WeaponId = wepId
 		c.SkinDef = skinDef
-		c.WeaponModel = buildSkinnedCritterWeapon(c.Model, wepId, skinDef)
-		refreshCritterPrompt(c)
+		rebuildCritterWeapon(c)
 		if showPop and c.Head then
 			local emHost = Instance.new("Part")
 			emHost.Anchored = true; emHost.CanCollide = false; emHost.CanQuery = false; emHost.Transparency = 1
@@ -4049,9 +4062,17 @@ local function initLobbyCritters()
 			wardAuraAngle = tickShopRing("WardrobeCabin", "WardrobeAuraRing", wardAuraAngle)
 
 			-- Animate Center Plaza Holographic Rotating Skin Bundle (spins + bobs + cycles featured packs every 18s!)
+			local meshesReadyNow = areAllMeshesReady()
+			if meshesReadyNow and not crittersBuiltWithMeshes then
+				crittersBuiltWithMeshes = true
+				for _, cr in critters do
+					rebuildCritterWeapon(cr)
+				end
+			end
+
 			local centerShow = lm:FindFirstChild("CenterSkinShowcase") :: Model?
 			if centerShow then
-				if not holoBundleMdl or holoBundleMdl.Parent ~= centerShow then
+				if not holoBundleMdl or holoBundleMdl.Parent ~= centerShow or (meshesReadyNow and not holoBuiltWithMeshes) then
 					rebuildCenterHoloBundle(centerShow)
 				else
 					holoCycleTimer -= clampedDt

@@ -816,16 +816,18 @@ local function buildMiniTorpedoPost(parent: Instance, baseCF: CFrame, accentCol:
 end
 
 -- Reusable cool color-matched showcase aura (soft PointLight + skin sparkles + optional subtle mist!)
-local function attachShowcaseSkinAura(host: BasePart, primaryCol: Color3, accentCol: Color3, isHero: boolean?)
-	if host:FindFirstChild("ShowcaseSkinAuraLight") then
+local function attachShowcaseSkinAura(host: BasePart, primaryCol: Color3, accentCol: Color3, isHero: boolean?, quietMode: boolean?)
+	if host:FindFirstChild("ShowcaseSkinAuraLight") or host:FindFirstChild("ShowcaseSkinSparkles") then
 		return
 	end
-	local pl = Instance.new("PointLight")
-	pl.Name = "ShowcaseSkinAuraLight"
-	pl.Color = accentCol
-	pl.Brightness = if isHero then 1.5 else 0.78
-	pl.Range = if isHero then 14 else 7.5
-	pl.Parent = host
+	if not quietMode or isHero then
+		local pl = Instance.new("PointLight")
+		pl.Name = "ShowcaseSkinAuraLight"
+		pl.Color = accentCol
+		pl.Brightness = if quietMode then 0.55 elseif isHero then 1.5 else 0.78
+		pl.Range = if quietMode then 7.0 elseif isHero then 14 else 7.5
+		pl.Parent = host
+	end
 
 	local spark = Instance.new("ParticleEmitter")
 	spark.Name = "ShowcaseSkinSparkles"
@@ -836,26 +838,26 @@ local function attachShowcaseSkinAura(host: BasePart, primaryCol: Color3, accent
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
 	})
 	spark.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.05),
-		NumberSequenceKeypoint.new(0.28, if isHero then 0.56 else 0.30),
-		NumberSequenceKeypoint.new(0.75, if isHero then 0.28 else 0.16),
+		NumberSequenceKeypoint.new(0, 0.04),
+		NumberSequenceKeypoint.new(0.28, if quietMode then (if isHero then 0.24 else 0.16) elseif isHero then 0.56 else 0.30),
+		NumberSequenceKeypoint.new(0.75, if quietMode then 0.10 elseif isHero then 0.28 else 0.16),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	spark.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.18, 0.08),
-		NumberSequenceKeypoint.new(0.82, 0.25),
+		NumberSequenceKeypoint.new(0.18, if quietMode then 0.35 else 0.08),
+		NumberSequenceKeypoint.new(0.82, if quietMode then 0.55 else 0.25),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	spark.LightEmission = 1
-	spark.Rate = if isHero then 14 else 6
-	spark.Lifetime = NumberRange.new(if isHero then 1.1 else 0.8, if isHero then 1.9 else 1.4)
-	spark.Speed = NumberRange.new(if isHero then 1.4 else 0.7, if isHero then 3.2 else 1.6)
+	spark.LightEmission = if quietMode then 0.65 else 1
+	spark.Rate = if quietMode then (if isHero then 5 else 2.5) elseif isHero then 14 else 6
+	spark.Lifetime = NumberRange.new(if isHero then 1.0 else 0.75, if isHero then 1.6 else 1.2)
+	spark.Speed = NumberRange.new(if quietMode then 0.4 elseif isHero then 1.4 else 0.7, if quietMode then 1.1 elseif isHero then 3.2 else 1.6)
 	spark.EmissionDirection = Enum.NormalId.Top
 	spark.SpreadAngle = Vector2.new(if isHero then 42 else 180, if isHero then 42 else 180)
 	spark.Parent = host
 
-	if isHero then
+	if isHero and not quietMode then
 		local mist = Instance.new("ParticleEmitter")
 		mist.Name = "ShowcaseSkinMist"
 		mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
@@ -1262,8 +1264,11 @@ local function buildShopAuraRing(parent: Instance, hostName: string, centerCF: C
 	return host
 end
 
--- Spawns a REAL in-game 3D skinned weapon using WeaponModels.buildGeometry + signature skin aura!
-local function buildRealWeaponDisplay(parent: Instance, targetCF: CFrame, weaponId: string, skinId: string, scale: number, isHero: boolean?): Model
+-- Pending Lobby weapon displays waiting for WeaponMeshesReady & SkinMeshesReady so they show real Blender Skin v2 GLBs!
+local pendingWeaponDisplays: { any } = {}
+
+-- Spawns a REAL in-game 3D skinned weapon using WeaponModels.buildGeometry + subtle shop-friendly aura!
+local function buildRealWeaponDisplay(parent: Instance, targetCF: CFrame, weaponId: string, skinId: string, scale: number, isHero: boolean?, skipQueue: boolean?): Model
 	local skin = LobbyConfig.findById(LobbyConfig.WEAPON_SHOP_CATALOG, skinId) or LobbyConfig.WEAPON_SHOP_CATALOG[1]
 	local wm = Instance.new("Model")
 	wm.Name = "ShowcaseWeapon_" .. weaponId .. "_" .. skinId
@@ -1297,7 +1302,18 @@ local function buildRealWeaponDisplay(parent: Instance, targetCF: CFrame, weapon
 		wm:ScaleTo(scale)
 	end)
 	wm:PivotTo(targetCF)
-	attachShowcaseSkinAura(piv, skin.Primary or Color3.fromRGB(255, 212, 68), skin.Accent or Color3.fromRGB(255, 238, 128), isHero == true)
+	attachShowcaseSkinAura(piv, skin.Primary or Color3.fromRGB(255, 212, 68), skin.Accent or Color3.fromRGB(255, 238, 128), isHero == true, true)
+	if not skipQueue and not (ReplicatedStorage:GetAttribute("WeaponMeshesReady") == true and ReplicatedStorage:GetAttribute("SkinMeshesReady") == true) then
+		table.insert(pendingWeaponDisplays, {
+			parent = parent,
+			weaponId = weaponId,
+			skinId = skinId,
+			scale = scale,
+			isHero = isHero,
+			model = wm,
+			pivot = piv,
+		})
+	end
 	return wm
 end
 
@@ -1316,59 +1332,61 @@ local function buildSandbagWall(parent: Instance, baseCF: CFrame, cols: number, 
 end
 
 local function populateWeaponStall(stall: Model, baseCF: CFrame)
-	-- Bright tactical armory counter + cheerful Boom soldier shopkeeper!
-	makePart(stall, "Counter", Vector3.new(9.2, 3.2, 2.9), baseCF * CFrame.new(4.2, 2.35, 3.2), Color3.fromRGB(255, 152, 42), Enum.Material.SmoothPlastic)
-	makePart(stall, "CounterStripe", Vector3.new(9.35, 0.55, 3.05), baseCF * CFrame.new(4.2, 1.45, 3.2), Color3.fromRGB(48, 56, 72), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	makePart(stall, "CounterTop", Vector3.new(9.8, 0.45, 3.4), baseCF * CFrame.new(4.2, 4.05, 3.2), Color3.fromRGB(246, 248, 252), Enum.Material.SmoothPlastic)
-	buildBlockyFigure(stall, baseCF * CFrame.new(3.2, 0.75, 0.0), Color3.fromRGB(242, 108, 48), Color3.fromRGB(54, 64, 86), Color3.fromRGB(252, 214, 138), true, "knight")
-	-- Cute cash register + gold coins + live Grenade skin display on counter!
-	makePart(stall, "RegBase", Vector3.new(1.8, 1.0, 1.4), baseCF * CFrame.new(6.8, 4.72, 3.2), Color3.fromRGB(62, 168, 248), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	makePart(stall, "RegTop", Vector3.new(1.4, 0.9, 0.8), baseCF * CFrame.new(6.8, 5.42, 2.9), Color3.fromRGB(255, 228, 72), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	-- Bright tactical armory counter + cheerful Boom soldier shopkeeper (shifted right so center pegboard stays clear!)
+	makePart(stall, "Counter", Vector3.new(8.6, 3.0, 2.8), baseCF * CFrame.new(4.5, 2.25, 3.2), Color3.fromRGB(242, 138, 38), Enum.Material.SmoothPlastic)
+	makePart(stall, "CounterStripe", Vector3.new(8.75, 0.50, 2.95), baseCF * CFrame.new(4.5, 1.40, 3.2), Color3.fromRGB(48, 56, 72), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(stall, "CounterTop", Vector3.new(9.2, 0.40, 3.2), baseCF * CFrame.new(4.5, 3.90, 3.2), Color3.fromRGB(214, 220, 230), Enum.Material.SmoothPlastic)
+	buildBlockyFigure(stall, baseCF * CFrame.new(5.1, 0.75, 0.3), Color3.fromRGB(242, 108, 48), Color3.fromRGB(54, 64, 86), Color3.fromRGB(252, 214, 138), true, "knight")
+	-- Cute cash register + gold coins + live Skin v2 Grenade display seated cleanly on the counter!
+	makePart(stall, "RegBase", Vector3.new(1.7, 0.95, 1.3), baseCF * CFrame.new(7.2, 4.55, 3.2), Color3.fromRGB(62, 168, 248), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(stall, "RegTop", Vector3.new(1.35, 0.85, 0.75), baseCF * CFrame.new(7.2, 5.25, 2.9), Color3.fromRGB(255, 222, 68), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	for i = 0, 2 do
-		makePart(stall, "Coin" .. i, Vector3.new(0.28, 0.85, 0.85), baseCF * CFrame.new(1.8 + i * 0.9, 4.4, 3.5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 214, 52), Enum.Material.Neon, Enum.PartType.Cylinder, false)
+		makePart(stall, "Coin" .. i, Vector3.new(0.24, 0.72, 0.72), baseCF * CFrame.new(3.5 + i * 0.85, 4.22, 3.5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(245, 200, 48), Enum.Material.Metal, Enum.PartType.Cylinder, false)
 	end
-	buildRealWeaponDisplay(stall, baseCF * CFrame.new(0.2, 5.15, 3.3) * CFrame.Angles(0, math.rad(-25), 0), "Grenade", "w_magma", 0.92, true)
+	buildRealWeaponDisplay(stall, baseCF * CFrame.new(1.5, 4.95, 3.2) * CFrame.Angles(0, math.rad(-22), 0), "Grenade", "dino_fossil", 0.78, true)
 
-	-- Illuminated Tactical Armory Pegboard Wall showcasing 6 REAL in-game skinned weapons!
-	makePart(stall, "PegBoard", Vector3.new(17.6, 7.6, 0.38), baseCF * CFrame.new(0, 5.75, -4.75), Color3.fromRGB(36, 44, 62), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	makePart(stall, "PegTrimTop", Vector3.new(18.0, 0.36, 0.46), baseCF * CFrame.new(0, 9.65, -4.75), Color3.fromRGB(255, 198, 48), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	makePart(stall, "PegTrimBot", Vector3.new(18.0, 0.32, 0.46), baseCF * CFrame.new(0, 1.88, -4.75), Color3.fromRGB(255, 118, 42), Enum.Material.Neon, Enum.PartType.Block, false)
-	local ledTop = makePart(stall, "PegLEDTop", Vector3.new(17.2, 0.24, 0.28), baseCF * CFrame.new(0, 9.35, -4.45), Color3.fromRGB(255, 224, 118), Enum.Material.Neon, Enum.PartType.Block, false)
+	-- High-contrast Tactical Armory Pegboard Wall showcasing 6 REAL in-game Skin v2 weapons!
+	makePart(stall, "PegBoard", Vector3.new(17.6, 7.8, 0.38), baseCF * CFrame.new(0, 5.85, -4.75), Color3.fromRGB(28, 34, 50), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(stall, "PegTrimTop", Vector3.new(18.0, 0.34, 0.46), baseCF * CFrame.new(0, 9.80, -4.75), Color3.fromRGB(242, 186, 48), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(stall, "PegTrimBot", Vector3.new(18.0, 0.28, 0.46), baseCF * CFrame.new(0, 1.88, -4.75), Color3.fromRGB(238, 118, 42), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	local ledTop = makePart(stall, "PegLEDTop", Vector3.new(17.0, 0.16, 0.22), baseCF * CFrame.new(0, 9.48, -4.48), Color3.fromRGB(255, 224, 142), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	ledTop.CastShadow = false
 
-	-- Upper Armory Row (3 real skinned heavy weapons!)
+	-- Clean 2x3 Armory Wall Grid (spacious horizontal spacing, lower row lifted above counter top!)
 	local wallShows = {
-		{ X = -5.6, Y = 7.4, Wep = "Bazooka", Skin = "w_magma", Scale = 0.84, Yaw = 0, Roll = 8 },
-		{ X = 0.0, Y = 7.4, Wep = "HomingRocket", Skin = "w_cyber_set", Scale = 0.84, Yaw = 0, Roll = 8 },
-		{ X = 5.6, Y = 7.4, Wep = "HammerSlam", Skin = "w_champ_gold", Scale = 0.78, Yaw = 12, Roll = -16 },
-		-- Lower Armory Row (3 real skinned special/explosive weapons!)
-		{ X = -5.6, Y = 4.2, Wep = "ClusterBomb", Skin = "w_obsidian", Scale = 0.82, Yaw = 18, Roll = 0 },
-		{ X = 0.0, Y = 4.2, Wep = "ThunderBolt", Skin = "w_frost_grenade", Scale = 0.82, Yaw = 0, Roll = 12 },
-		{ X = 5.6, Y = 4.2, Wep = "RubberDuck", Skin = "w_galaxy", Scale = 0.85, Yaw = -15, Roll = 0 },
+		-- Upper Row: 3 hero silhouettes cleanly below string bulbs
+		{ X = -5.8, Y = 7.55, Wep = "Bazooka", Skin = "dino_fossil", Scale = 0.72, Yaw = 0, Roll = 6 },
+		{ X = 0.0, Y = 7.55, Wep = "Grenade", Skin = "cyber_arcade", Scale = 0.96, Yaw = -12, Roll = 0 },
+		{ X = 5.8, Y = 7.55, Wep = "Bat", Skin = "kitsune_shrine", Scale = 0.72, Yaw = 0, Roll = -10 },
+		-- Lower Row: raised cleanly above Counter & Hero Pedestal
+		{ X = -5.8, Y = 4.95, Wep = "AirDrop", Skin = "steam_clockwork", Scale = 0.76, Yaw = -14, Roll = 0 },
+		{ X = 0.0, Y = 5.20, Wep = "HomingRocket", Skin = "deep_kraken", Scale = 0.70, Yaw = 0, Roll = 6 },
+		{ X = 5.8, Y = 5.00, Wep = "ClusterBomb", Skin = "pharaoh_dune", Scale = 0.80, Yaw = 14, Roll = 0 },
 	}
 	for i, ws in wallShows do
-		makePart(stall, "PegMount" .. i, Vector3.new(4.8, 0.22, 0.9), baseCF * CFrame.new(ws.X, ws.Y - 1.25, -4.25), Color3.fromRGB(58, 68, 92), Enum.Material.Metal, Enum.PartType.Block, false)
+		makePart(stall, "PegMount" .. i, Vector3.new(3.8, 0.18, 0.85), baseCF * CFrame.new(ws.X, ws.Y - 1.08, -4.25), Color3.fromRGB(62, 72, 98), Enum.Material.Metal, Enum.PartType.Block, false)
 		buildRealWeaponDisplay(
 			stall,
-			baseCF * CFrame.new(ws.X, ws.Y, -3.75) * CFrame.Angles(0, math.rad(ws.Yaw), math.rad(ws.Roll)),
+			baseCF * CFrame.new(ws.X, ws.Y, -3.72) * CFrame.Angles(0, math.rad(ws.Yaw), math.rad(ws.Roll)),
 			ws.Wep,
 			ws.Skin,
 			ws.Scale
 		)
 	end
 
-	-- Hero front-left showcase pedestal inside the stall displaying Galaxy Bazooka!
-	makePart(stall, "HeroPedBase", Vector3.new(4.4, 2.2, 3.0), baseCF * CFrame.new(-4.8, 1.82, 2.8), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	makePart(stall, "HeroPedGlow", Vector3.new(4.6, 0.26, 3.2), baseCF * CFrame.new(-4.8, 3.02, 2.8), Color3.fromRGB(98, 242, 255), Enum.Material.Neon, Enum.PartType.Block, false)
-	buildRealWeaponDisplay(stall, baseCF * CFrame.new(-4.8, 4.75, 2.8) * CFrame.Angles(math.rad(-8), math.rad(32), math.rad(14)), "Bazooka", "w_galaxy", 0.96, true)
+	-- Hero front-left showcase pedestal (sleeker height + clean cyan trim + angled Starlight Mecha Bazooka floating clear above!)
+	makePart(stall, "HeroPedBase", Vector3.new(4.2, 1.8, 2.8), baseCF * CFrame.new(-5.1, 1.65, 3.2), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(stall, "HeroPedGlow", Vector3.new(4.4, 0.18, 3.0), baseCF * CFrame.new(-5.1, 2.64, 3.2), Color3.fromRGB(78, 212, 238), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(stall, "HeroPedNeon", Vector3.new(4.48, 0.10, 3.08), baseCF * CFrame.new(-5.1, 2.52, 3.2), Color3.fromRGB(86, 240, 255), Enum.Material.Neon, Enum.PartType.Block, false)
+	buildRealWeaponDisplay(stall, baseCF * CFrame.new(-5.1, 4.15, 3.2) * CFrame.Angles(0, math.rad(-20), math.rad(12)), "Bazooka", "cosmic_mecha", 0.84, true)
 
-	-- Warm fiery armory lighting + subtle rising golden/orange embers inviting players in!
-	local armoryLightHost = makePart(stall, "ArmoryLightHost", Vector3.new(0.4, 0.4, 0.4), baseCF * CFrame.new(0, 7.6, 0.5), Color3.fromRGB(255, 168, 52), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	-- Balanced warm armory lighting (eliminates blinding yellow/white bloom blowout so Skin v2 textures stay crisp!)
+	local armoryLightHost = makePart(stall, "ArmoryLightHost", Vector3.new(0.4, 0.4, 0.4), baseCF * CFrame.new(0, 7.6, 0.5), Color3.fromRGB(255, 198, 128), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
 	armoryLightHost.CanQuery = false
 	local al = Instance.new("PointLight")
-	al.Color = Color3.fromRGB(255, 198, 122)
-	al.Brightness = 2.0
-	al.Range = 26
+	al.Color = Color3.fromRGB(255, 224, 178)
+	al.Brightness = 0.85
+	al.Range = 24
 	al.Parent = armoryLightHost
 
 	local emberHost = makePart(stall, "ArmoryEmberFX", Vector3.new(16, 2.5, 8), baseCF * CFrame.new(0, 2.4, 3.5), Color3.fromRGB(255, 152, 42), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
@@ -1377,41 +1395,41 @@ local function populateWeaponStall(stall: Model, baseCF: CFrame)
 	em.Name = "ArmoryEmbers"
 	em.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	em.Color = ColorSequence.new(Color3.fromRGB(255, 212, 68), Color3.fromRGB(255, 92, 42))
-	em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(0.3, 0.52), NumberSequenceKeypoint.new(1, 0) })
-	em.LightEmission = 1
-	em.Rate = 18
-	em.Lifetime = NumberRange.new(1.4, 2.4)
-	em.Speed = NumberRange.new(1.4, 3.2)
+	em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.06), NumberSequenceKeypoint.new(0.3, 0.26), NumberSequenceKeypoint.new(1, 0) })
+	em.LightEmission = 0.75
+	em.Rate = 7
+	em.Lifetime = NumberRange.new(1.2, 2.1)
+	em.Speed = NumberRange.new(1.0, 2.4)
 	em.EmissionDirection = Enum.NormalId.Top
-	em.SpreadAngle = Vector2.new(28, 28)
+	em.SpreadAngle = Vector2.new(24, 24)
 	em.Parent = emberHost
 
-	-- EXTERIOR WAR-ZONE FLANKS (cleanly spaced outside walls & pillars — zero clipping!)
-	-- Left flank: Tactical sandbags + aligned weapon A-rack with upright Bats & Toxic Bazooka + crates & barrels
-	buildSandbagWall(stall, baseCF * CFrame.new(-14.0, 0, 6.4) * CFrame.Angles(0, math.rad(22), 0), 3, 2)
-	local rackCF = baseCF * CFrame.new(-14.6, 0, 2.2) * CFrame.Angles(0, math.rad(-22), 0)
-	makePart(stall, "RackBase", Vector3.new(5.8, 0.45, 2.0), rackCF * CFrame.new(0, 0.22, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	makePart(stall, "RackBar", Vector3.new(5.4, 0.36, 0.36), rackCF * CFrame.new(0, 2.85, 0), Color3.fromRGB(255, 168, 42), Enum.Material.SmoothPlastic)
-	makePart(stall, "RackLegL", Vector3.new(0.45, 3.6, 0.45), rackCF * CFrame.new(-2.45, 1.8, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	makePart(stall, "RackLegR", Vector3.new(0.45, 3.6, 0.45), rackCF * CFrame.new(2.45, 1.8, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	buildRealWeaponDisplay(stall, rackCF * CFrame.new(-1.65, 3.8, 0.15) * CFrame.Angles(0, 0, math.rad(82)), "Bat", "w_obsidian", 0.92)
-	buildRealWeaponDisplay(stall, rackCF * CFrame.new(0.0, 3.8, 0.15) * CFrame.Angles(0, 0, math.rad(88)), "Bat", "w_frost_grenade", 0.92)
-	-- Stand Toxic Bazooka upright pointing skyward so barrel NEVER pokes into the orange pillar!
-	buildRealWeaponDisplay(stall, rackCF * CFrame.new(1.65, 3.9, 0.25) * CFrame.Angles(math.rad(-10), math.rad(-82), math.rad(76)), "Bazooka", "w_toxic", 0.78, true)
+	-- EXTERIOR WAR-ZONE FLANKS (pushed generously outside walls & pillars — zero clipping!)
+	-- Left flank: Tactical sandbags + aligned weapon A-rack with proportioned Bats & Clockwork Bazooka
+	buildSandbagWall(stall, baseCF * CFrame.new(-14.6, 0, 6.6) * CFrame.Angles(0, math.rad(22), 0), 3, 2)
+	local rackCF = baseCF * CFrame.new(-15.4, 0, 2.4) * CFrame.Angles(0, math.rad(-22), 0)
+	makePart(stall, "RackBase", Vector3.new(6.0, 0.45, 2.0), rackCF * CFrame.new(0, 0.22, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(stall, "RackBar", Vector3.new(5.6, 0.34, 0.34), rackCF * CFrame.new(0, 2.75, 0), Color3.fromRGB(242, 162, 42), Enum.Material.SmoothPlastic)
+	makePart(stall, "RackLegL", Vector3.new(0.45, 3.4, 0.45), rackCF * CFrame.new(-2.55, 1.7, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(stall, "RackLegR", Vector3.new(0.45, 3.4, 0.45), rackCF * CFrame.new(2.55, 1.7, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	buildRealWeaponDisplay(stall, rackCF * CFrame.new(-1.75, 3.75, 0.2) * CFrame.Angles(0, 0, math.rad(82)), "Bat", "kitsune_shrine", 0.78)
+	buildRealWeaponDisplay(stall, rackCF * CFrame.new(-0.15, 3.75, 0.2) * CFrame.Angles(0, 0, math.rad(88)), "Bat", "deep_kraken", 0.78)
+	-- Stand Clockwork Brass Bazooka upright clearly separated from the left pillar!
+	buildRealWeaponDisplay(stall, rackCF * CFrame.new(1.55, 3.85, 0.25) * CFrame.Angles(math.rad(-8), math.rad(-78), math.rad(76)), "Bazooka", "steam_clockwork", 0.66, true)
 
-	buildWoodenCrate(stall, baseCF * CFrame.new(-14.6, 1.35, -2.6) * CFrame.Angles(0, math.rad(14), 0), 2.7)
-	buildWoodenCrate(stall, baseCF * CFrame.new(-14.8, 3.6, -2.6) * CFrame.Angles(0, math.rad(-8), 0), 2.1)
-	buildBarrel(stall, (baseCF * CFrame.new(-16.8, 0, -0.4)).Position, 1.0)
+	buildWoodenCrate(stall, baseCF * CFrame.new(-15.0, 1.35, -2.8) * CFrame.Angles(0, math.rad(14), 0), 2.7)
+	buildWoodenCrate(stall, baseCF * CFrame.new(-15.2, 3.6, -2.8) * CFrame.Angles(0, math.rad(-8), 0), 2.1)
+	buildBarrel(stall, (baseCF * CFrame.new(-17.4, 0, -0.4)).Position, 1.0)
 	-- Red explosive war hazard barrel!
-	local expBarrel = makePart(stall, "HazardDrum", Vector3.new(3.0, 2.2, 2.2), baseCF * CFrame.new(-13.2, 1.5, -5.6) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(224, 52, 42), Enum.Material.Metal, Enum.PartType.Cylinder)
+	local expBarrel = makePart(stall, "HazardDrum", Vector3.new(3.0, 2.2, 2.2), baseCF * CFrame.new(-13.4, 1.5, -5.8) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(224, 52, 42), Enum.Material.Metal, Enum.PartType.Cylinder)
 	expBarrel.CastShadow = true
-	makePart(stall, "HazardBand", Vector3.new(0.65, 2.32, 2.32), baseCF * CFrame.new(-13.2, 1.5, -5.6) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	makePart(stall, "HazardBand", Vector3.new(0.65, 2.32, 2.32), baseCF * CFrame.new(-13.4, 1.5, -5.8) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
 
-	-- Right flank: Sandbag barricade + Standing Artillery Rocket showcase!
-	buildSandbagWall(stall, baseCF * CFrame.new(14.0, 0, 6.4) * CFrame.Angles(0, math.rad(-22), 0), 3, 2)
-	makePart(stall, "ArtilleryPed", Vector3.new(3.6, 1.2, 3.6), baseCF * CFrame.new(14.4, 0.6, 1.2), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	makePart(stall, "ArtilleryGlow", Vector3.new(3.8, 0.24, 3.8), baseCF * CFrame.new(14.4, 1.28, 1.2), Color3.fromRGB(255, 118, 42), Enum.Material.Neon, Enum.PartType.Block, false)
-	buildRealWeaponDisplay(stall, baseCF * CFrame.new(14.4, 3.6, 1.2) * CFrame.Angles(math.rad(-12), math.rad(-36), math.rad(72)), "HomingRocket", "w_magma", 1.15, true)
+	-- Right flank: Sandbag barricade + Standing Artillery Rocket showcase (clearly outside right pillar!)
+	buildSandbagWall(stall, baseCF * CFrame.new(14.6, 0, 6.6) * CFrame.Angles(0, math.rad(-22), 0), 3, 2)
+	makePart(stall, "ArtilleryPed", Vector3.new(3.8, 1.2, 3.8), baseCF * CFrame.new(15.2, 0.6, 1.6), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(stall, "ArtilleryGlow", Vector3.new(4.0, 0.20, 4.0), baseCF * CFrame.new(15.2, 1.26, 1.6), Color3.fromRGB(245, 128, 46), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	buildRealWeaponDisplay(stall, baseCF * CFrame.new(15.2, 3.65, 1.6) * CFrame.Angles(math.rad(-8), math.rad(-32), math.rad(74)), "HomingRocket", "dino_fossil", 0.88, true)
 end
 
 local function populateSkinStall(stall: Model, baseCF: CFrame)
@@ -1574,11 +1592,13 @@ end
 -- Showcase Legendary Weapon Skin Torpedo Towers (Top 2 Most Expensive Skins in LobbyConfig!)
 -- ==========================================================
 local function buildGalaxySkinTorpedo(parent: Instance, baseCF: CFrame)
-	-- #2 Most Expensive: w_galaxy ("ดาราจักรไร้สิ้นสุด" • 1,150 C / 499 R$)
-	local voidCol = Color3.fromRGB(48, 32, 98)
-	local cyanCol = Color3.fromRGB(98, 242, 255)
-	local violetCol = Color3.fromRGB(142, 76, 255)
-	local slate = Color3.fromRGB(28, 24, 52)
+	-- Flagship Skin v2: cosmic_mecha ("อัศวินอวกาศ" • 1,580 C / 599 R$)
+	local skin = LobbyConfig.findById(LobbyConfig.WEAPON_SHOP_CATALOG, "cosmic_mecha")
+	local voidCol = if skin and skin.Primary then skin.Primary else Color3.fromRGB(234, 242, 255)
+	local cyanCol = if skin and skin.Accent then skin.Accent else Color3.fromRGB(86, 240, 255)
+	local violetCol = if skin and skin.Trim then skin.Trim else Color3.fromRGB(255, 72, 214)
+	local slate = Color3.fromRGB(34, 42, 74)
+	local titleText = if skin then string.format("★ %s • %d C", skin.Name, skin.Price or 0) else "★ อัศวินอวกาศ • 1,580 C"
 
 	makePart(parent, "GxBase", Vector3.new(5.4, 1.15, 5.4), baseCF * CFrame.new(0, 0.58, 0), slate, Enum.Material.SmoothPlastic)
 	makePart(parent, "GxBaseTrim", Vector3.new(4.9, 0.34, 4.9), baseCF * CFrame.new(0, 1.28, 0), cyanCol, Enum.Material.Neon, Enum.PartType.Block, false)
@@ -1628,15 +1648,17 @@ local function buildGalaxySkinTorpedo(parent: Instance, baseCF: CFrame)
 	-- Subtle cosmic aura lighting & mist complementing Galaxy starlight sparkles!
 	attachShowcaseSkinAura(body, voidCol, cyanCol, true)
 
-	makeFloatingTitle(parent, (baseCF * CFrame.new(-2.8, 24.0, 0.8)).Position, "★ ดาราจักร • 1,150 C", cyanCol, 12.2, 2.7)
+	makeFloatingTitle(parent, (baseCF * CFrame.new(-2.8, 24.0, 0.8)).Position, titleText, cyanCol, 12.2, 2.7)
 end
 
 local function buildChampionSkinTorpedo(parent: Instance, baseCF: CFrame)
-	-- #1 Most Expensive: w_champ_gold ("ตำนานแชมป์โลก" • 1,400 C / 599 R$)
-	local goldCol = Color3.fromRGB(255, 196, 42)
-	local goldLight = Color3.fromRGB(255, 232, 108)
-	local rubyCol = Color3.fromRGB(255, 76, 62)
-	local slate = Color3.fromRGB(54, 38, 22)
+	-- Flagship Skin v2: pharaoh_dune ("ฟาโรห์สุริยะ" • 1,380 C / 499 R$)
+	local skin = LobbyConfig.findById(LobbyConfig.WEAPON_SHOP_CATALOG, "pharaoh_dune")
+	local goldCol = if skin and skin.Accent then skin.Accent else Color3.fromRGB(255, 212, 68)
+	local goldLight = Color3.fromRGB(255, 238, 128)
+	local rubyCol = if skin and skin.Trim then skin.Trim else Color3.fromRGB(28, 188, 174)
+	local slate = if skin and skin.Primary then skin.Primary else Color3.fromRGB(20, 66, 174)
+	local titleText = if skin then string.format("★ %s • %d C", skin.Name, skin.Price or 0) else "★ ฟาโรห์สุริยะ • 1,380 C"
 
 	makePart(parent, "ChBase", Vector3.new(5.4, 1.15, 5.4), baseCF * CFrame.new(0, 0.58, 0), slate, Enum.Material.SmoothPlastic)
 	makePart(parent, "ChBaseTrim", Vector3.new(4.9, 0.34, 4.9), baseCF * CFrame.new(0, 1.28, 0), goldLight, Enum.Material.Neon, Enum.PartType.Block, false)
@@ -1693,7 +1715,7 @@ local function buildChampionSkinTorpedo(parent: Instance, baseCF: CFrame)
 	-- Sacred royal golden & ruby aura matching the #1 most expensive skin!
 	attachShowcaseSkinAura(body, goldCol, rubyCol, true)
 
-	makeFloatingTitle(parent, (baseCF * CFrame.new(2.8, 24.0, 0.8)).Position, "★ แชมป์โลก • 1,400 C", goldLight, 12.2, 2.7)
+	makeFloatingTitle(parent, (baseCF * CFrame.new(2.8, 24.0, 0.8)).Position, titleText, goldLight, 12.2, 2.7)
 end
 
 -- ==========================================================
@@ -1721,7 +1743,7 @@ local function buildArenaWarpGate(parent: Instance, center: Vector3)
 		makePart(gate, "Haz" .. i, Vector3.new(2.2, 0.14, 1.8), CFrame.new(center + Vector3.new(i * 4.2, 0.70, 5.8)), if i % 2 == 0 then sun else slate, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	end
 
-	-- Flanking TOP 2 MOST EXPENSIVE WEAPON SKINS (w_galaxy & w_champ_gold) showcased as giant torpedoes!
+	-- Flanking flagship Season 1 Skin v2 packs (cosmic_mecha & pharaoh_dune) showcased as giant torpedoes!
 	buildGalaxySkinTorpedo(gate, CFrame.new(center + Vector3.new(-15.2, 0, -2.0)))
 	buildChampionSkinTorpedo(gate, CFrame.new(center + Vector3.new(15.2, 0, -2.0)))
 
@@ -1972,9 +1994,9 @@ local function buildSkinMiniTorpedo(parent: Instance, baseCF: CFrame, skinId: st
 	end
 end
 
--- Flanking mini Sakura & Biohazard Skin Torpedo Towers + gantry struts!
+-- Flanking mini Sugar Rush Bakery & Abyssal Kraken Skin v2 Torpedo Towers + gantry struts!
 	for _, s in { -1, 1 } do
-		buildSkinMiniTorpedo(gate, baseCF * CFrame.new(s * 10.6, 0, -1.2), if s == -1 then "w_sakura" else "w_toxic", 0.76)
+		buildSkinMiniTorpedo(gate, baseCF * CFrame.new(s * 10.6, 0, -1.2), if s == -1 then "candy_pop" else "deep_kraken", 0.76)
 		makePart(gate, "PPost" .. s, Vector3.new(2.0, 13.6, 2.4), baseCF * CFrame.new(s * 6.8, 7.4, -1.2), sky, Enum.Material.SmoothPlastic)
 		makePart(gate, "PCollar" .. s, Vector3.new(2.35, 0.9, 2.75), baseCF * CFrame.new(s * 6.8, 10.8, -1.2), sun, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 		local rail = makePart(gate, "PRail" .. s, Vector3.new(0.32, 10.2, 0.32), baseCF * CFrame.new(s * 8.0, 6.8, -0.2), ice, Enum.Material.Neon, Enum.PartType.Block, false)
@@ -2613,7 +2635,7 @@ local function buildJumboLeaderboard(parent: Instance, center: Vector3, yawDeg: 
 		makePart(m, "TrussLeg" .. s, Vector3.new(2.2, 18.8, 2.4), baseCF * CFrame.new(s * 11.4, 9.6, -0.4), slate, Enum.Material.SmoothPlastic)
 		makePart(m, "TrussCollar" .. s, Vector3.new(2.6, 0.9, 2.8), baseCF * CFrame.new(s * 11.4, 15.6, -0.4), sun, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 		makePart(m, "TrussBrace" .. s, Vector3.new(1.4, 8.6, 1.4), baseCF * CFrame.new(s * 11.4, 4.2, -3.2) * CFrame.Angles(math.rad(-26), 0, 0), sky, Enum.Material.SmoothPlastic)
-		buildGiantGrenadePost(m, baseCF * CFrame.new(s * 16.8, 0, 0.4), if s == -1 then "w_cyber_set" else "w_magma", 0.95)
+		buildGiantGrenadePost(m, baseCF * CFrame.new(s * 16.8, 0, 0.4), if s == -1 then "cyber_arcade" else "dino_fossil", 0.95)
 		local rail = makePart(m, "TVRail" .. s, Vector3.new(0.42, 16.0, 0.42), baseCF * CFrame.new(s * 13.85, 13.0, 0.95), Color3.fromRGB(72, 238, 255), Enum.Material.Neon, Enum.PartType.Block, false)
 		rail.CastShadow = false
 	end
@@ -3359,43 +3381,103 @@ local function dropFallenApples(treeWorldPos: Vector3, fallenFolder: Folder, rng
 	return dropped
 end
 
-local function arrangeTemplateTrees(parent: Instance, baseOrigin: Vector3)
-	local tplFolder = getLobbyTemplatesFolder()
-	if not tplFolder then
-		warn("[BoomSquad] LobbyTemplates folder NOT found in Workspace (or ServerStorage/ReplicatedStorage). Put tree Models inside Workspace.LobbyTemplates!")
-		return 0
-	end
+-- Built-in stylized sunlit meadow fallback trees (used ONLY when Workspace.LobbyTemplates is missing or empty!)
+local function buildFallbackTreeTemplates(): { Model }
+	local templates: { Model } = {}
+	local barkDark = Color3.fromRGB(108, 72, 44)
+	local barkWarm = Color3.fromRGB(128, 86, 52)
 
-	local templates: { Instance } = {}
-	collectTemplatesRecursive(tplFolder, templates)
-	if #templates == 0 then
-		warn(string.format("[BoomSquad] Found folder '%s' but it has 0 Model/BasePart tree templates inside!", tplFolder:GetFullName()))
-		return 0
+	-- 1) Rounded Sunlit Oak (multi-puff warm green crown + flared base + branch stubs)
+	local oak = Instance.new("Model")
+	oak.Name = "FallbackOakTree"
+	makePart(oak, "TrunkBase", Vector3.new(2.2, 2.8, 2.8), CFrame.new(0, 1.1, 0) * CFrame.Angles(0, 0, math.rad(90)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, true)
+	local oakTrunk = makePart(oak, "TrunkMain", Vector3.new(8.2, 1.9, 1.9), CFrame.new(0, 4.4, 0) * CFrame.Angles(0, 0, math.rad(90)), barkWarm, Enum.Material.Wood, Enum.PartType.Cylinder, true)
+	oak.PrimaryPart = oakTrunk
+	makePart(oak, "TrunkBranchL", Vector3.new(3.6, 0.95, 0.95), CFrame.new(-1.3, 6.8, 0.3) * CFrame.Angles(0, 0, math.rad(132)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, false)
+	makePart(oak, "TrunkBranchR", Vector3.new(3.2, 0.9, 0.9), CFrame.new(1.2, 7.2, -0.4) * CFrame.Angles(0, math.rad(25), math.rad(48)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, false)
+	makeEllipsoid(oak, "CanopyCore", Vector3.new(9.2, 7.2, 9.0), CFrame.new(0, 11.2, 0), Color3.fromRGB(72, 174, 58), Enum.Material.SmoothPlastic, false)
+	makeEllipsoid(oak, "CanopyLeft", Vector3.new(6.8, 5.8, 6.6), CFrame.new(-3.2, 9.8, 1.4), Color3.fromRGB(62, 158, 52), Enum.Material.SmoothPlastic, false)
+	makeEllipsoid(oak, "CanopyRight", Vector3.new(7.0, 5.8, 6.8), CFrame.new(3.1, 10.2, -1.2), Color3.fromRGB(84, 188, 66), Enum.Material.SmoothPlastic, false)
+	makeEllipsoid(oak, "CanopyBack", Vector3.new(6.4, 5.4, 6.2), CFrame.new(-0.8, 10.0, -3.0), Color3.fromRGB(58, 148, 50), Enum.Material.SmoothPlastic, false)
+	makeEllipsoid(oak, "CanopyCrown", Vector3.new(6.6, 4.8, 6.4), CFrame.new(0.6, 13.6, 0.8), Color3.fromRGB(108, 206, 78), Enum.Material.SmoothPlastic, false)
+	table.insert(templates, oak)
+
+	-- 2) Bright Honey-Lime Meadow Tree (broad cheerful layered canopy)
+	local lime = Instance.new("Model")
+	lime.Name = "FallbackMeadowTree"
+	makePart(lime, "TrunkBase", Vector3.new(2.0, 2.5, 2.5), CFrame.new(0, 1.0, 0) * CFrame.Angles(0, 0, math.rad(90)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, true)
+	local limeTrunk = makePart(lime, "TrunkMain", Vector3.new(7.6, 1.65, 1.65), CFrame.new(0.15, 4.2, 0) * CFrame.Angles(0, 0, math.rad(86)), barkWarm, Enum.Material.Wood, Enum.PartType.Cylinder, true)
+	lime.PrimaryPart = limeTrunk
+	makePart(lime, "TrunkBranch", Vector3.new(3.0, 0.85, 0.85), CFrame.new(1.1, 6.5, 0.6) * CFrame.Angles(0, math.rad(-20), math.rad(52)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, false)
+	makeEllipsoid(lime, "CanopyMain", Vector3.new(8.8, 6.4, 8.4), CFrame.new(0.3, 10.4, 0), Color3.fromRGB(92, 194, 68), Enum.Material.SmoothPlastic, false)
+	makeEllipsoid(lime, "CanopyFront", Vector3.new(6.2, 5.0, 5.8), CFrame.new(-2.4, 9.6, 2.2), Color3.fromRGB(116, 212, 82), Enum.Material.SmoothPlastic, false)
+	makeEllipsoid(lime, "CanopySide", Vector3.new(6.0, 5.2, 5.8), CFrame.new(3.0, 9.8, -1.6), Color3.fromRGB(76, 178, 58), Enum.Material.SmoothPlastic, false)
+	makeEllipsoid(lime, "CanopyTop", Vector3.new(6.0, 4.4, 5.6), CFrame.new(-0.2, 12.8, -0.4), Color3.fromRGB(132, 222, 92), Enum.Material.SmoothPlastic, false)
+	table.insert(templates, lime)
+
+	-- 3) Stylized Cartoon Spruce/Pine (4 overlapping tapered foliage tiers)
+	local pine = Instance.new("Model")
+	pine.Name = "FallbackPineTree"
+	makePart(pine, "TrunkBase", Vector3.new(2.0, 2.4, 2.4), CFrame.new(0, 1.0, 0) * CFrame.Angles(0, 0, math.rad(90)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, true)
+	local pineTrunk = makePart(pine, "TrunkMain", Vector3.new(9.0, 1.65, 1.65), CFrame.new(0, 4.6, 0) * CFrame.Angles(0, 0, math.rad(90)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, true)
+	pine.PrimaryPart = pineTrunk
+	local tiers = {
+		{ Y = 6.8, W = 9.4, H = 4.2, Col = Color3.fromRGB(40, 134, 62), Yaw = 0 },
+		{ Y = 9.4, W = 7.6, H = 4.0, Col = Color3.fromRGB(52, 154, 70), Yaw = 28 },
+		{ Y = 11.8, W = 5.6, H = 3.8, Col = Color3.fromRGB(68, 176, 80), Yaw = 56 },
+		{ Y = 14.0, W = 3.6, H = 3.4, Col = Color3.fromRGB(88, 196, 92), Yaw = 14 },
+	}
+	for ti, tr in tiers do
+		makeEllipsoid(pine, "CanopyTier" .. ti, Vector3.new(tr.W, tr.H, tr.W * 0.94), CFrame.new(0, tr.Y, 0) * CFrame.Angles(0, math.rad(tr.Yaw), 0), tr.Col, Enum.Material.SmoothPlastic, false)
 	end
-	local healthyTemplates: { Instance } = {}
-	for _, tpl in templates do
-		local ok, reason = isTreeTemplateHealthy(tpl)
-		if ok then
-			table.insert(healthyTemplates, tpl)
-			print(string.format("[BoomSquad] Tree template OK: '%s' (%s)", tpl.Name, reason))
-		else
-			warn(string.format("[BoomSquad] Skipped broken tree template '%s': %s", tpl.Name, reason))
+	makeEllipsoid(pine, "CanopyTip", Vector3.new(1.8, 2.4, 1.8), CFrame.new(0, 16.0, 0), Color3.fromRGB(108, 212, 102), Enum.Material.SmoothPlastic, false)
+	table.insert(templates, pine)
+
+	return templates
+end
+
+local function arrangeTemplateTrees(parent: Instance, baseOrigin: Vector3)
+	local templates: { Instance } = {}
+	local usingFallback = false
+	local tplFolder = getLobbyTemplatesFolder()
+
+	if tplFolder then
+		collectTemplatesRecursive(tplFolder, templates)
+		if #templates > 0 then
+			local healthyTemplates: { Instance } = {}
+			for _, tpl in templates do
+				local ok, reason = isTreeTemplateHealthy(tpl)
+				if ok then
+					table.insert(healthyTemplates, tpl)
+					print(string.format("[BoomSquad] Tree template OK: '%s' (%s)", tpl.Name, reason))
+				else
+					warn(string.format("[BoomSquad] Skipped broken tree template '%s': %s", tpl.Name, reason))
+				end
+			end
+			if #healthyTemplates > 0 then
+				templates = healthyTemplates
+			else
+				warn("[BoomSquad] WARNING: Every tree template failed health check — keeping originals so map isn't empty.")
+			end
+			local templateNames = {}
+			for _, tpl in templates do
+				table.insert(templateNames, tpl.Name)
+			end
+			print(string.format("[BoomSquad] Found %d tree template(s) in %s: %s", #templates, tplFolder:GetFullName(), table.concat(templateNames, ", ")))
+
+			-- During live Play mode, tuck the template folder into ServerStorage so originals don't sit on the map
+			if RunService:IsRunning() and tplFolder.Parent ~= ServerStorage then
+				tplFolder.Parent = ServerStorage
+			end
 		end
 	end
-	if #healthyTemplates > 0 then
-		templates = healthyTemplates
-	else
-		warn("[BoomSquad] WARNING: Every tree template failed health check — keeping originals so map isn't empty.")
-	end
-	local templateNames = {}
-	for _, tpl in templates do
-		table.insert(templateNames, tpl.Name)
-	end
-	print(string.format("[BoomSquad] Found %d tree template(s) in %s: %s", #templates, tplFolder:GetFullName(), table.concat(templateNames, ", ")))
 
-	-- During live Play mode, tuck the template folder into ServerStorage so originals don't sit on the map
-	if RunService:IsRunning() and tplFolder.Parent ~= ServerStorage then
-		tplFolder.Parent = ServerStorage
+	if #templates == 0 then
+		usingFallback = true
+		for _, fb in buildFallbackTreeTemplates() do
+			table.insert(templates, fb)
+		end
+		print(string.format("[BoomSquad] LobbyTemplates not found/empty — using %d built-in stylized meadow fallback trees", #templates))
 	end
 
 	local treeGroup = Instance.new("Folder")
@@ -3457,6 +3539,11 @@ local function arrangeTemplateTrees(parent: Instance, baseOrigin: Vector3)
 			end
 		end
 	end
+	if usingFallback then
+		for _, fb in templates do
+			fb:Destroy()
+		end
+	end
 	if totalApples > 0 then
 		print(string.format("[BoomSquad] Placed %d apples on trees + %d fallen apples underneath!", totalApples, totalFallen))
 	end
@@ -3489,7 +3576,7 @@ local function buildChampionPodium(parent: Instance, center: Vector3, yawDeg: nu
 
 	-- Twin Giant Boom Squad Slugger Bats dressed in real skins flanking the Champion Stage!
 	for _, s in { -1, 1 } do
-		buildGiantBatPost(m, baseCF * CFrame.new(s * 16.4, 0, 0.2), if s == -1 then "w_frost_grenade" else "w_obsidian", 0.95, s)
+		buildGiantBatPost(m, baseCF * CFrame.new(s * 16.4, 0, 0.2), if s == -1 then "xmas_northstar" else "kitsune_shrine", 0.95, s)
 	end
 
 	-- Floating golden simulator title
@@ -3802,7 +3889,7 @@ local function buildCenterSkinShowcase(parent: Instance, center: Vector3)
 	m.Parent = parent
 	local baseCF = CFrame.new(center)
 
-	local initAccent = Color3.fromRGB(98, 242, 255) -- w_galaxy signature cyan
+	local initAccent = Color3.fromRGB(86, 240, 255) -- cosmic_mecha signature plasma cyan
 	local initPrimary = Color3.fromRGB(142, 76, 255)
 
 	-- Clear 3D grass generously around the center showcase platform
@@ -3953,6 +4040,7 @@ function LobbyBuilder.build()
 	lobbyFolder = nil
 	table.clear(zonePads)
 	table.clear(queueLabels)
+	table.clear(pendingWeaponDisplays)
 
 	local folder = Instance.new("Folder")
 	folder.Name = "LobbyMap"
@@ -4062,6 +4150,40 @@ function LobbyBuilder.build()
 	buildMeadowAtmosphereFX(folder, baseOrigin)
 
 	spawnCF = CFrame.new(baseOrigin + Vector3.new(0, 3.2, 56), baseOrigin + Vector3.new(0, 3.2, -90))
+	-- Rebuild weapon displays with real Blender Skin v2 GLB meshes once WeaponMeshPreloader finishes!
+	if #pendingWeaponDisplays > 0 then
+		local capturedFolder = folder
+		local list = table.clone(pendingWeaponDisplays)
+		task.spawn(function()
+			while not (ReplicatedStorage:GetAttribute("WeaponMeshesReady") == true and ReplicatedStorage:GetAttribute("SkinMeshesReady") == true) do
+				if capturedFolder.Parent == nil then
+					return
+				end
+				task.wait(0.25)
+			end
+			if capturedFolder.Parent == nil then
+				return
+			end
+			local rebuilt = 0
+			for _, entry in list do
+				if entry.parent and entry.parent.Parent then
+					-- Read live post-ScaleTo/ground-seat CFrame & Scale from the existing model pivot before replacing!
+					local liveCF = if entry.pivot and entry.pivot.Parent then entry.pivot.CFrame else entry.model:GetPivot()
+					local liveScale = entry.scale
+					if entry.parent:IsA("Model") then
+						liveScale = entry.scale * entry.parent:GetScale()
+					end
+					if entry.model and entry.model.Parent then
+						entry.model:Destroy()
+					end
+					buildRealWeaponDisplay(entry.parent, liveCF, entry.weaponId, entry.skinId, liveScale, entry.isHero, true)
+					rebuilt += 1
+				end
+			end
+			print(string.format("[BoomSquad] Rebuilt %d Lobby Skin v2 weapon displays after preloader finished", rebuilt))
+		end)
+	end
+
 	print(string.format("[BoomSquad] LobbyMap built: %d children (%d trees, %d pastel flowers, surfaceY=%.2f) at %s", #folder:GetChildren(), treeCount, flowerCount, surfaceY, tostring(baseOrigin)))
 end
 
