@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local ProjectilePhysics = require(Shared:WaitForChild("ProjectilePhysics"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WeaponMeshData = require(Shared:WaitForChild("WeaponMeshData"))
 
@@ -27,150 +28,7 @@ export type UpdateCtx = {
 	terrainRayParams: RaycastParams,
 }
 
-type ProjSpec = {
-	originYOff: number,
-	spawnDist: number,
-	minSpeed: number,
-	maxSpeed: number,
-	minPower: number,
-	accelY: number,
-	radius: number,
-	speedScale: number?,
-	minVy: number?,
-	maxVy: number?,
-	fixedSignSpawn: boolean?,
-	signSpawnY: number?,
-}
-
--- 1:1 mirror of WeaponService.luau launch physics (with ZERO wind!)
-local PROJECTILE_SPECS: { [string]: ProjSpec } = {
-	Bazooka = {
-		originYOff = Config.MOVEMENT.BAZOOKA_OFFSET_Y,
-		spawnDist = 4.4,
-		minSpeed = Config.BAZOOKA.MIN_SPEED,
-		maxSpeed = Config.BAZOOKA.MAX_SPEED,
-		minPower = Config.BAZOOKA.MIN_POWER,
-		accelY = -Config.BAZOOKA.GRAVITY,
-		radius = Config.BAZOOKA.PROJECTILE_RADIUS,
-	},
-	HomingRocket = {
-		originYOff = Config.MOVEMENT.BAZOOKA_OFFSET_Y,
-		spawnDist = 4.5,
-		minSpeed = Config.HOMING_ROCKET.MIN_SPEED,
-		maxSpeed = Config.HOMING_ROCKET.MAX_SPEED,
-		minPower = Config.HOMING_ROCKET.MIN_POWER,
-		accelY = -Config.HOMING_ROCKET.GRAVITY,
-		radius = Config.HOMING_ROCKET.PROJECTILE_RADIUS,
-	},
-	SkyShell = {
-		originYOff = Config.MOVEMENT.BAZOOKA_OFFSET_Y,
-		spawnDist = 4.2,
-		minSpeed = Config.SKYSHELL.MIN_SPEED,
-		maxSpeed = Config.SKYSHELL.MAX_SPEED,
-		minPower = Config.SKYSHELL.MIN_POWER,
-		accelY = -Config.SKYSHELL.GRAVITY,
-		radius = Config.SKYSHELL.PROJECTILE_RADIUS,
-	},
-	TwinRocket = {
-		originYOff = Config.TWIN_ROCKET.ORIGIN_Y_OFF,
-		spawnDist = 4.4,
-		minSpeed = Config.TWIN_ROCKET.MIN_SPEED,
-		maxSpeed = Config.TWIN_ROCKET.MAX_SPEED,
-		minPower = Config.TWIN_ROCKET.MIN_POWER,
-		accelY = -Config.TWIN_ROCKET.GRAVITY,
-		radius = Config.TWIN_ROCKET.PROJECTILE_RADIUS,
-	},
-	DrillShell = {
-		originYOff = Config.MOVEMENT.BAZOOKA_OFFSET_Y,
-		spawnDist = 4.4,
-		minSpeed = Config.DRILL_SHELL.MIN_SPEED,
-		maxSpeed = Config.DRILL_SHELL.MAX_SPEED,
-		minPower = Config.DRILL_SHELL.MIN_POWER,
-		accelY = -Config.DRILL_SHELL.GRAVITY,
-		radius = Config.DRILL_SHELL.PROJECTILE_RADIUS,
-	},
-	Grenade = {
-		originYOff = 0.8,
-		spawnDist = 3.6,
-		minSpeed = Config.GRENADE.MIN_SPEED,
-		maxSpeed = Config.GRENADE.MAX_SPEED,
-		minPower = Config.GRENADE.MIN_POWER,
-		accelY = -Config.GRENADE.GRAVITY,
-		radius = Config.GRENADE.PROJECTILE_RADIUS,
-	},
-	ClusterBomb = {
-		originYOff = 0.8,
-		spawnDist = 3.6,
-		minSpeed = Config.CLUSTER_BOMB.MIN_SPEED,
-		maxSpeed = Config.CLUSTER_BOMB.MAX_SPEED,
-		minPower = Config.CLUSTER_BOMB.MIN_POWER,
-		accelY = -Config.CLUSTER_BOMB.GRAVITY,
-		radius = Config.CLUSTER_BOMB.PROJECTILE_RADIUS,
-	},
-	RubberBomb = {
-		originYOff = 0.8,
-		spawnDist = 3.6,
-		minSpeed = Config.RUBBER_BOMB.MIN_SPEED,
-		maxSpeed = Config.RUBBER_BOMB.MAX_SPEED,
-		minPower = Config.RUBBER_BOMB.MIN_POWER,
-		accelY = -Config.RUBBER_BOMB.GRAVITY,
-		radius = Config.RUBBER_BOMB.PROJECTILE_RADIUS,
-	},
-	StickyBomb = {
-		originYOff = 0.8,
-		spawnDist = 3.6,
-		minSpeed = Config.STICKY_BOMB.MIN_SPEED,
-		maxSpeed = Config.STICKY_BOMB.MAX_SPEED,
-		minPower = Config.STICKY_BOMB.MIN_POWER,
-		accelY = -Config.STICKY_BOMB.GRAVITY,
-		radius = Config.STICKY_BOMB.PROJECTILE_RADIUS,
-	},
-	MagnetBomb = {
-		originYOff = 0.8,
-		spawnDist = 3.6,
-		minSpeed = Config.MAGNET_BOMB.MIN_SPEED,
-		maxSpeed = Config.MAGNET_BOMB.MAX_SPEED,
-		minPower = Config.MAGNET_BOMB.MIN_POWER,
-		accelY = -Config.MAGNET_BOMB.GRAVITY,
-		radius = Config.MAGNET_BOMB.PROJECTILE_RADIUS,
-	},
-	RubberDuck = {
-		originYOff = 0.8,
-		spawnDist = 3.1,
-		minSpeed = Config.RUBBER_DUCK.MIN_SPEED,
-		maxSpeed = Config.RUBBER_DUCK.MAX_SPEED,
-		minPower = Config.RUBBER_DUCK.MIN_POWER,
-		accelY = -Config.RUBBER_DUCK.GRAVITY,
-		radius = Config.RUBBER_DUCK.PROJECTILE_RADIUS,
-		speedScale = 0.72,
-		minVy = 16,
-		fixedSignSpawn = true,
-		signSpawnY = 0.25,
-	},
-	PartyBalloon = {
-		originYOff = 1.4,
-		spawnDist = 3.4,
-		minSpeed = Config.PARTY_BALLOON.MIN_SPEED,
-		maxSpeed = Config.PARTY_BALLOON.MAX_SPEED,
-		minPower = Config.PARTY_BALLOON.MIN_POWER,
-		accelY = Config.PARTY_BALLOON.FLOAT_ACCEL,
-		radius = Config.PARTY_BALLOON.PROJECTILE_RADIUS,
-		maxVy = 24,
-	},
-	BouncyPig = {
-		originYOff = 1.2,
-		spawnDist = 3.2,
-		minSpeed = Config.BOUNCY_PIG.MIN_SPEED,
-		maxSpeed = Config.BOUNCY_PIG.MAX_SPEED,
-		minPower = Config.BOUNCY_PIG.MIN_POWER,
-		accelY = -Config.BOUNCY_PIG.GRAVITY,
-		radius = Config.BOUNCY_PIG.PROJECTILE_RADIUS,
-		speedScale = 0.72,
-		minVy = 20,
-		fixedSignSpawn = true,
-		signSpawnY = 0,
-	},
-}
+-- Single source of truth: launch specs live in ProjectilePhysics.luau (1:1 with WeaponService!)
 
 local function makeFXPart(parent: Instance, size: Vector3, color: Color3, mat: Enum.Material, shape: Enum.PartType, transparency: number): Part
 	local p = Instance.new("Part")
@@ -590,6 +448,19 @@ function AimReticle.create(fxFolder: Folder)
 	aaRayParams.IgnoreWater = true
 	aaRayParams.RespectCanCollide = true
 
+	-- Perspective parallax compensation: keeps arrows & landing rings on top of BoomIsland (Z=zFX)
+	-- while appearing at the EXACT screen-space pixel of the true Z=0 impact point at EVERY camera zoom!
+	local function compensateParallax(posXY: Vector3, zFX: number): (Vector3, number)
+		local cam = workspace.CurrentCamera
+		if not cam then
+			return Vector3.new(posXY.X, posXY.Y, zFX), 1
+		end
+		local camP = cam.CFrame.Position
+		local denom = math.max(1, camP.Z - Config.PLANE_Z)
+		local ratio = math.clamp((camP.Z - zFX) / denom, 0.25, 1.0)
+		return Vector3.new(camP.X + (posXY.X - camP.X) * ratio, camP.Y + (posXY.Y - camP.Y) * ratio, zFX), ratio
+	end
+
 	local function hideAimAssist()
 		for _, a in assistArrows do
 			a.top.Transparency = 1
@@ -602,10 +473,12 @@ function AimReticle.create(fxFolder: Folder)
 	end
 
 	local function placeTriangle(a: TriArrow, pos: Vector3, angleRad: number, col: Color3, transp: number, scale: number)
-		local lenX = 1.92 * scale
-		local halfH = 0.92 * scale
+		local drawPos, ratio = compensateParallax(pos, pos.Z)
+		local s = scale * ratio
+		local lenX = 1.92 * s
+		local halfH = 0.92 * s
 		local thickZ = 0.16
-		local baseCF = CFrame.new(pos.X, pos.Y, pos.Z) * CFrame.Angles(0, 0, angleRad)
+		local baseCF = CFrame.new(drawPos.X, drawPos.Y, drawPos.Z) * CFrame.Angles(0, 0, angleRad)
 
 		a.top.Size = Vector3.new(thickZ, halfH, lenX)
 		a.bot.Size = Vector3.new(thickZ, halfH, lenX)
@@ -618,16 +491,17 @@ function AimReticle.create(fxFolder: Folder)
 	end
 
 	local function placeMarker(m: TargetMarker, pos: Vector3, col: Color3, scale: number, now: number, phaseOff: number, transpAdd: number?)
+		local drawPos, ratio = compensateParallax(pos, pos.Z)
 		local slowPulse = 0.5 + 0.5 * math.sin(now * 2.4 + phaseOff)
-		local ringScale = scale * (0.94 + slowPulse * 0.14)
+		local ringScale = scale * ratio * (0.94 + slowPulse * 0.14)
 		local tAdd = transpAdd or 0
 		m.outer.Size = Vector3.new(0.16, 4.0 * ringScale, 4.0 * ringScale)
-		m.outer.CFrame = CFrame.new(pos.X, pos.Y, pos.Z) * CFrame.Angles(0, math.rad(90), 0)
+		m.outer.CFrame = CFrame.new(drawPos.X, drawPos.Y, drawPos.Z) * CFrame.Angles(0, math.rad(90), 0)
 		m.outer.Color = col
 		m.outer.Transparency = math.clamp(0.46 + (1 - slowPulse) * 0.20 + tAdd, 0.30, 0.88)
 
 		m.inner.Size = Vector3.new(0.20, 1.5 * ringScale, 1.5 * ringScale)
-		m.inner.CFrame = CFrame.new(pos.X, pos.Y, pos.Z + 0.03) * CFrame.Angles(0, math.rad(90), 0)
+		m.inner.CFrame = CFrame.new(drawPos.X, drawPos.Y, drawPos.Z + 0.03) * CFrame.Angles(0, math.rad(90), 0)
 		m.inner.Color = Color3.fromRGB(255, 252, 226)
 		m.inner.Transparency = math.clamp(0.36 + (1 - slowPulse) * 0.18 + tAdd, 0.24, 0.85)
 	end
@@ -641,6 +515,7 @@ function AimReticle.create(fxFolder: Folder)
 		endPos: Vector3,
 		endVel: Vector3,
 		impactPos: Vector3?,
+		firstLandPos: Vector3?,
 		impactIsWater: boolean,
 		splitAtApex: boolean,
 		hitGround: boolean,
@@ -656,17 +531,22 @@ function AimReticle.create(fxFolder: Folder)
 		checkApexSplit: boolean?,
 		homingTarget: Vector2?,
 		homingCfg: any?,
-		bounceOpts: { restitution: number, friction: number, settleVn: number?, settleVt: number?, minVn: number?, maxBounces: number, fuseTime: number? }?
+		bounceKind: ProjectilePhysics.BounceKind?,
+		opts: { maxBounces: number?, airFuse: number?, walkDir: number?, fuseStopsAtEnd: boolean? }?
 	): SimResult
-		local dt = aaCfg.STEP_DT
-		local totalTime = if bounceOpts and bounceOpts.fuseTime then math.min(maxTime, bounceOpts.fuseTime) else maxTime
-		local maxSteps = math.floor(totalTime / dt)
+		local dt = ProjectilePhysics.FIXED_DT
+		local maxSteps = math.floor(maxTime / dt + 0.0001)
 		local pos = startPos
 		local vel = startVel
 		local arcDist = 0
 		local elapsed = 0
+		local hopTimer = 0
 		local bounces = 0
 		local settled = false
+		local walkDir = (opts and opts.walkDir) or 1
+		local maxBounces = opts and opts.maxBounces
+		local airFuse = opts and opts.airFuse
+		local fuseStopsAtEnd = opts and opts.fuseStopsAtEnd == true
 
 		local xs: { number } = { pos.X }
 		local ys: { number } = { pos.Y }
@@ -674,73 +554,70 @@ function AimReticle.create(fxFolder: Folder)
 		local dists: { number } = { 0 }
 
 		local impactPos: Vector3? = nil
+		local firstLandPos: Vector3? = nil
 		local impactIsWater = false
 		local splitAtApex = false
 		local hitGround = false
+		local targetPos3 = if homingTarget then Vector3.new(homingTarget.X, homingTarget.Y, Config.PLANE_Z) else nil
 
 		for _ = 1, maxSteps do
 			elapsed += dt
+			hopTimer += dt
 			if settled then
 				break
 			end
 
-			local nextVy = vel.Y + accelY * dt
-			if maxVy then nextVy = math.min(maxVy, nextVy) end
-			vel = Vector3.new(vel.X, nextVy, 0)
-
-			-- Exact HomingRocket steering after BOOST_DELAY
-			if homingTarget and homingCfg and elapsed >= homingCfg.BOOST_DELAY then
-				local toTarget = Vector3.new(homingTarget.X - pos.X, homingTarget.Y - pos.Y, 0)
-				if toTarget.Magnitude <= homingCfg.ARRIVE_RADIUS then
+			-- Exact HomingRocket steering & speed ramp after BOOST_DELAY
+			if targetPos3 and homingCfg and elapsed >= homingCfg.BOOST_DELAY then
+				if (targetPos3 - pos).Magnitude <= homingCfg.ARRIVE_RADIUS then
 					impactPos = Vector3.new(pos.X, pos.Y, Config.PLANE_Z)
 					hitGround = true
 					break
 				end
-				if toTarget.Magnitude > 0.1 and vel.Magnitude > 0.1 then
-					local curAng = math.atan2(vel.Y, vel.X)
-					local tgtAng = math.atan2(toTarget.Y, toTarget.X)
-					local diff = math.atan2(math.sin(tgtAng - curAng), math.cos(tgtAng - curAng))
-					local maxStep = homingCfg.TURN_RATE * dt
-					local newAng = curAng + math.clamp(diff, -maxStep, maxStep)
-					vel = Vector3.new(math.cos(newAng), math.sin(newAng), 0) * homingCfg.CRUISE_SPEED
-				end
+				vel = ProjectilePhysics.stepHomingVelocity(vel, pos, targetPos3, dt, 0, homingCfg)
+			else
+				local nextVy = vel.Y + accelY * dt
+				if maxVy then nextVy = math.min(maxVy, nextVy) end
+				vel = Vector3.new(vel.X, nextVy, 0)
 			end
 
 			local step = vel * dt
 			local stepLen = step.Magnitude
-			if stepLen < 0.001 then break end
+			if stepLen < 0.0005 then
+				continue
+			end
 
 			local hit = workspace:Spherecast(pos, radius, step, aaRayParams)
 			if hit then
 				local hp = Vector3.new(hit.Position.X, hit.Position.Y, Config.PLANE_Z)
+				if not firstLandPos then
+					firstLandPos = hp
+				end
 				arcDist += Vector2.new(hp.X - pos.X, hp.Y - pos.Y).Magnitude
 				table.insert(xs, hp.X)
 				table.insert(ys, hp.Y)
 				table.insert(angs, math.atan2(vel.Y, vel.X))
 				table.insert(dists, arcDist)
 
-				if bounceOpts and bounces < bounceOpts.maxBounces then
-					local n = Vector3.new(hit.Normal.X, hit.Normal.Y, 0)
-					if n.Magnitude > 0.01 then
-						n = n.Unit
-						local ref = vel - 2 * vel:Dot(n) * n
-						local tang = Vector3.new(-n.Y, n.X, 0)
-						local vt = ref:Dot(tang) * bounceOpts.friction
-						local vnRaw = math.max(0, ref:Dot(n)) * bounceOpts.restitution
-						local vn = if bounceOpts.minVn then math.max(bounceOpts.minVn, math.abs(ref:Dot(n)) * bounceOpts.restitution) else vnRaw
-						pos = hp + n * (radius + 0.08)
-						bounces += 1
-						if (not bounceOpts.minVn) and bounceOpts.settleVn and bounceOpts.settleVt and vn < bounceOpts.settleVn and math.abs(vt) < bounceOpts.settleVt then
-							vel = Vector3.zero
-							settled = true
-							impactPos = pos
-							hitGround = true
-							break
-						else
-							vel = tang * vt + n * vn
-							continue
-						end
+				if bounceKind then
+					bounces += 1
+					if bounceKind == "sub" and ((maxBounces and bounces >= maxBounces) or (airFuse and elapsed >= airFuse)) then
+						pos = hp
+						impactPos = hp
+						hitGround = true
+						break
 					end
+					local np, nv, isSettled, newWalkDir, consumedHop = ProjectilePhysics.resolveBounce(
+						bounceKind, vel, hit.Normal, hit.Position, radius, walkDir, hopTimer > 0.35
+					)
+					pos, vel, settled, walkDir = np, nv, isSettled, newWalkDir
+					if consumedHop then hopTimer = 0 end
+					if settled then
+						impactPos = pos
+						hitGround = true
+						break
+					end
+					continue
 				end
 
 				pos = hp
@@ -768,7 +645,10 @@ function AimReticle.create(fxFolder: Folder)
 				break
 			end
 
-			if pos.Y > 150 or math.abs(pos.X) > Config.OCEAN_HALF_X then
+			if pos.Y > 220 or math.abs(pos.X) > Config.OCEAN_HALF_X then
+				if fuseStopsAtEnd then
+					impactPos = pos
+				end
 				break
 			end
 
@@ -785,7 +665,7 @@ function AimReticle.create(fxFolder: Folder)
 			end
 		end
 
-		if bounceOpts and bounceOpts.fuseTime and not impactPos then
+		if (bounceKind or fuseStopsAtEnd) and not impactPos then
 			impactPos = pos
 		end
 
@@ -798,6 +678,7 @@ function AimReticle.create(fxFolder: Folder)
 			endPos = pos,
 			endVel = vel,
 			impactPos = impactPos,
+			firstLandPos = firstLandPos,
 			impactIsWater = impactIsWater,
 			splitAtApex = splitAtApex,
 			hitGround = hitGround,
@@ -809,7 +690,7 @@ function AimReticle.create(fxFolder: Folder)
 		if not ctx.aimAssistEnabled or not ctx.isCharging then
 			return
 		end
-		local spec = PROJECTILE_SPECS[ctx.weapon]
+		local spec = ProjectilePhysics.getSpec(ctx.weapon)
 		if not spec then
 			return
 		end
@@ -825,7 +706,6 @@ function AimReticle.create(fxFolder: Folder)
 		dir = dir.Unit
 		local origin = Vector3.new(ctx.hrpPos.X, ctx.hrpPos.Y + spec.originYOff, Config.PLANE_Z)
 		local pwr = math.clamp(ctx.chargePower, spec.minPower, 1)
-		local speed = spec.minSpeed + (spec.maxSpeed - spec.minSpeed) * pwr
 		local zFX = Config.PLANE_Z + aaCfg.Z_OFFSET
 		local softCol = baseCol:Lerp(Color3.fromRGB(255, 248, 200), 0.62)
 		local waterCol = Color3.fromRGB(118, 222, 255)
@@ -837,7 +717,7 @@ function AimReticle.create(fxFolder: Folder)
 		local function emitChain(sim: SimResult, skipDist: number, maxBudget: number, colTint: Color3, scaleMul: number, transpAdd: number, phaseShift: number, trimEnd: number?)
 			local n = #sim.xs
 			if n < 2 or maxBudget <= 0 then return end
-			local endDist = sim.arcDist - (trimEnd or (if sim.impactPos then 2.6 else 0.5))
+			local endDist = sim.arcDist - (trimEnd or (if sim.impactPos then 1.6 else 0.4))
 			local span = endDist - skipDist
 			if span < 0.4 then return end
 			local spacing = math.max(aaCfg.ARROW_SPACING * (0.86 + 0.14 * scaleMul), span / maxBudget)
@@ -873,31 +753,15 @@ function AimReticle.create(fxFolder: Folder)
 		end
 
 		local function resolveMuzzle(spawnDir: Vector2): (Vector3, RaycastResult?)
-			local hit = workspace:Spherecast(origin, math.max(0.35, spec.radius * 0.85), Vector3.new(spawnDir.X, spawnDir.Y, 0) * spec.spawnDist, ctx.terrainRayParams)
-			if hit then
-				return Vector3.new(hit.Position.X + hit.Normal.X * (spec.radius + 0.08), hit.Position.Y + hit.Normal.Y * (spec.radius + 0.08), Config.PLANE_Z), hit
-			end
-			return origin + Vector3.new(spawnDir.X, spawnDir.Y, 0) * spec.spawnDist, nil
+			return ProjectilePhysics.resolveSpawnPos(origin, spawnDir, spec.spawnDist, spec.radius, ctx.terrainRayParams)
 		end
 
 		local wName = ctx.weapon
 		if wName == "TwinRocket" then
-			-- Draw BOTH exact converging/crossing rocket arcs (1:1 mirror of WeaponService!)
-			local cfg = Config.TWIN_ROCKET
-			local baseAng = math.atan2(dir.Y, dir.X)
-			local perp = Vector2.new(-dir.Y, dir.X)
+			local speed = ProjectilePhysics.getLaunchSpeed(spec, pwr)
 			local budgetEach = math.floor(aaCfg.MAX_ARROWS / 2)
 			for idx, side in { -1, 1 } do
-				local ang = baseAng - side * math.rad(cfg.CONVERGE_DEG)
-				local d2 = Vector2.new(math.cos(ang), math.sin(ang))
-				local sideHit = workspace:Spherecast(origin, math.max(0.35, spec.radius * 0.85), Vector3.new(perp.X * side, perp.Y * side, 0) * cfg.OFFSET_PERP, ctx.terrainRayParams)
-				local sideBase = if sideHit
-					then Vector3.new(sideHit.Position.X + sideHit.Normal.X * (spec.radius + 0.08), sideHit.Position.Y + sideHit.Normal.Y * (spec.radius + 0.08), Config.PLANE_Z)
-					else origin + Vector3.new(perp.X * side, perp.Y * side, 0) * cfg.OFFSET_PERP
-				local mHit = workspace:Spherecast(sideBase, math.max(0.35, spec.radius * 0.85), Vector3.new(d2.X, d2.Y, 0) * spec.spawnDist, ctx.terrainRayParams)
-				local startPos = if mHit
-					then Vector3.new(mHit.Position.X + mHit.Normal.X * (spec.radius + 0.08), mHit.Position.Y + mHit.Normal.Y * (spec.radius + 0.08), Config.PLANE_Z)
-					else sideBase + Vector3.new(d2.X, d2.Y, 0) * spec.spawnDist
+				local startPos, d2, mHit = ProjectilePhysics.getTwinRocketBranch(origin, dir, side, ctx.terrainRayParams)
 				if mHit then
 					emitMarker(mHit.Position, hitCol, 0.85, idx * 1.2)
 				else
@@ -910,7 +774,7 @@ function AimReticle.create(fxFolder: Folder)
 				end
 			end
 		elseif wName == "SkyShell" then
-			-- Main launch arc -> Apex Split Marker -> 3 Exact Diving Mortar Branches!
+			local initVel = ProjectilePhysics.computeInitialVelocity(spec, dir, pwr)
 			local startPos, mHit = resolveMuzzle(dir)
 			local splitPos: Vector3
 			local splitVel: Vector3
@@ -918,7 +782,7 @@ function AimReticle.create(fxFolder: Folder)
 				splitPos = mHit.Position
 				splitVel = Vector3.zero
 			else
-				local mainSim = simulateBallistic(startPos, Vector3.new(dir.X * speed, dir.Y * speed, 0), spec.accelY, spec.radius, aaCfg.MAX_SIM_TIME, nil, true, nil, nil, nil)
+				local mainSim = simulateBallistic(startPos, initVel, spec.accelY, spec.radius, aaCfg.MAX_SIM_TIME, nil, true, nil, nil, nil)
 				local skipD = Vector2.new(chPos.X - startPos.X, chPos.Y - startPos.Y).Magnitude + 0.35
 				emitChain(mainSim, skipD, 16, softCol, 0.96, 0, 0, 1.2)
 				splitPos = mainSim.endPos
@@ -929,32 +793,29 @@ function AimReticle.create(fxFolder: Folder)
 			local subG = spec.accelY * 1.15
 			local offsets = { -16, 0, 16 }
 			for idx, vxOff in offsets do
-				local sStart = splitPos + Vector3.new(vxOff * 0.08, -0.5, 0)
+				local sStart = if mHit then splitPos + Vector3.new(vxOff * 0.04, 0.4, 0) else splitPos + Vector3.new(vxOff * 0.08, -0.5, 0)
 				local sVel = if mHit then Vector3.new(vxOff, 18, 0) else Vector3.new(splitVel.X * 0.25 + vxOff, -26, 0)
-				local subSim = simulateBallistic(sStart, sVel, subG, spec.radius, 3.2, nil, false, nil, nil, nil)
-				emitChain(subSim, 1.8, 12, subCol, 0.78, 0.08, 0.8 + idx * 0.25)
+				local subSim = simulateBallistic(sStart, sVel, subG, ProjectilePhysics.SUB_RADIUS, 3.8, nil, false, nil, nil, "sub", {
+					maxBounces = ProjectilePhysics.SUB_MAX_BOUNCES,
+					airFuse = 3.8 * 0.65,
+				})
+				emitChain(subSim, 1.8, 16, subCol, 0.78, 0.08, 0.8 + idx * 0.25)
 				if subSim.impactPos then
 					emitMarker(subSim.impactPos, if subSim.impactIsWater then waterCol else Color3.fromRGB(196, 128, 255), 0.76, idx * 0.7)
 				end
 			end
 		elseif wName == "ClusterBomb" then
-			-- Throw + Bounce to Fuse -> Burst Marker -> 5 Exact Radial Bomblet Fan Arcs!
 			local cfg = Config.CLUSTER_BOMB
 			local startPos, mHit = resolveMuzzle(dir)
-			local initVel = Vector3.new(dir.X * speed, dir.Y * speed, 0)
+			local initVel = ProjectilePhysics.computeInitialVelocity(spec, dir, pwr)
 			if mHit then
-				initVel = Vector3.new(initVel.X * 0.3, math.max(8, math.abs(initVel.Y) * cfg.BOUNCE_RESTITUTION * 0.4), 0)
+				initVel = ProjectilePhysics.computeMuzzleHitVelocity("cluster", initVel)
 			end
-			local mainSim = simulateBallistic(startPos, initVel, spec.accelY, spec.radius, cfg.FUSE_SECONDS, nil, false, nil, nil, {
-				restitution = cfg.BOUNCE_RESTITUTION,
-				friction = cfg.BOUNCE_FRICTION,
-				settleVn = cfg.SETTLE_VN,
-				settleVt = cfg.SETTLE_VT,
-				maxBounces = 3,
-				fuseTime = cfg.FUSE_SECONDS,
+			local mainSim = simulateBallistic(startPos, initVel, spec.accelY, spec.radius, cfg.FUSE_SECONDS, nil, false, nil, nil, "cluster", {
+				fuseStopsAtEnd = true,
 			})
 			local skipD = Vector2.new(chPos.X - startPos.X, chPos.Y - startPos.Y).Magnitude + 0.35
-			emitChain(mainSim, skipD, 16, softCol, 0.96, 0, 0, 1.4)
+			emitChain(mainSim, skipD, 20, softCol, 0.96, 0, 0, 1.4)
 			local burstPos = mainSim.endPos
 			emitMarker(burstPos, hitCol, 0.92, 0.2)
 			if not mainSim.impactIsWater then
@@ -963,26 +824,29 @@ function AimReticle.create(fxFolder: Folder)
 					local frac = (i - 1) / (cfg.CLUSTER_COUNT - 1)
 					local ang = math.rad(48 + frac * 84)
 					local spd = 28 + (i % 2) * 8
-					local subSim = simulateBallistic(burstPos + Vector3.new(0, 1.2, 0), Vector3.new(math.cos(ang) * spd, math.sin(ang) * spd, 0), -cfg.GRAVITY * 0.9, spec.radius * 0.7, 2.2, nil, false, nil, nil, nil)
-					emitChain(subSim, 2.0, 8, fanCol, 0.70, 0.10, 0.7 + i * 0.2)
+					local subSim = simulateBallistic(burstPos + Vector3.new(0, 1.2, 0), Vector3.new(math.cos(ang) * spd, math.sin(ang) * spd, 0), -cfg.GRAVITY * 0.9, ProjectilePhysics.SUB_RADIUS, 2.8, nil, false, nil, nil, "sub", {
+						maxBounces = ProjectilePhysics.SUB_MAX_BOUNCES,
+						airFuse = 2.8 * 0.65,
+					})
+					emitChain(subSim, 2.0, 10, fanCol, 0.70, 0.10, 0.7 + i * 0.2)
 					if subSim.impactPos then
 						emitMarker(subSim.impactPos, if subSim.impactIsWater then waterCol else Color3.fromRGB(255, 168, 72), 0.62, i * 0.5, 0.08)
 					end
 				end
 			end
 		elseif wName == "DrillShell" then
-			-- Flight arc -> Terrain Entry dot -> Straight Underground Drill Line -> Final Explosion Circle!
 			local cfg = Config.DRILL_SHELL
 			local startPos, mHit = resolveMuzzle(dir)
+			local initVel = ProjectilePhysics.computeInitialVelocity(spec, dir, pwr)
 			local entryPos: Vector3
 			local drillDir: Vector3
 			if mHit then
-				entryPos = mHit.Position
-				drillDir = Vector3.new(dir.X, dir.Y, 0).Unit
+				entryPos = Vector3.new(mHit.Position.X, mHit.Position.Y, Config.PLANE_Z)
+				drillDir = initVel.Unit
 			else
-				local flightSim = simulateBallistic(startPos, Vector3.new(dir.X * speed, dir.Y * speed, 0), spec.accelY, spec.radius, aaCfg.MAX_SIM_TIME, nil, false, nil, nil, nil)
+				local flightSim = simulateBallistic(startPos, initVel, spec.accelY, spec.radius, aaCfg.MAX_SIM_TIME, nil, false, nil, nil, nil)
 				local skipD = Vector2.new(chPos.X - startPos.X, chPos.Y - startPos.Y).Magnitude + 0.35
-				emitChain(flightSim, skipD, 24, softCol, 0.96, 0, 0, 1.2)
+				emitChain(flightSim, skipD, 26, softCol, 0.96, 0, 0, 1.2)
 				if not flightSim.hitGround then
 					if flightSim.impactPos then
 						emitMarker(flightSim.impactPos, waterCol, 0.95, 0)
@@ -993,7 +857,7 @@ function AimReticle.create(fxFolder: Folder)
 				drillDir = if flightSim.endVel.Magnitude > 0.1 then flightSim.endVel.Unit else Vector3.new(dir.X, dir.Y, 0).Unit
 			end
 			emitMarker(entryPos, Color3.fromRGB(255, 224, 128), 0.58, 0.4, 0.12)
-			local drillLen = 26 * cfg.DRILL_DURATION
+			local drillLen = ProjectilePhysics.DRILL_SPEED * cfg.DRILL_DURATION
 			local drillEnd = entryPos + drillDir * drillLen
 			local dAng = math.atan2(drillDir.Y, drillDir.X)
 			local drillSim: SimResult = {
@@ -1003,82 +867,77 @@ function AimReticle.create(fxFolder: Folder)
 				dists = { 0, drillLen },
 				arcDist = drillLen,
 				endPos = drillEnd,
-				endVel = drillDir * 26,
+				endVel = drillDir * ProjectilePhysics.DRILL_SPEED,
 				impactPos = drillEnd,
+				firstLandPos = entryPos,
 				impactIsWater = drillEnd.Y <= Config.WATER_TOP_Y,
 				splitAtApex = false,
 				hitGround = true,
 			}
-			emitChain(drillSim, 2.2, 6, Color3.fromRGB(255, 198, 76), 0.80, 0.04, 1.0, 1.8)
+			emitChain(drillSim, 2.2, 6, Color3.fromRGB(255, 198, 76), 0.80, 0.04, 1.0, 1.6)
 			emitMarker(drillEnd, hitCol, 1.02, 0.8)
-		elseif wName == "RubberBomb" then
-			-- Multi-bounce super bouncy preview (up to 4 rebounds or 4.0s fuse!)
-			local cfg = Config.RUBBER_BOMB
+		elseif wName == "RubberBomb" or wName == "Grenade" or wName == "MagnetBomb" then
+			local bKind = spec.bounceKind :: ProjectilePhysics.BounceKind
 			local startPos, mHit = resolveMuzzle(dir)
-			local initVel = Vector3.new(dir.X * speed, dir.Y * speed, 0)
+			local initVel = ProjectilePhysics.computeInitialVelocity(spec, dir, pwr)
 			if mHit then
-				initVel = Vector3.new(initVel.X * 0.3, math.max(12, math.abs(initVel.Y) * cfg.BOUNCE_RESTITUTION * 0.45), 0)
+				initVel = ProjectilePhysics.computeMuzzleHitVelocity(bKind, initVel)
 			end
-			local sim = simulateBallistic(startPos, initVel, spec.accelY, spec.radius, cfg.FUSE_SECONDS, nil, false, nil, nil, {
-				restitution = cfg.BOUNCE_RESTITUTION,
-				friction = cfg.BOUNCE_FRICTION,
-				minVn = 18,
-				maxBounces = 4,
-				fuseTime = cfg.FUSE_SECONDS,
+			local fuseT = spec.fuseTime or aaCfg.MAX_SIM_TIME
+			local sim = simulateBallistic(startPos, initVel, spec.accelY, spec.radius, fuseT, nil, false, nil, nil, bKind, {
+				fuseStopsAtEnd = true,
 			})
 			local skipD = Vector2.new(chPos.X - startPos.X, chPos.Y - startPos.Y).Magnitude + 0.35
-			emitChain(sim, skipD, 38, softCol, 0.92, 0.02, 0)
+			local arrowBudget = if wName == "RubberBomb" then 54 else 32
+			emitChain(sim, skipD, arrowBudget, softCol, 0.92, 0.01, 0)
 			if sim.impactPos then
 				emitMarker(sim.impactPos, if sim.impactIsWater then waterCol else hitCol, 0.96, 0)
 			end
-		elseif wName == "Grenade" or wName == "MagnetBomb" then
-			-- Accurate throw + bounce preview to settle or fuse!
-			local cfg = if wName == "Grenade" then Config.GRENADE else Config.MAGNET_BOMB
-			local startPos, mHit = resolveMuzzle(dir)
-			local initVel = Vector3.new(dir.X * speed, dir.Y * speed, 0)
-			if mHit then
-				initVel = Vector3.new(initVel.X * 0.3, math.max(8, math.abs(initVel.Y) * cfg.BOUNCE_RESTITUTION * 0.45), 0)
-			end
-			local sim = simulateBallistic(startPos, initVel, spec.accelY, spec.radius, cfg.FUSE_SECONDS, nil, false, nil, nil, {
-				restitution = cfg.BOUNCE_RESTITUTION,
-				friction = if wName == "Grenade" then Config.GRENADE.BOUNCE_FRICTION else 0.72,
-				settleVn = if wName == "Grenade" then Config.GRENADE.SETTLE_VN else 10,
-				settleVt = if wName == "Grenade" then Config.GRENADE.SETTLE_VT else 8,
-				maxBounces = 3,
-				fuseTime = cfg.FUSE_SECONDS,
+		elseif wName == "RubberDuck" or wName == "BouncyPig" then
+			local bKind = spec.bounceKind :: ProjectilePhysics.BounceKind
+			local sign = if dir.X >= 0 then 1 else -1
+			local startPos = resolveMuzzle(ProjectilePhysics.getSpawnDir(spec, dir))
+			local initVel = ProjectilePhysics.computeInitialVelocity(spec, dir, pwr)
+			local fuseT = spec.fuseTime or aaCfg.MAX_SIM_TIME
+			local sim = simulateBallistic(startPos, initVel, spec.accelY, spec.radius, fuseT, nil, false, nil, nil, bKind, {
+				walkDir = sign,
+				fuseStopsAtEnd = true,
 			})
 			local skipD = Vector2.new(chPos.X - startPos.X, chPos.Y - startPos.Y).Magnitude + 0.35
-			emitChain(sim, skipD, 28, softCol, 0.94, 0, 0)
+			emitChain(sim, skipD, 42, softCol, 0.88, 0.02, 0)
+			if sim.firstLandPos and (sim.firstLandPos - (sim.impactPos or sim.firstLandPos)).Magnitude > 6 then
+				emitMarker(sim.firstLandPos, Color3.fromRGB(255, 224, 128), 0.56, 0.4, 0.14)
+			end
 			if sim.impactPos then
 				emitMarker(sim.impactPos, if sim.impactIsWater then waterCol else hitCol, 0.96, 0)
 			end
 		elseif wName == "HomingRocket" then
-			-- Exact 0.45s launch arc, then bends smoothly into locked target!
 			local startPos, mHit = resolveMuzzle(dir)
 			if mHit then
 				emitMarker(mHit.Position, hitCol, 0.95, 0)
 			else
-				local sim = simulateBallistic(startPos, Vector3.new(dir.X * speed, dir.Y * speed, 0), spec.accelY, spec.radius, aaCfg.MAX_SIM_TIME, nil, false, ctx.homingTargetPos, Config.HOMING_ROCKET, nil)
-				emitChain(sim, 2.5, 28, Color3.fromRGB(168, 236, 255), 0.94, 0, 0)
+				local initVel = ProjectilePhysics.computeInitialVelocity(spec, dir, pwr)
+				local sim = simulateBallistic(startPos, initVel, spec.accelY, spec.radius, Config.HOMING_ROCKET.MAX_LIFETIME, nil, false, ctx.homingTargetPos, Config.HOMING_ROCKET, nil)
+				emitChain(sim, 2.5, 32, Color3.fromRGB(168, 236, 255), 0.94, 0, 0)
 				if sim.impactPos then
 					emitMarker(sim.impactPos, if sim.impactIsWater then waterCol else Color3.fromRGB(118, 224, 255), 0.94, 0)
 				end
 			end
 		else
-			-- Single clean trajectory: Bazooka, StickyBomb, RubberDuck, PartyBalloon, BouncyPig
-			local spawnDir = if spec.fixedSignSpawn
-				then Vector2.new(if dir.X >= 0 then 1 else -1, spec.signSpawnY or 0).Unit
-				else dir
+			-- Bazooka, StickyBomb, PartyBalloon (all exact via ProjectilePhysics!)
+			local spawnDir = ProjectilePhysics.getSpawnDir(spec, dir)
 			local startPos, mHit = resolveMuzzle(spawnDir)
 			if mHit then
 				emitMarker(mHit.Position, hitCol, 0.95, 0)
 			else
-				local sc = spec.speedScale or 1
-				local vy = dir.Y * speed * sc
-				if spec.minVy then vy = math.max(spec.minVy, vy) end
-				local sim = simulateBallistic(startPos, Vector3.new(dir.X * speed * sc, vy, 0), spec.accelY, spec.radius, aaCfg.MAX_SIM_TIME, spec.maxVy, false, nil, nil, nil)
+				local initVel = ProjectilePhysics.computeInitialVelocity(spec, dir, pwr)
+				local maxT = spec.fuseTime or aaCfg.MAX_SIM_TIME
+				local fuseStops = spec.fuseTime ~= nil
+				local sim = simulateBallistic(startPos, initVel, spec.accelY, spec.radius, maxT, spec.maxVy, false, nil, nil, nil, {
+					fuseStopsAtEnd = fuseStops,
+				})
 				local skipD = Vector2.new(chPos.X - startPos.X, chPos.Y - startPos.Y).Magnitude + 0.35
-				emitChain(sim, skipD, 30, softCol, 0.96, 0, 0)
+				emitChain(sim, skipD, 34, softCol, 0.96, 0, 0)
 				if sim.impactPos then
 					emitMarker(sim.impactPos, if sim.impactIsWater then waterCol else hitCol, 0.98, 0)
 				end

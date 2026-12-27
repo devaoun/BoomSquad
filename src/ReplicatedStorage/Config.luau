@@ -13,12 +13,12 @@ Config.MAP_LABEL = "ห้องซ้อม"
 -- Draws directional guide arrows from crosshair to zero-wind landing spot while charging projectile weapons.
 Config.AIM_ASSIST = {
 	ENABLED_BY_DEFAULT = true,
-	STEP_DT = 0.04,
-	MAX_SIM_TIME = 4.2,
-	MAX_ARROWS = 60,
-	MAX_MARKERS = 6,
+	STEP_DT = 1 / 60,
+	MAX_SIM_TIME = 4.5,
+	MAX_ARROWS = 76,
+	MAX_MARKERS = 8,
 	ARROW_SPACING = 5.0,
-	Z_OFFSET = 4.35,
+	Z_OFFSET = 4.55,
 	PRICE_COINS = 1500,
 	PRICE_ROBUX = 79,
 }
