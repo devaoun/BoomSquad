@@ -302,10 +302,10 @@ UITheme.ArsenalCategories = {
 	},
 	{
 		Key = "F5",
-		Title = "ถล่มพื้นที่",
+		Title = "อัลติ",
 		Items = {
 			{ Id = "AirDrop", Label = "ฝนระเบิด", Icon = "✈", Color = Color3.fromRGB(240, 88, 82), Ammo = "∞", Desc = "ชี้จุดแล้วคลิก เรียกเครื่องบินทิ้ง 5 ลูก!", Unlocked = true },
-			{ Id = "FireRain", Label = "ทะเลเพลิง", Icon = "🔥", Color = Color3.fromRGB(255, 128, 36), Ammo = "∞", Desc = "แตกเป็นไฟ 7 จุด + หลุมไฟเผา 10/วิ · ติดเผาไหม้!", Unlocked = true },
+			{ Id = "FireRain", Label = "ทะเลเพลิง", Icon = "🔥", Color = Color3.fromRGB(255, 128, 36), Ammo = "∞", Desc = "ชี้จุดแล้วคลิก! ฝนไฟ 7 จุด + หลุมไฟเผา 10/วิ · ติดเผาไหม้!", Unlocked = true },
 			{ Id = "MeteorRain", Label = "ฝนอุกกาบาต", Icon = "🌠", Color = Color3.fromRGB(255, 92, 52), Ammo = "∞", Desc = "อุกกาบาต 6 ลูก + หลุมไฟเผา 8/วิ · ติดเผาไหม้!", Unlocked = true },
 			{ Id = "IceStorm", Label = "พายุน้ำแข็ง", Icon = "❄", Color = Color3.fromRGB(112, 218, 255), Ammo = "∞", Desc = "ลูกเห็บน้ำแข็ง 6 ก้อนซัดกระเด็น!", Unlocked = true },
 			{ Id = "ThunderBolt", Label = "สายฟ้าฟาด", Icon = "⚡", Color = Color3.fromRGB(255, 240, 88), Ammo = "∞", Desc = "ฟาดฟ้าผ่าทันที + หลุมไหม้เผา 6/วิ · ติดเผาไหม้!", Unlocked = true },
@@ -322,6 +322,29 @@ UITheme.ArsenalCategories = {
 			{ Id = "MedCrate", Label = "กล่องพยาบาล", Icon = "➕", Color = Color3.fromRGB(78, 232, 148), Ammo = "∞", Desc = "ฟื้นเลือดตัวเอง +30 HP ทันที!", Unlocked = true },
 		},
 	},
+}
+
+-- Special-effect corner badge tags per weapon (single source of truth for ArsenalPanel!)
+-- Priority tags requested: "burn" (มีไฟ), "dig" (ขุด/เจาะ), "move" (เคลื่อนที่) + extra special effects
+UITheme.WeaponEffectTags = {
+	HomingRocket = { "homing" },
+	SkyShell = { "split" },
+	TwinRocket = { "split" },
+	DrillShell = { "dig" },
+	ClusterBomb = { "split" },
+	StickyBomb = { "stick" },
+	MagnetBomb = { "pull" },
+	Shovel = { "dig" },
+	WindFan = { "push" },
+	TurboChicken = { "homing" },
+	FireRain = { "burn" },
+	MeteorRain = { "burn" },
+	IceStorm = { "ice" },
+	ThunderBolt = { "burn", "bolt" },
+	Grapple = { "move" },
+	JetBooster = { "move" },
+	WarpPad = { "move" },
+	MedCrate = { "heal" },
 }
 
 function UITheme.addCorner(parent: Instance, radius: UDim): UICorner

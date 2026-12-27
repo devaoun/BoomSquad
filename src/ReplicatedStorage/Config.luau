@@ -9,6 +9,20 @@ Config.DEV_UNLOCK_ALL = true
 -- Current map label (practice room while developing / solo testing)
 Config.MAP_LABEL = "ห้องซ้อม"
 
+-- Aim Assist / Trajectory Guide (purchasable later; enabled by default for testing!)
+-- Draws directional guide arrows from crosshair to zero-wind landing spot while charging projectile weapons.
+Config.AIM_ASSIST = {
+	ENABLED_BY_DEFAULT = true,
+	STEP_DT = 0.04,
+	MAX_SIM_TIME = 4.2,
+	MAX_ARROWS = 60,
+	MAX_MARKERS = 6,
+	ARROW_SPACING = 5.0,
+	Z_OFFSET = 4.35,
+	PRICE_COINS = 1500,
+	PRICE_ROBUX = 79,
+}
+
 -- Burn Status Effect (applied ONLY by incendiary weapons & their burning craters!)
 Config.BURN_STATUS = {
 	TICK_INTERVAL = 0.5,
@@ -24,53 +38,61 @@ Config.USE_FALLBACK_AVATAR = false
 -- 2.5D Diorama Plane & Camera (Low FOV = crisp flat Worms-style side view!)
 Config.PLANE_Z = 0
 Config.CAMERA_FOV = 34
-Config.CAMERA_Z = 128
+Config.CAMERA_Z = 134
 Config.CAMERA_MIN_Z = 72
-Config.CAMERA_MAX_Z = 185
+Config.CAMERA_MAX_Z = 240
 Config.CAMERA_OFFSET_Y = 6
 Config.CAMERA_ROCKET_HOLD = 0.85
 
 -- Island & Water Bounds (World studs; 8 = crisp 2-voxel-thick Worms-style slab!)
-Config.ISLAND_HALF_WIDTH = 74
+Config.ISLAND_HALF_WIDTH = 122
 Config.ISLAND_THICKNESS_Z = 8
 Config.WATER_TOP_Y = -22
 Config.WATER_DEATH_Y = -21.5
 Config.SPAWN_Y = 28
 
 -- Snapshot region in world studs (used by CopyRegion / PasteRegion)
-Config.RESET_REGION_MIN = Vector3.new(-128, -56, -32)
-Config.RESET_REGION_MAX = Vector3.new(128, 72, 32)
+Config.RESET_REGION_MIN = Vector3.new(-180, -56, -32)
+Config.RESET_REGION_MAX = Vector3.new(180, 72, 32)
 
 -- Water ocean slab
-Config.OCEAN_HALF_X = 320
-Config.OCEAN_HALF_Z = 180
+Config.OCEAN_HALF_X = 420
+Config.OCEAN_HALF_Z = 200
 Config.OCEAN_BOTTOM_Y = -42
 
 -- Classic Worms Wind (affects Bazooka horizontally + drifting clouds/specks)
 Config.WIND = {
 	ENABLED = true,
 	MAX_ACCEL = 22, -- studs/s^2
+	ALLOW_PRACTICE_CONTROL = true, -- allows manual wind adjustment in practice room
+	LEVEL_ACCELS = {
+		[0] = 0,
+		[1] = 4.0,
+		[2] = 9.5,
+		[3] = 15.0,
+		[4] = 21.0,
+	},
 }
 
--- Belly-Crawl Inchworm Movement (Avatar lies flat & crawls slowly like a worm!)
+-- Belly-Crawl Inchworm Movement (Avatar lies chest-flat on the ground & army-crawls!)
 Config.MOVEMENT = {
-	BASE_WALK_SPEED = 3.6,
-	COIL_SPEED = 0.8,
-	SURGE_SPEED = 7.8,
-	CYCLE_HZ = 2.4,
+	BASE_WALK_SPEED = 3.8,
+	COIL_SPEED = 1.4,
+	SURGE_SPEED = 7.6,
+	CYCLE_HZ = 2.6,
 	JUMP_POWER = 0, -- replaced by hold-to-charge forward leap
-	BELLY_Y_OFFSET = -0.82,
-	ARCH_Y_AMP = 0.55,
-	IDLE_PITCH_DEG = 74,
-	CRAWL_PITCH_AMP_DEG = 14,
-	HEAD_LIFT_DEG = 64,
-	SQUISH_ANIM_SPEED = 0.28,
-	BAZOOKA_OFFSET_Y = 0.55,
+	BELLY_Y_OFFSET = -2.38, -- fallback offset (dynamically computed per-avatar from HipHeight so chest touches grass!)
+	ARCH_Y_AMP = 0.14,
+	IDLE_PITCH_DEG = 85,
+	CRAWL_PITCH_AMP_DEG = 3,
+	HEAD_LIFT_DEG = 66,
+	SQUISH_ANIM_SPEED = 0.12,
+	BAZOOKA_OFFSET_Y = -1.35, -- lowered cleanly to match chest-on-ground prone posture
 }
 
 -- Hold-to-Charge Forward Jump (high, compact classic Worms arc!)
 Config.JUMP_CHARGE = {
-	CHARGE_RATE = 1.25,
+	CHARGE_RATE = 0.62,
 	MIN_POWER = 0.2,
 	MIN_VX = 8,
 	MAX_VX = 22,
@@ -79,6 +101,47 @@ Config.JUMP_CHARGE = {
 	COOLDOWN = 0.25,
 	PREVIEW_DOTS = 11,
 	PREVIEW_STEP = 0.07,
+}
+
+-- Centralized Aiming Mode per weapon (single source of truth for Client reticle & firing input!)
+-- Modes: "launcher" | "homing" | "throw" | "melee" | "sky" | "deploy" | "remote" | "grapple" | "jet" | "warp" | "self"
+Config.WEAPON_AIM_MODE = {
+	-- F1 เครื่องยิง
+	Bazooka = "launcher",
+	HomingRocket = "homing",
+	SkyShell = "launcher",
+	TwinRocket = "launcher",
+	DrillShell = "launcher",
+	-- F2 ระเบิดขว้าง
+	Grenade = "throw",
+	ClusterBomb = "throw",
+	RubberBomb = "throw",
+	StickyBomb = "throw",
+	MagnetBomb = "throw",
+	-- F3 ประชิด
+	Bat = "melee",
+	RocketFist = "melee",
+	Shovel = "melee",
+	HammerSlam = "melee",
+	WindFan = "melee",
+	-- F4 ป่วนฮา
+	TurboChicken = "remote",
+	RubberDuck = "throw",
+	LandMine = "deploy",
+	PartyBalloon = "throw",
+	BouncyPig = "throw",
+	-- F5 อัลติ (all instant click sky-drops!)
+	AirDrop = "sky",
+	FireRain = "sky",
+	MeteorRain = "sky",
+	IceStorm = "sky",
+	ThunderBolt = "sky",
+	-- F6 อุปกรณ์
+	Grapple = "grapple",
+	JetBooster = "jet",
+	WarpPad = "warp",
+	SkipTurn = "self",
+	MedCrate = "self",
 }
 
 -- Weapons & Mobility Gadgets (all 30/30 Arsenal slots filled!)
@@ -421,7 +484,7 @@ Config.WEAPON_STATS = {
 	},
 	WarpPad = {
 		category = "utility",
-		maxRange = 112,
+		maxRange = 136,
 		fuel = 0,
 		speed = 100, -- instant
 		instant = true,
@@ -481,7 +544,7 @@ Config.BAZOOKA = {
 	MAX_DAMAGE = Config.WEAPON_STATS.Bazooka.damage,
 	MAX_KNOCKBACK = Config.WEAPON_STATS.Bazooka.knockback,
 	WIND_FACTOR = Config.WEAPON_STATS.Bazooka.windFactor,
-	CHARGE_RATE = 1.0,
+	CHARGE_RATE = 0.42,
 	MIN_POWER = 0.14,
 	COOLDOWN = Config.WEAPON_STATS.Bazooka.cooldown,
 	MAX_LIFETIME = 8,
@@ -505,11 +568,11 @@ Config.HOMING_ROCKET = {
 	MAX_DAMAGE = Config.WEAPON_STATS.HomingRocket.damage,
 	MAX_KNOCKBACK = Config.WEAPON_STATS.HomingRocket.knockback,
 	WIND_FACTOR = Config.WEAPON_STATS.HomingRocket.windFactor,
-	CHARGE_RATE = 1.15,
+	CHARGE_RATE = 0.46,
 	MIN_POWER = 0.22,
 	COOLDOWN = Config.WEAPON_STATS.HomingRocket.cooldown,
 	MAX_LIFETIME = 6.5,
-	LOCK_MAX_X = 150,
+	LOCK_MAX_X = 176,
 	LOCK_MIN_Y = -26,
 	LOCK_MAX_Y = 92,
 }
@@ -530,7 +593,7 @@ Config.GRENADE = {
 	MAX_DAMAGE = Config.WEAPON_STATS.Grenade.damage,
 	MAX_KNOCKBACK = Config.WEAPON_STATS.Grenade.knockback,
 	WIND_FACTOR = Config.WEAPON_STATS.Grenade.windFactor,
-	CHARGE_RATE = 1.05,
+	CHARGE_RATE = 0.42,
 	MIN_POWER = 0.16,
 	COOLDOWN = Config.WEAPON_STATS.Grenade.cooldown,
 }
@@ -556,7 +619,7 @@ Config.SKYSHELL = {
 	MAX_DAMAGE = 24,
 	MAX_KNOCKBACK = 62,
 	WIND_FACTOR = Config.WEAPON_STATS.SkyShell.windFactor,
-	CHARGE_RATE = 1.0,
+	CHARGE_RATE = 0.42,
 	MIN_POWER = 0.22,
 	COOLDOWN = Config.WEAPON_STATS.SkyShell.cooldown,
 	MAX_LIFETIME = 7.5,
@@ -582,7 +645,7 @@ Config.CLUSTER_BOMB = {
 	MINI_DAMAGE_RADIUS = 10.5,
 	MINI_MAX_DAMAGE = 18,
 	MINI_MAX_KNOCKBACK = 52,
-	CHARGE_RATE = 1.05,
+	CHARGE_RATE = 0.42,
 	MIN_POWER = 0.16,
 	COOLDOWN = Config.WEAPON_STATS.ClusterBomb.cooldown,
 }
@@ -602,7 +665,7 @@ Config.RUBBER_BOMB = {
 	DAMAGE_RADIUS = Config.WEAPON_STATS.RubberBomb.damageRadius,
 	MAX_DAMAGE = Config.WEAPON_STATS.RubberBomb.damage,
 	MAX_KNOCKBACK = Config.WEAPON_STATS.RubberBomb.knockback,
-	CHARGE_RATE = 1.05,
+	CHARGE_RATE = 0.42,
 	MIN_POWER = 0.18,
 	COOLDOWN = Config.WEAPON_STATS.RubberBomb.cooldown,
 }
@@ -655,14 +718,14 @@ Config.RUBBER_DUCK = {
 	DAMAGE_RADIUS = Config.WEAPON_STATS.RubberDuck.damageRadius,
 	MAX_DAMAGE = Config.WEAPON_STATS.RubberDuck.damage,
 	MAX_KNOCKBACK = Config.WEAPON_STATS.RubberDuck.knockback,
-	CHARGE_RATE = 1.2,
+	CHARGE_RATE = 0.48,
 	MIN_POWER = 0.16,
 	COOLDOWN = Config.WEAPON_STATS.RubberDuck.cooldown,
 }
 
 Config.AIR_DROP = {
 	PLANE_Y = 76,
-	PLANE_SPEED = 78,
+	PLANE_SPEED = 54,
 	BOMB_COUNT = 5,
 	DROP_SPACING = 8.5,
 	GRAVITY = 68,
@@ -674,17 +737,16 @@ Config.AIR_DROP = {
 	MAX_KNOCKBACK = 62,
 	WIND_FACTOR = Config.WEAPON_STATS.AirDrop.windFactor,
 	COOLDOWN = Config.WEAPON_STATS.AirDrop.cooldown,
-	MAX_X = 120,
+	MAX_X = 136,
 }
 
 Config.FIRE_RAIN = {
-	MIN_SPEED = 22,
-	MAX_SPEED = 86,
-	GRAVITY = Config.WEAPON_STATS.FireRain.gravity,
-	PROJECTILE_RADIUS = 0.72,
-	FUSE_SECONDS = Config.WEAPON_STATS.FireRain.fuse,
 	FLAME_COUNT = 7,
-	BURN_DURATION = 4.2,
+	SPREAD_X = 36,
+	START_Y = 84,
+	GRAVITY = 56,
+	MAX_X = 136,
+	BURN_DURATION = 5.5,
 	BURN_TICK = 0.55,
 	BURN_DAMAGE = 5,
 	BURN_RADIUS = 4.8,
@@ -694,8 +756,6 @@ Config.FIRE_RAIN = {
 	MAX_DAMAGE = 18,
 	MAX_KNOCKBACK = 34,
 	WIND_FACTOR = Config.WEAPON_STATS.FireRain.windFactor,
-	CHARGE_RATE = 1.05,
-	MIN_POWER = 0.18,
 	COOLDOWN = Config.WEAPON_STATS.FireRain.cooldown,
 	BURN_CRATER = true,
 	BURN_CRATER_DPS = Config.WEAPON_STATS.FireRain.burnDps,
@@ -720,7 +780,10 @@ Config.TWIN_ROCKET = {
 	MAX_KNOCKBACK = 62,
 	WIND_FACTOR = 0.8,
 	SPREAD_DEG = 5.5,
-	CHARGE_RATE = 1.0,
+	ORIGIN_Y_OFF = 0.2,    -- chest/shoulder center so lower rocket clears grass cleanly
+	OFFSET_PERP = 1.8,     -- lateral gap (3.6 studs apart at launch)
+	CONVERGE_DEG = 2.0,    -- inward angle so both rockets CROSS at ~56 studs downrange!
+	CHARGE_RATE = 0.42,
 	MIN_POWER = 0.18,
 	COOLDOWN = 0.95,
 	MAX_LIFETIME = 7.5,
@@ -739,7 +802,7 @@ Config.DRILL_SHELL = {
 	MAX_DAMAGE = 42,
 	MAX_KNOCKBACK = 68,
 	WIND_FACTOR = 0.2,
-	CHARGE_RATE = 1.05,
+	CHARGE_RATE = 0.42,
 	MIN_POWER = 0.2,
 	COOLDOWN = 1.0,
 	MAX_LIFETIME = 7.5,
@@ -756,7 +819,7 @@ Config.STICKY_BOMB = {
 	DAMAGE_RADIUS = 16,
 	MAX_DAMAGE = 46,
 	MAX_KNOCKBACK = 78,
-	CHARGE_RATE = 1.05,
+	CHARGE_RATE = 0.42,
 	MIN_POWER = 0.16,
 	COOLDOWN = 0.85,
 }
@@ -775,7 +838,7 @@ Config.MAGNET_BOMB = {
 	DAMAGE_RADIUS = 18,
 	MAX_DAMAGE = 40,
 	MAX_KNOCKBACK = 64,
-	CHARGE_RATE = 1.05,
+	CHARGE_RATE = 0.42,
 	MIN_POWER = 0.16,
 	COOLDOWN = 1.0,
 }
@@ -811,7 +874,7 @@ Config.PARTY_BALLOON = {
 	DAMAGE_RADIUS = 16,
 	MAX_DAMAGE = 38,
 	MAX_KNOCKBACK = 74,
-	CHARGE_RATE = 1.15,
+	CHARGE_RATE = 0.46,
 	MIN_POWER = 0.2,
 	COOLDOWN = 0.95,
 }
@@ -829,7 +892,7 @@ Config.BOUNCY_PIG = {
 	DAMAGE_RADIUS = 17,
 	MAX_DAMAGE = 48,
 	MAX_KNOCKBACK = 86,
-	CHARGE_RATE = 1.2,
+	CHARGE_RATE = 0.48,
 	MIN_POWER = 0.16,
 	COOLDOWN = 1.1,
 }
@@ -845,7 +908,7 @@ Config.METEOR_RAIN = {
 	MAX_DAMAGE = 26,
 	MAX_KNOCKBACK = 64,
 	COOLDOWN = 1.8,
-	MAX_X = 120,
+	MAX_X = 136,
 	BURN_CRATER = true,
 	BURN_CRATER_DPS = Config.WEAPON_STATS.MeteorRain.burnDps,
 	BURN_CRATER_DURATION = Config.WEAPON_STATS.MeteorRain.burnCraterDuration,
@@ -864,7 +927,7 @@ Config.ICE_STORM = {
 	MAX_DAMAGE = 14,
 	MAX_KNOCKBACK = 56,
 	COOLDOWN = 1.4,
-	MAX_X = 120,
+	MAX_X = 136,
 	NO_SMOKE = true,
 }
 
@@ -875,7 +938,7 @@ Config.THUNDER_BOLT = {
 	MAX_DAMAGE = 54,
 	MAX_KNOCKBACK = 92,
 	COOLDOWN = 1.2,
-	MAX_X = 120,
+	MAX_X = 136,
 	BURN_CRATER = true,
 	BURN_CRATER_DPS = Config.WEAPON_STATS.ThunderBolt.burnDps,
 	BURN_CRATER_DURATION = Config.WEAPON_STATS.ThunderBolt.burnCraterDuration,
@@ -896,16 +959,18 @@ Config.LANDMINE = {
 	MAX_KNOCKBACK = Config.WEAPON_STATS.LandMine.knockback,
 	FUSE_SECONDS = Config.WEAPON_STATS.LandMine.fuse,
 	TRIGGER_RADIUS = 5.0,
-	SPAWN_XS = { -30, -4, 20, 36 },
+	SPAWN_XS = { -93, -58, 4, 54, 90 },
 }
 
 Config.BOTS = {
 	MAX_HEALTH = 100,
 	RESPAWN_DELAY = 0,
 	SPAWNS = {
-		{ name = "บอทเป้าซ้อม #1", x = -18, startY = 23, color = Color3.fromRGB(238, 86, 72) },
-		{ name = "บอทสายยืนนิ่ง #2", x = 10, startY = 23, color = Color3.fromRGB(68, 174, 248) },
-		{ name = "บอทพร้อมปลิว #3", x = 48, startY = 48, color = Color3.fromRGB(168, 108, 246) },
+		{ name = "บอทสไนเปอร์ซ้าย #1", x = -102, startY = 48, color = Color3.fromRGB(238, 86, 72) },
+		{ name = "บอทเป้าซ้อม #2", x = -20, startY = 40, color = Color3.fromRGB(246, 152, 56) },
+		{ name = "บอทสายยืนนิ่ง #3", x = 24, startY = 40, color = Color3.fromRGB(68, 174, 248) },
+		{ name = "บอทเกาะลอย #4", x = 59, startY = 48, color = Color3.fromRGB(58, 206, 138) },
+		{ name = "บอทพร้อมปลิว #5", x = 104, startY = 52, color = Color3.fromRGB(168, 108, 246) },
 	},
 }
 
@@ -926,6 +991,7 @@ Config.REMOTES_FOLDER = "Remotes"
 Config.REMOTE_FIRE = "FireWeapon"
 Config.REMOTE_SELECT_WEAPON = "SelectWeapon"
 Config.REMOTE_RESET = "ResetIsland"
+Config.REMOTE_SET_WIND = "SetWind"
 Config.REMOTE_EXPLOSION_FX = "ExplosionFX"
 Config.REMOTE_FEEDBACK_FX = "FeedbackFX"
 Config.REMOTE_ROCKET_STATE = "RocketState"

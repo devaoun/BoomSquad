@@ -1,5 +1,47 @@
 -- Shared 3D weapon & gadget geometry builder (single source of truth for BOTH in-game BoomWeapon AND ArsenalPanel ViewportFrames!)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local WeaponMeshData = require(script.Parent:WaitForChild("WeaponMeshData"))
+local SkinRuntime = require(script.Parent:WaitForChild("Skins"):WaitForChild("SkinRuntime"))
+
 local WeaponModels = {}
+
+-- Check if the preloaded Blender MeshPart template for `wName` is ready in ReplicatedStorage.WeaponMeshes
+local function tryBuildFromMeshTemplate(model: Model, pivot: BasePart, wName: string, skinDef: any?, anchorForPreview: boolean?): boolean
+	local folder = ReplicatedStorage:FindFirstChild("WeaponMeshes")
+	local tmpl = folder and folder:FindFirstChild(wName)
+	if not tmpl or not tmpl:IsA("Model") then
+		return false
+	end
+
+	local applyTint, primaryCol, accentCol, primaryMat, accentMat, trimCol = WeaponModels.getSkinStyle(skinDef, wName)
+	local clonedMeshes: { MeshPart } = {}
+	for _, desc in tmpl:GetChildren() do
+		if desc:IsA("MeshPart") then
+			local mp = desc:Clone()
+			mp.CanCollide = false
+			mp.CanQuery = false
+			mp.CanTouch = false
+			mp.Massless = true
+			mp.Anchored = anchorForPreview and true or false
+			-- Template MeshParts already sit in local space relative to (0,0,0) pivot
+			mp.CFrame = pivot.CFrame * desc.CFrame
+			mp.Parent = model
+			if not anchorForPreview then
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = pivot
+				w.Part1 = mp
+				w.Parent = mp
+			end
+			table.insert(clonedMeshes, mp)
+		end
+	end
+	if #clonedMeshes == 0 then
+		return false
+	end
+
+	WeaponMeshData.applyPaletteAndSkin(model, wName, skinDef, applyTint, primaryCol, accentCol, primaryMat, accentMat, trimCol)
+	return true
+end
 
 local function makePart(parent: Instance, name: string, size: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
 	local p = Instance.new("Part")
@@ -17,8 +59,11 @@ local function makePart(parent: Instance, name: string, size: Vector3, color: Co
 	return p
 end
 
-local function weldTo(root: BasePart, part: BasePart, offset: CFrame, anchorForPreview: boolean?)
+local function weldTo(root: BasePart, part: BasePart, offset: CFrame, anchorForPreview: boolean?, transparency: number?)
 	part.CFrame = root.CFrame * offset
+	if transparency ~= nil then
+		part.Transparency = transparency
+	end
 	if anchorForPreview then
 		part.Anchored = true
 		return
@@ -49,233 +94,17 @@ function WeaponModels.applySkinSilhouettes(model: Model, pivot: BasePart, skinDe
 	if not applyTint then
 		return
 	end
-
-	local skinId = skinDef.Id
-	local minX, maxX = 999, -999
-	local minY, maxY = 999, -999
-	local maxZ = 0
-	for _, child in model:GetChildren() do
-		if child:IsA("BasePart") and child ~= pivot then
-			local lp = pivot.CFrame:PointToObjectSpace(child.Position)
-			local hs = child.Size * 0.5
-			minX = math.min(minX, lp.X - hs.X)
-			maxX = math.max(maxX, lp.X + hs.X)
-			minY = math.min(minY, lp.Y - hs.Y)
-			maxY = math.max(maxY, lp.Y + hs.Y)
-			maxZ = math.max(maxZ, math.abs(lp.Z) + hs.Z)
-		end
-	end
-	-- Fallback bounds if only PrimaryPart/pivot carries the body geometry (e.g. simple orbs/warheads)
-	if minX >= maxX then
-		local hs = pivot.Size * 0.5
-		minX, maxX = -hs.X, hs.X
-		minY, maxY = -hs.Y, hs.Y
-		maxZ = hs.Z
+	if skinDef and skinDef.IsV2 then
+		SkinRuntime.attachSharedAccent(model, pivot, skinDef.Id, anchorForPreview)
+		return
 	end
 
-	local cx = (minX + maxX) * 0.5
-	local topY = maxY + 0.08
-	local spanX = math.max(1.2, maxX - minX)
-	local sideZ = math.max(0.55, maxZ * 0.85)
-	local aCol = accentCol or Color3.fromRGB(255, 255, 255)
-	local pCol = primaryCol or Color3.fromRGB(60, 60, 72)
-
-	if skinId == "w_sakura" then
-		weldTo(pivot, makePart(model, "SkinBowL", Vector3.new(0.68, 0.36, 0.24), Color3.fromRGB(255, 118, 178), Enum.Material.SmoothPlastic), CFrame.new(cx - 0.35, topY + 0.14, sideZ * 0.55) * CFrame.Angles(0, 0, math.rad(28)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinBowR", Vector3.new(0.68, 0.36, 0.24), Color3.fromRGB(255, 118, 178), Enum.Material.SmoothPlastic), CFrame.new(cx + 0.35, topY + 0.14, sideZ * 0.55) * CFrame.Angles(0, 0, math.rad(-28)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinBowKnot", Vector3.new(0.32, 0.32, 0.32), aCol, Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(cx, topY + 0.14, sideZ * 0.6), anchorForPreview)
-		for i = 1, 3 do
-			local ang = (i - 1) * (math.pi * 2 / 3)
-			weldTo(pivot, makePart(model, "SkinPetal" .. i, Vector3.new(0.52, 0.14, 0.34), Color3.fromRGB(255, 206, 232), Enum.Material.Neon), CFrame.new(cx + math.cos(ang) * (spanX * 0.36), topY + 0.38 + math.sin(ang) * 0.22, math.sin(ang) * 0.35) * CFrame.Angles(math.rad(18), ang, math.rad(24)), anchorForPreview)
-		end
-	elseif skinId == "w_toxic" then
-		weldTo(pivot, makePart(model, "SkinTankL", Vector3.new(0.58, 0.92, 0.58), aCol, Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(cx - 0.32, topY + 0.16, sideZ * 0.65) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinTankR", Vector3.new(0.58, 0.92, 0.58), aCol, Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(cx + 0.32, topY + 0.16, -sideZ * 0.65) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinPipe", Vector3.new(spanX * 0.55, 0.22, 0.22), Color3.fromRGB(58, 68, 62), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(cx, topY + 0.52, 0), anchorForPreview)
-		for i = -1, 1 do
-			weldTo(pivot, makePart(model, "SkinSpike" .. i, Vector3.new(0.24, 0.62, 0.24), aCol, Enum.Material.Neon), CFrame.new(cx + i * spanX * 0.26, topY + 0.24, sideZ * 0.35) * CFrame.Angles(0, 0, math.rad(-18 * i)), anchorForPreview)
-		end
-	elseif skinId == "w_obsidian" then
-		weldTo(pivot, makePart(model, "SkinBlade", Vector3.new(spanX * 0.62, 0.68, 0.18), aCol, Enum.Material.Neon), CFrame.new(cx, topY + 0.28, 0) * CFrame.Angles(0, 0, math.rad(-8)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinHornL", Vector3.new(0.28, 1.05, 0.28), pCol, Enum.Material.Metal), CFrame.new(cx - 0.38, topY + 0.38, sideZ * 0.58) * CFrame.Angles(math.rad(16), 0, math.rad(34)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinHornR", Vector3.new(0.28, 1.05, 0.28), pCol, Enum.Material.Metal), CFrame.new(cx - 0.38, topY + 0.38, -sideZ * 0.58) * CFrame.Angles(math.rad(-16), 0, math.rad(34)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinEdge", Vector3.new(spanX * 0.38, 0.22, 0.22), Color3.fromRGB(255, 72, 82), Enum.Material.Neon), CFrame.new(maxX - 0.35, minY - 0.16, 0) * CFrame.Angles(0, 0, math.rad(18)), anchorForPreview)
-	elseif skinId == "w_galaxy" then
-		-- Smooth exact-chord 14-segment planetary ring (no jagged oversized octagon sticks!)
-		local cy = (minY + maxY) * 0.5
-		local ringR = math.max(1.05, math.min(1.65, math.max(spanX, maxY - minY) * 0.48))
-		local nSeg = 14
-		local segLen = 2 * ringR * math.sin(math.pi / nSeg) * 1.06
-		local tiltCF = CFrame.new(cx, cy, 0) * CFrame.Angles(math.rad(68), math.rad(16), 0)
-		for i = 0, nSeg - 1 do
-			local a = i * (math.pi * 2 / nSeg)
-			local segPos = tiltCF * CFrame.new(math.cos(a) * ringR, math.sin(a) * ringR, 0)
-			weldTo(pivot, makePart(model, "SkinRing" .. i, Vector3.new(segLen, 0.085, 0.085), aCol, Enum.Material.Neon), segPos * CFrame.Angles(0, 0, a + math.pi * 0.5), anchorForPreview)
-		end
-		-- Twin moons placed cleanly right on the orbit path!
-		weldTo(pivot, makePart(model, "SkinMoon1", Vector3.new(0.38, 0.38, 0.38), Color3.fromRGB(198, 138, 255), Enum.Material.Neon, Enum.PartType.Ball), tiltCF * CFrame.new(ringR, 0, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinMoon2", Vector3.new(0.28, 0.28, 0.28), Color3.fromRGB(255, 248, 158), Enum.Material.Neon, Enum.PartType.Ball), tiltCF * CFrame.new(-ringR, 0, 0), anchorForPreview)
-	elseif skinId == "w_champ_gold" or skinId == "w_golden_bat" then
-		weldTo(pivot, makePart(model, "SkinWingL", Vector3.new(spanX * 0.52, 0.28, 0.92), Color3.fromRGB(255, 224, 78), Enum.Material.Metal), CFrame.new(cx - 0.18, topY + 0.08, sideZ + 0.34) * CFrame.Angles(math.rad(-26), math.rad(28), math.rad(24)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinWingR", Vector3.new(spanX * 0.52, 0.28, 0.92), Color3.fromRGB(255, 224, 78), Enum.Material.Metal), CFrame.new(cx - 0.18, topY + 0.08, -(sideZ + 0.34)) * CFrame.Angles(math.rad(26), math.rad(-28), math.rad(24)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinCrownBase", Vector3.new(0.86, 0.28, 0.58), Color3.fromRGB(255, 212, 48), Enum.Material.Metal), CFrame.new(cx, topY + 0.16, 0), anchorForPreview)
-		for i = -1, 1 do
-			weldTo(pivot, makePart(model, "SkinCrownPt" .. i, Vector3.new(0.22, 0.48, 0.22), Color3.fromRGB(255, 232, 92), Enum.Material.Neon), CFrame.new(cx + i * 0.3, topY + 0.48, 0), anchorForPreview)
-		end
-		weldTo(pivot, makePart(model, "SkinGem", Vector3.new(0.32, 0.32, 0.26), Color3.fromRGB(255, 58, 62), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(cx, topY + 0.22, 0.34), anchorForPreview)
-		-- Exclusive World Champion extras (smooth exact-chord 12-segment sacred halo + twin rubies!)
-		if skinId == "w_champ_gold" then
-			local haloR = math.max(0.82, math.min(1.22, spanX * 0.34))
-			local hSeg = 12
-			local hLen = 2 * haloR * math.sin(math.pi / hSeg) * 1.06
-			local hTilt = CFrame.new(cx, topY + 0.88, 0) * CFrame.Angles(math.rad(78), 0, 0)
-			for i = 0, hSeg - 1 do
-				local a = i * (math.pi * 2 / hSeg)
-				local segPos = hTilt * CFrame.new(math.cos(a) * haloR, math.sin(a) * haloR, 0)
-				weldTo(pivot, makePart(model, "SkinChampHalo" .. i, Vector3.new(hLen, 0.09, 0.09), Color3.fromRGB(255, 240, 128), Enum.Material.Neon), segPos * CFrame.Angles(0, 0, a + math.pi * 0.5), anchorForPreview)
-			end
-			weldTo(pivot, makePart(model, "SkinChampRubyL", Vector3.new(0.32, 0.32, 0.32), Color3.fromRGB(255, 76, 62), Enum.Material.Neon, Enum.PartType.Ball), hTilt * CFrame.new(-haloR, 0, 0), anchorForPreview)
-			weldTo(pivot, makePart(model, "SkinChampRubyR", Vector3.new(0.32, 0.32, 0.32), Color3.fromRGB(255, 76, 62), Enum.Material.Neon, Enum.PartType.Ball), hTilt * CFrame.new(haloR, 0, 0), anchorForPreview)
-		end
-	elseif skinId == "w_cyber_set" then
-		weldTo(pivot, makePart(model, "SkinRailL", Vector3.new(spanX * 0.78, 0.18, 0.18), aCol, Enum.Material.Neon), CFrame.new(cx, (minY + maxY) * 0.5, sideZ + 0.18), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinRailR", Vector3.new(spanX * 0.78, 0.18, 0.18), aCol, Enum.Material.Neon), CFrame.new(cx, (minY + maxY) * 0.5, -(sideZ + 0.18)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinAntL", Vector3.new(0.12, 0.85, 0.12), aCol, Enum.Material.Neon), CFrame.new(cx - 0.35, topY + 0.42, 0.28) * CFrame.Angles(0, 0, math.rad(22)), anchorForPreview)
-		weldTo(pivot, makePart(model, "SkinAntR", Vector3.new(0.12, 0.85, 0.12), aCol, Enum.Material.Neon), CFrame.new(cx - 0.35, topY + 0.42, -0.28) * CFrame.Angles(0, 0, math.rad(22)), anchorForPreview)
-	elseif skinId == "w_magma" then
-		for i = -1, 1 do
-			weldTo(pivot, makePart(model, "SkinLavaSpike" .. i, Vector3.new(0.42, 0.72 + (i == 0 and 0.26 or 0), 0.38), if i == 0 then aCol else pCol, if i == 0 then Enum.Material.Neon else Enum.Material.Slate), CFrame.new(cx + i * 0.58, topY + 0.26, 0) * CFrame.Angles(0, 0, math.rad(-16 * i)), anchorForPreview)
-		end
-	elseif skinId == "w_frost_grenade" then
-		for i = 0, 3 do
-			local a = i * (math.pi * 0.5) + math.pi * 0.25
-			weldTo(pivot, makePart(model, "SkinIce" .. i, Vector3.new(0.28, 0.85, 0.28), aCol, Enum.Material.Ice), CFrame.new(cx + math.cos(a) * 0.45, topY + 0.26, math.sin(a) * 0.45) * CFrame.Angles(math.sin(a) * 0.5, 0, -math.cos(a) * 0.5), anchorForPreview)
-		end
+	local skinDefV2 = skinDef and skinDef.IsV2
+	if skinDefV2 then
+		SkinRuntime.attachSharedAccent(model, pivot, skinDef.Id, anchorForPreview)
+		return
 	end
-
-	-- VALORANT-TIER GLOW, LIGHTING, ENERGY SHELL & RIBBON TRAILS (scaled by skin rarity!)
-	local rarity = skinDef.Rarity or "เริ่มต้น"
-	local glowTier = if rarity == "ตำนาน" then 3
-		elseif rarity == "เอพิก" then 2
-		elseif rarity == "หายาก" then 1
-		else 0
-
-	-- Subtle live sparkle shimmer / Valorant-tier energy aura on equipped cosmetic skins (never clutters ViewportFrames!)
-	if not skipSparkle and not anchorForPreview then
-		local centerOffset = Vector3.new(cx, (minY + maxY) * 0.5, 0)
-		local att = Instance.new("Attachment")
-		att.Name = "SkinSparkleAtt"
-		att.Position = centerOffset
-		att.Parent = pivot
-
-		-- 1) Rich colored PointLight illuminating the weapon, character & nearby ground!
-		local lightBrightness = if glowTier == 3 then 5.8 elseif glowTier == 2 then 3.8 elseif glowTier == 1 then 2.2 else 1.2
-		local lightRange = if glowTier == 3 then 28 elseif glowTier == 2 then 20 elseif glowTier == 1 then 14 else 9
-		local glowLight = Instance.new("PointLight")
-		glowLight.Name = "SkinGlowLight"
-		glowLight.Color = aCol
-		glowLight.Brightness = lightBrightness
-		glowLight.Range = lightRange
-		glowLight.Shadows = false
-		glowLight.Parent = att
-
-		-- 2) Luminous outer energy Highlight rim (Valorant-style emissive weapon outline!)
-		if glowTier >= 1 then
-			local hl = Instance.new("Highlight")
-			hl.Name = "SkinGlowOutline"
-			hl.Adornee = model
-			hl.DepthMode = Enum.HighlightDepthMode.Occluded
-			hl.OutlineColor = aCol
-			hl.OutlineTransparency = if glowTier == 3 then 0.0 elseif glowTier == 2 then 0.14 else 0.45
-			hl.FillColor = if glowTier == 3 then aCol else pCol
-			hl.FillTransparency = if glowTier == 3 then 0.78 elseif glowTier == 2 then 0.86 else 0.94
-			hl.Parent = model
-		end
-
-		-- 3) Glowing flying/swinging Ribbon Trail for Epic & Legendary skins!
-		if glowTier >= 2 then
-			local halfSpread = math.clamp(maxY - minY, 0.7, 2.2) * 0.55
-			local tAtt0 = Instance.new("Attachment")
-			tAtt0.Name = "SkinTrailAtt0"
-			tAtt0.Position = centerOffset + Vector3.new(0, halfSpread, 0)
-			tAtt0.Parent = pivot
-
-			local tAtt1 = Instance.new("Attachment")
-			tAtt1.Name = "SkinTrailAtt1"
-			tAtt1.Position = centerOffset + Vector3.new(0, -halfSpread, 0)
-			tAtt1.Parent = pivot
-
-			local trail = Instance.new("Trail")
-			trail.Name = "SkinRibbonTrail"
-			trail.Attachment0 = tAtt0
-			trail.Attachment1 = tAtt1
-			trail.Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-				ColorSequenceKeypoint.new(0.25, aCol),
-				ColorSequenceKeypoint.new(1, pCol),
-			})
-			trail.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, if glowTier == 3 then 0.05 else 0.18),
-				NumberSequenceKeypoint.new(0.55, 0.45),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-			trail.WidthScale = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, if glowTier == 3 then 1.35 else 1.0),
-				NumberSequenceKeypoint.new(1, 0.15),
-			})
-			trail.LightEmission = 1
-			trail.FaceCamera = true
-			trail.Lifetime = if glowTier == 3 then 0.42 else 0.28
-			trail.MinLength = 0.05
-			trail.Parent = pivot
-		end
-
-		-- 4) Tiered rising energy motes + crisp white core sparkles!
-		local sp = Instance.new("ParticleEmitter")
-		sp.Name = "SkinSparkle"
-		sp.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		sp.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), aCol)
-		sp.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, if glowTier == 3 then 0.55 elseif glowTier == 2 then 0.45 else 0.35),
-			NumberSequenceKeypoint.new(0.45, if glowTier == 3 then 0.95 elseif glowTier == 2 then 0.72 else 0.55),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		sp.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.05),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		sp.LightEmission = 1
-		sp.Lifetime = NumberRange.new(0.35, if glowTier == 3 then 0.85 else 0.65)
-		sp.Rate = if glowTier == 3 then 32 elseif glowTier == 2 then 20 elseif glowTier == 1 then 12 else 6
-		sp.Speed = NumberRange.new(1.2, if glowTier == 3 then 4.2 else 2.6)
-		sp.SpreadAngle = Vector2.new(180, 180)
-		sp.Parent = att
-
-		if glowTier >= 2 then
-			local aura = Instance.new("ParticleEmitter")
-			aura.Name = "SkinEnergyAura"
-			aura.Texture = "rbxasset://textures/particles/fire_main.dds"
-			aura.Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-				ColorSequenceKeypoint.new(0.4, aCol),
-				ColorSequenceKeypoint.new(1, pCol),
-			})
-			aura.Size = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, if glowTier == 3 then 1.1 else 0.75),
-				NumberSequenceKeypoint.new(1, 0.1),
-			})
-			aura.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, if glowTier == 3 then 0.42 else 0.58),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-			aura.LightEmission = 1
-			aura.Lifetime = NumberRange.new(0.28, 0.52)
-			aura.Rate = if glowTier == 3 then 22 else 12
-			aura.Speed = NumberRange.new(1.5, 3.6)
-			aura.SpreadAngle = Vector2.new(180, 180)
-			aura.Parent = att
-		end
-	end
+	-- All legacy non-Christmas skins have been wiped; only w_classic default remains outside Skin v2!
 end
 
 -- Build a crisp 3D Explosion Skin sculptural icon for ViewportFrames (never relies on Particles!)
@@ -318,66 +147,136 @@ function WeaponModels.buildExplosionPreview(model: Model, pivot: BasePart, expDe
 	end
 end
 
+local GRAVE_MESH_MAP = {
+	grave_classic = { name = "Grave_Classic", scale = 1.48, glow = nil },
+}
+
 -- Build 6 distinct 3D Gravestone / Tombstone monuments (single source of truth!)
 function WeaponModels.buildGravestone(model: Model, pivot: BasePart, graveId: string?, anchorForPreview: boolean?)
 	local gId = graveId or "grave_classic"
 	local skipLight = anchorForPreview == true
+	-- Skin v2 UV-textured Blender Gravestone Monument override!
+	if SkinRuntime.tryBuildGravestone(model, pivot, gId, anchorForPreview) then
+		if not skipLight then
+			local gl = Instance.new("PointLight")
+			gl.Color = Color3.fromRGB(255, 214, 118)
+			gl.Brightness = 3.2
+			gl.Range = 18
+			gl.Parent = pivot
+		end
+		return
+	end
+	local gSpec = GRAVE_MESH_MAP[gId] or GRAVE_MESH_MAP.grave_classic
+	if WeaponMeshData.attachToPivot(model, pivot, gSpec.name, gSpec.scale, anchorForPreview, not anchorForPreview) then
+		WeaponMeshData.applyPaletteAndSkin(model, gSpec.name, nil, false)
+		if not skipLight and gSpec.glow then
+			local gl = Instance.new("PointLight")
+			gl.Color = gSpec.glow
+			gl.Brightness = 3.0
+			gl.Range = 16
+			gl.Parent = pivot
+		end
+		return
+	end
 	if gId == "grave_gold" then
-		weldTo(pivot, makePart(model, "Base", Vector3.new(3.2, 0.55, 2.2), Color3.fromRGB(168, 122, 32), Enum.Material.Metal), CFrame.new(0, -1.1, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "Pedestal", Vector3.new(2.2, 2.1, 1.4), Color3.fromRGB(255, 204, 48), Enum.Material.Metal), CFrame.new(0, 0.2, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "Cap", Vector3.new(2.6, 0.42, 1.7), Color3.fromRGB(255, 228, 92), Enum.Material.Metal), CFrame.new(0, 1.35, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "WingL", Vector3.new(1.8, 0.28, 0.8), Color3.fromRGB(255, 224, 78), Enum.Material.Metal), CFrame.new(-1.55, 0.9, 0) * CFrame.Angles(0, 0, math.rad(28)), anchorForPreview)
-		weldTo(pivot, makePart(model, "WingR", Vector3.new(1.8, 0.28, 0.8), Color3.fromRGB(255, 224, 78), Enum.Material.Metal), CFrame.new(1.55, 0.9, 0) * CFrame.Angles(0, 0, math.rad(-28)), anchorForPreview)
-		weldTo(pivot, makePart(model, "CrownBase", Vector3.new(1.15, 0.38, 0.85), Color3.fromRGB(255, 212, 48), Enum.Material.Metal), CFrame.new(0, 1.75, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "Gem", Vector3.new(0.62, 0.62, 0.62), Color3.fromRGB(255, 58, 62), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0, 2.25, 0), anchorForPreview)
+		-- Unmistakable 2-handled Champion Trophy Cup on tiered marble base + floating crown!
+		weldTo(pivot, makePart(model, "BaseTier1", Vector3.new(3.2, 0.55, 2.2), Color3.fromRGB(36, 38, 48), Enum.Material.Slate), CFrame.new(0, -1.15, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "BaseTier2", Vector3.new(2.2, 0.5, 1.6), Color3.fromRGB(56, 48, 38), Enum.Material.Metal), CFrame.new(0, -0.68, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "Plaque", Vector3.new(1.3, 0.36, 0.14), Color3.fromRGB(255, 224, 92), Enum.Material.Neon), CFrame.new(0, -0.68, 0.82), anchorForPreview)
+		weldTo(pivot, makePart(model, "Stem", Vector3.new(0.75, 0.95, 0.75), Color3.fromRGB(238, 186, 38), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0, -0.05, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "CupLower", Vector3.new(1.05, 1.65, 1.65), Color3.fromRGB(255, 208, 48), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0, 0.72, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "CupUpper", Vector3.new(1.25, 2.25, 2.25), Color3.fromRGB(255, 218, 62), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0, 1.45, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "CupRim", Vector3.new(0.28, 2.48, 2.48), Color3.fromRGB(255, 240, 128), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0, 2.08, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		for _, side in { -1, 1 } do
+			weldTo(pivot, makePart(model, "HandleTop" .. side, Vector3.new(0.95, 0.24, 0.24), Color3.fromRGB(255, 214, 58), Enum.Material.Metal), CFrame.new(side * 1.45, 1.72, 0), anchorForPreview)
+			weldTo(pivot, makePart(model, "HandleSide" .. side, Vector3.new(0.26, 1.05, 0.24), Color3.fromRGB(255, 214, 58), Enum.Material.Metal), CFrame.new(side * 1.85, 1.28, 0), anchorForPreview)
+			weldTo(pivot, makePart(model, "HandleBot" .. side, Vector3.new(0.95, 0.24, 0.24), Color3.fromRGB(255, 214, 58), Enum.Material.Metal), CFrame.new(side * 1.38, 0.85, 0), anchorForPreview)
+		end
+		weldTo(pivot, makePart(model, "CrownStar", Vector3.new(0.75, 0.75, 0.75), Color3.fromRGB(255, 68, 62), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0, 2.75, 0), anchorForPreview)
 		if not skipLight then local gl = Instance.new("PointLight"); gl.Color = Color3.fromRGB(255, 224, 92); gl.Brightness = 3.2; gl.Range = 16; gl.Parent = pivot end
 	elseif gId == "grave_sakura" then
-		weldTo(pivot, makePart(model, "Base", Vector3.new(3.0, 0.48, 2.0), Color3.fromRGB(218, 208, 214), Enum.Material.Slate), CFrame.new(0, -1.1, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "PostL", Vector3.new(0.42, 2.9, 0.42), Color3.fromRGB(242, 98, 152), Enum.Material.SmoothPlastic), CFrame.new(-1.05, 0.55, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "PostR", Vector3.new(0.42, 2.9, 0.42), Color3.fromRGB(242, 98, 152), Enum.Material.SmoothPlastic), CFrame.new(1.05, 0.55, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "BeamTop", Vector3.new(3.2, 0.42, 0.58), Color3.fromRGB(255, 138, 188), Enum.Material.SmoothPlastic), CFrame.new(0, 2.1, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "BeamSub", Vector3.new(2.55, 0.24, 0.36), Color3.fromRGB(255, 224, 240), Enum.Material.Neon), CFrame.new(0, 1.48, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "Lantern", Vector3.new(0.68, 0.82, 0.68), Color3.fromRGB(255, 198, 228), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0, 0.45, 0), anchorForPreview)
-		if not skipLight then local gl = Instance.new("PointLight"); gl.Color = Color3.fromRGB(255, 148, 206); gl.Brightness = 2.4; gl.Range = 14; gl.Parent = pivot end
+		-- Clear Japanese Torii Gate with curved top beam + glowing hanging paper lantern!
+		weldTo(pivot, makePart(model, "Base", Vector3.new(3.4, 0.48, 1.8), Color3.fromRGB(168, 162, 170), Enum.Material.Slate), CFrame.new(0, -1.18, 0), anchorForPreview)
+		for _, side in { -1, 1 } do
+			weldTo(pivot, makePart(model, "Foot" .. side, Vector3.new(0.68, 0.65, 0.68), Color3.fromRGB(48, 44, 52), Enum.Material.Slate), CFrame.new(side * 1.2, -0.78, 0), anchorForPreview)
+			weldTo(pivot, makePart(model, "Post" .. side, Vector3.new(2.9, 0.46, 0.46), Color3.fromRGB(238, 72, 118), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(side * 1.15, 0.78, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+			weldTo(pivot, makePart(model, "Tip" .. side, Vector3.new(0.95, 0.34, 0.62), Color3.fromRGB(42, 34, 46), Enum.Material.SmoothPlastic), CFrame.new(side * 1.92, 2.42, 0) * CFrame.Angles(0, 0, math.rad(side * 18)), anchorForPreview)
+		end
+		weldTo(pivot, makePart(model, "BeamTop", Vector3.new(3.6, 0.38, 0.68), Color3.fromRGB(248, 86, 134), Enum.Material.SmoothPlastic), CFrame.new(0, 2.28, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "BeamCap", Vector3.new(3.75, 0.22, 0.78), Color3.fromRGB(42, 34, 46), Enum.Material.SmoothPlastic), CFrame.new(0, 2.52, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "BeamSub", Vector3.new(2.9, 0.28, 0.38), Color3.fromRGB(255, 168, 206), Enum.Material.SmoothPlastic), CFrame.new(0, 1.62, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "Rope", Vector3.new(0.12, 0.62, 0.12), Color3.fromRGB(245, 224, 186), Enum.Material.SmoothPlastic), CFrame.new(0, 1.28, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "Lantern", Vector3.new(0.86, 1.08, 0.86), Color3.fromRGB(255, 128, 168), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0, 0.62, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "LanternCapT", Vector3.new(0.16, 0.56, 0.56), Color3.fromRGB(42, 34, 46), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0, 1.12, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "LanternCapB", Vector3.new(0.16, 0.52, 0.52), Color3.fromRGB(42, 34, 46), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		if not skipLight then local gl = Instance.new("PointLight"); gl.Color = Color3.fromRGB(255, 148, 206); gl.Brightness = 2.6; gl.Range = 14; gl.Parent = pivot end
 	elseif gId == "grave_toxic" then
-		weldTo(pivot, makePart(model, "Puddle", Vector3.new(0.24, 3.6, 2.8), Color3.fromRGB(122, 255, 62), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0, -1.25, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
-		weldTo(pivot, makePart(model, "Barrel", Vector3.new(2.6, 1.85, 1.85), Color3.fromRGB(52, 68, 56), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
-		weldTo(pivot, makePart(model, "Band", Vector3.new(0.45, 1.98, 1.98), Color3.fromRGB(142, 255, 68), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0, 0.18, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
-		weldTo(pivot, makePart(model, "TopOoze", Vector3.new(0.95, 0.65, 0.95), Color3.fromRGB(152, 255, 78), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0.25, 1.52, 0), anchorForPreview)
+		-- Iconic Yellow/Black Industrial Chemical Barrel with tilted open lid & glowing green slime spill!
+		weldTo(pivot, makePart(model, "Puddle", Vector3.new(0.22, 4.0, 3.0), Color3.fromRGB(118, 255, 62), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0.2, -1.28, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "Barrel", Vector3.new(2.75, 2.05, 2.05), Color3.fromRGB(242, 198, 42), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0, 0.18, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "StripeTop", Vector3.new(0.32, 2.15, 2.15), Color3.fromRGB(32, 34, 38), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0, 0.92, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "StripeBot", Vector3.new(0.32, 2.15, 2.15), Color3.fromRGB(32, 34, 38), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0, -0.58, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "SignX1", Vector3.new(0.92, 0.22, 0.14), Color3.fromRGB(28, 32, 28), Enum.Material.SmoothPlastic), CFrame.new(0, 0.18, 1.05) * CFrame.Angles(0, 0, math.rad(45)), anchorForPreview)
+		weldTo(pivot, makePart(model, "SignX2", Vector3.new(0.92, 0.22, 0.14), Color3.fromRGB(28, 32, 28), Enum.Material.SmoothPlastic), CFrame.new(0, 0.18, 1.05) * CFrame.Angles(0, 0, math.rad(-45)), anchorForPreview)
+		weldTo(pivot, makePart(model, "SlimeRim", Vector3.new(0.36, 1.85, 1.85), Color3.fromRGB(138, 255, 72), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0, 1.56, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "Lid", Vector3.new(0.22, 2.05, 2.05), Color3.fromRGB(52, 58, 52), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(-0.95, 2.05, 0) * CFrame.Angles(0, 0, math.rad(38)), anchorForPreview)
+		weldTo(pivot, makePart(model, "Bubble1", Vector3.new(0.62, 0.62, 0.62), Color3.fromRGB(158, 255, 92), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0.45, 2.1, 0.2), anchorForPreview)
+		weldTo(pivot, makePart(model, "Bubble2", Vector3.new(0.42, 0.42, 0.42), Color3.fromRGB(158, 255, 92), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(-0.18, 2.55, -0.1), anchorForPreview)
 		if not skipLight then local gl = Instance.new("PointLight"); gl.Color = Color3.fromRGB(132, 255, 68); gl.Brightness = 3.0; gl.Range = 15; gl.Parent = pivot end
 	elseif gId == "grave_obsidian" then
-		weldTo(pivot, makePart(model, "RockBase", Vector3.new(2.8, 1.3, 2.0), Color3.fromRGB(28, 30, 38), Enum.Material.Slate), CFrame.new(0, -0.75, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "RockTip", Vector3.new(1.9, 1.1, 1.4), Color3.fromRGB(36, 38, 48), Enum.Material.Slate), CFrame.new(-0.25, 0.05, 0) * CFrame.Angles(0, 0, math.rad(12)), anchorForPreview)
-		weldTo(pivot, makePart(model, "Blade", Vector3.new(0.46, 3.1, 0.18), Color3.fromRGB(255, 58, 76), Enum.Material.Neon), CFrame.new(0.1, 1.4, 0) * CFrame.Angles(0, 0, math.rad(-14)), anchorForPreview)
-		weldTo(pivot, makePart(model, "Guard", Vector3.new(1.45, 0.28, 0.32), Color3.fromRGB(24, 26, 34), Enum.Material.Metal), CFrame.new(0.35, 2.35, 0) * CFrame.Angles(0, 0, math.rad(-14)), anchorForPreview)
-		weldTo(pivot, makePart(model, "Hilt", Vector3.new(0.24, 0.95, 0.24), Color3.fromRGB(48, 42, 46), Enum.Material.Metal), CFrame.new(0.48, 2.88, 0) * CFrame.Angles(0, 0, math.rad(-14)), anchorForPreview)
+		-- Iconic Blood Moon Wolf Monument: dark rock grave + glowing red full moon + fierce wolf silhouette head!
+		weldTo(pivot, makePart(model, "Base", Vector3.new(3.2, 0.72, 2.1), Color3.fromRGB(30, 32, 42), Enum.Material.Slate), CFrame.new(0, -1.05, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "BloodMoon", Vector3.new(0.32, 2.95, 2.95), Color3.fromRGB(242, 54, 72), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0, 1.35, -0.68) * CFrame.Angles(0, math.rad(90), 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "WolfNeck", Vector3.new(1.25, 1.85, 1.05), Color3.fromRGB(24, 24, 34), Enum.Material.Slate), CFrame.new(0, 0.15, 0.05) * CFrame.Angles(0, 0, math.rad(-10)), anchorForPreview)
+		weldTo(pivot, makePart(model, "WolfHead", Vector3.new(1.38, 1.15, 1.15), Color3.fromRGB(22, 22, 32), Enum.Material.Slate), CFrame.new(0.18, 1.25, 0.18) * CFrame.Angles(0, 0, math.rad(28)), anchorForPreview)
+		weldTo(pivot, makePart(model, "WolfSnout", Vector3.new(1.18, 0.56, 0.78), Color3.fromRGB(22, 22, 32), Enum.Material.Slate), CFrame.new(0.95, 1.62, 0.18) * CFrame.Angles(0, 0, math.rad(34)), anchorForPreview)
+		weldTo(pivot, makePart(model, "EarL", Vector3.new(0.45, 0.85, 0.34), Color3.fromRGB(22, 22, 32), Enum.Material.Slate), CFrame.new(-0.35, 2.02, -0.18) * CFrame.Angles(0, 0, math.rad(14)), anchorForPreview)
+		weldTo(pivot, makePart(model, "EarR", Vector3.new(0.45, 0.85, 0.34), Color3.fromRGB(22, 22, 32), Enum.Material.Slate), CFrame.new(-0.18, 2.08, 0.52) * CFrame.Angles(0, 0, math.rad(22)), anchorForPreview)
+		weldTo(pivot, makePart(model, "EyeL", Vector3.new(0.24, 0.16, 0.24), Color3.fromRGB(255, 68, 82), Enum.Material.Neon), CFrame.new(0.48, 1.48, 0.76), anchorForPreview)
 		if not skipLight then local gl = Instance.new("PointLight"); gl.Color = Color3.fromRGB(255, 62, 82); gl.Brightness = 3.2; gl.Range = 16; gl.Parent = pivot end
 	elseif gId == "grave_galaxy" then
-		weldTo(pivot, makePart(model, "Base", Vector3.new(2.4, 0.48, 2.0), Color3.fromRGB(44, 34, 88), Enum.Material.Metal), CFrame.new(0, -1.1, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "Monolith", Vector3.new(1.25, 3.0, 0.92), Color3.fromRGB(72, 46, 152), Enum.Material.Neon), CFrame.new(0, 0.95, 0), anchorForPreview)
-		local nSeg = 14
-		local segLen = 2 * 1.85 * math.sin(math.pi / nSeg) * 1.06
-		local tiltCF = CFrame.new(0, 1.15, 0) * CFrame.Angles(math.rad(68), math.rad(16), 0)
-		for i = 0, nSeg - 1 do
-			local a = i * (math.pi * 2 / nSeg)
-			local segPos = tiltCF * CFrame.new(math.cos(a) * 1.85, math.sin(a) * 1.85, 0)
-			weldTo(pivot, makePart(model, "Halo" .. i, Vector3.new(segLen, 0.12, 0.12), Color3.fromRGB(98, 242, 255), Enum.Material.Neon), segPos * CFrame.Angles(0, 0, a + math.pi * 0.5), anchorForPreview)
+		-- Unmistakable Crash-Landed UFO Saucer with glowing dome, rim lights & tractor beam cone!
+		weldTo(pivot, makePart(model, "BeamBase", Vector3.new(0.18, 2.6, 2.6), Color3.fromRGB(88, 248, 198), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0, -1.25, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "Beam", Vector3.new(1.55, 1.55, 1.55), Color3.fromRGB(88, 248, 198), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0, -0.45, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview, 0.55)
+		local ufoTilt = CFrame.new(0, 0.95, 0) * CFrame.Angles(0, 0, math.rad(-14))
+		weldTo(pivot, makePart(model, "SaucerBody", Vector3.new(0.62, 3.65, 3.65), Color3.fromRGB(148, 162, 188), Enum.Material.Metal, Enum.PartType.Cylinder), ufoTilt * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "Dome", Vector3.new(1.65, 1.45, 1.65), Color3.fromRGB(92, 242, 255), Enum.Material.Glass, Enum.PartType.Ball), ufoTilt * CFrame.new(0, 0.45, 0), anchorForPreview, 0.18)
+		weldTo(pivot, makePart(model, "AlienHead", Vector3.new(0.68, 0.78, 0.62), Color3.fromRGB(98, 238, 118), Enum.Material.SmoothPlastic, Enum.PartType.Ball), ufoTilt * CFrame.new(0, 0.52, 0), anchorForPreview)
+		for i = 0, 5 do
+			local a = (i / 6) * math.pi * 2
+			local lc = if i % 2 == 0 then Color3.fromRGB(98, 255, 198) else Color3.fromRGB(255, 224, 72)
+			weldTo(pivot, makePart(model, "RimLight" .. i, Vector3.new(0.36, 0.36, 0.36), lc, Enum.Material.Neon, Enum.PartType.Ball), ufoTilt * CFrame.new(math.cos(a) * 1.72, 0, math.sin(a) * 1.72), anchorForPreview)
 		end
-		weldTo(pivot, makePart(model, "Moon", Vector3.new(0.55, 0.55, 0.55), Color3.fromRGB(255, 248, 168), Enum.Material.Neon, Enum.PartType.Ball), tiltCF * CFrame.new(1.85, 0, 0), anchorForPreview)
-		if not skipLight then local gl = Instance.new("PointLight"); gl.Color = Color3.fromRGB(118, 224, 255); gl.Brightness = 4.0; gl.Range = 20; gl.Parent = pivot end
+		if not skipLight then local gl = Instance.new("PointLight"); gl.Color = Color3.fromRGB(98, 242, 224); gl.Brightness = 3.6; gl.Range = 18; gl.Parent = pivot end
 	else
-		-- Classic carved stone headstone
-		weldTo(pivot, makePart(model, "Base", Vector3.new(3.0, 0.55, 1.9), Color3.fromRGB(108, 114, 124), Enum.Material.Slate), CFrame.new(0, -1.1, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "Stone", Vector3.new(2.2, 2.35, 0.72), Color3.fromRGB(142, 148, 158), Enum.Material.Slate), CFrame.new(0, 0.3, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "Arch", Vector3.new(2.2, 1.35, 0.72), Color3.fromRGB(142, 148, 158), Enum.Material.Slate, Enum.PartType.Ball), CFrame.new(0, 1.35, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "CrossV", Vector3.new(0.24, 1.15, 0.82), Color3.fromRGB(224, 232, 240), Enum.Material.SmoothPlastic), CFrame.new(0, 0.65, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "CrossH", Vector3.new(0.76, 0.24, 0.82), Color3.fromRGB(224, 232, 240), Enum.Material.SmoothPlastic), CFrame.new(0, 0.85, 0), anchorForPreview)
+		-- Classic carved stone headstone with clear rounded arch, cross & grassy base flowers
+		weldTo(pivot, makePart(model, "Base", Vector3.new(3.1, 0.58, 1.9), Color3.fromRGB(102, 108, 118), Enum.Material.Slate), CFrame.new(0, -1.12, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "Stone", Vector3.new(2.25, 2.35, 0.74), Color3.fromRGB(148, 154, 164), Enum.Material.Slate), CFrame.new(0, 0.3, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "Arch", Vector3.new(0.74, 2.25, 2.25), Color3.fromRGB(148, 154, 164), Enum.Material.Slate, Enum.PartType.Cylinder), CFrame.new(0, 1.48, 0) * CFrame.Angles(0, math.rad(90), 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "CrossV", Vector3.new(0.28, 1.32, 0.86), Color3.fromRGB(238, 242, 248), Enum.Material.SmoothPlastic), CFrame.new(0, 0.72, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "CrossH", Vector3.new(0.92, 0.28, 0.86), Color3.fromRGB(238, 242, 248), Enum.Material.SmoothPlastic), CFrame.new(0, 0.98, 0), anchorForPreview)
+		weldTo(pivot, makePart(model, "FlowerStem", Vector3.new(0.12, 0.55, 0.12), Color3.fromRGB(68, 188, 72), Enum.Material.SmoothPlastic), CFrame.new(-1.12, -0.58, 0.55), anchorForPreview)
+		weldTo(pivot, makePart(model, "FlowerTop", Vector3.new(0.38, 0.38, 0.38), Color3.fromRGB(255, 214, 72), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(-1.12, -0.28, 0.55), anchorForPreview)
 	end
 end
 
 -- Build exact 3D weapon/gadget parts attached around `pivot` (optionally anchored for ViewportFrame previews!)
 function WeaponModels.buildGeometry(model: Model, pivot: BasePart, wName: string, skinDef: any?, anchorForPreview: boolean?)
-	-- Default "w_classic" skin should keep each weapon/gadget's own iconic color identity!
+	-- Skin v2 FIRST: Bespoke sculpted UV-textured Blender models (preserves TextureID/PBR verbatim!)
+	if skinDef and skinDef.IsV2 then
+		local builtBespoke = SkinRuntime.tryBuildWeapon(model, pivot, wName, skinDef.Id, anchorForPreview)
+		if builtBespoke then
+			return
+		end
+	end
+
+	-- Use our high-detail Blender stylized default MeshParts whenever preloaded, then layer skin silhouettes on top!
+	if tryBuildFromMeshTemplate(model, pivot, wName, skinDef, anchorForPreview) then
+		WeaponModels.applySkinSilhouettes(model, pivot, skinDef, anchorForPreview, false, wName)
+		return
+	end
+
+	-- Fallback: procedural primitives while meshes finish preloading (or offline)
 	local applyTint, primaryCol, accentCol, primaryMat, accentMat = WeaponModels.getSkinStyle(skinDef, wName)
 
 	if wName == "Bazooka" then
@@ -630,7 +529,7 @@ WeaponModels.PreviewMeta = {
 	Shovel = { center = Vector3.new(2.55, 0.0, 0), dist = 8.4, tilt = CFrame.Angles(math.rad(-14), math.rad(-16), math.rad(34)) },
 	TurboChicken = { center = Vector3.new(0.32, 0.45, 0), dist = 4.8, tilt = CFrame.Angles(math.rad(-10), math.rad(-22), math.rad(10)) },
 	RubberDuck = { center = Vector3.new(0.32, 0.28, 0), dist = 4.4, tilt = CFrame.Angles(math.rad(-12), math.rad(-24), math.rad(6)) },
-	LandMine = { center = Vector3.new(0.0, 0.08, 0), dist = 4.4, tilt = CFrame.Angles(math.rad(-32), math.rad(-18), math.rad(6)) },
+	LandMine = { center = Vector3.new(0.0, 0.08, 0), dist = 4.4, tilt = CFrame.Angles(math.rad(38), math.rad(-18), math.rad(6)) },
 	AirDrop = { center = Vector3.new(0.25, 0.28, 0), dist = 5.4, tilt = CFrame.Angles(math.rad(-14), math.rad(-24), math.rad(12)) },
 	FireRain = { center = Vector3.new(0.0, 0.32, 0), dist = 4.9, tilt = CFrame.Angles(math.rad(-10), math.rad(-18), math.rad(14)) },
 	Grapple = { center = Vector3.new(1.25, 0.0, 0), dist = 5.4, tilt = CFrame.Angles(math.rad(-12), math.rad(-18), math.rad(22)) },

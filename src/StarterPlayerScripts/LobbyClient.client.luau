@@ -483,6 +483,11 @@ local function renderCatalogGrid(parent: Frame, category: string, items: { any }
 	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(adjustGrid)
 	task.defer(adjustGrid)
 
+	local LoadingSkeleton = require(Shared:WaitForChild("LoadingSkeleton"))
+	local pendingShopViewports: { () -> () } = {}
+	local shopToken = (shared._bsShopTok or 0) + 1
+	shared._bsShopTok = shopToken
+
 	for i, item in items do
 		local owned = Config.DEV_UNLOCK_ALL or (ownedSet and ownedSet[item.Id] == true)
 		local equipped = (equippedId == item.Id)
@@ -517,34 +522,39 @@ local function renderCatalogGrid(parent: Frame, category: string, items: { any }
 			vp.LightDirection = Vector3.new(-0.9, -1.0, -1.2)
 			vp.Parent = swatch
 
-			local cam = Instance.new("Camera")
-			cam.FieldOfView = 32
-			cam.Parent = vp
-			vp.CurrentCamera = cam
+			local skelOv = LoadingSkeleton.addTileOverlay(vp, 5)
+			table.insert(pendingShopViewports, function()
+				if not vp.Parent or shared._bsShopTok ~= shopToken then return end
+				local cam = Instance.new("Camera")
+				cam.FieldOfView = 32
+				cam.Parent = vp
+				vp.CurrentCamera = cam
 
-			local mdl = Instance.new("Model")
-			local piv = Instance.new("Part")
-			piv.Size = Vector3.new(0.2, 0.2, 0.2)
-			piv.Transparency = 1
-			piv.Anchored = true
-			piv.CanCollide = false
-			piv.Parent = mdl
-			mdl.PrimaryPart = piv
+				local mdl = Instance.new("Model")
+				local piv = Instance.new("Part")
+				piv.Size = Vector3.new(0.2, 0.2, 0.2)
+				piv.Transparency = 1
+				piv.Anchored = true
+				piv.CanCollide = false
+				piv.Parent = mdl
+				mdl.PrimaryPart = piv
 
-			if category == "weapon" then
-				piv.CFrame = CFrame.Angles(math.rad(-12), math.rad(-22), math.rad(24))
-				WeaponModels.buildGeometry(mdl, piv, "Bazooka", item, true)
-				cam.CFrame = CFrame.lookAt(Vector3.new(1.0, 0.9, 9.8), Vector3.new(1.0, 0.25, 0))
-			elseif category == "explosion" then
-				piv.CFrame = CFrame.Angles(math.rad(-8), math.rad(-18), 0)
-				WeaponModels.buildExplosionPreview(mdl, piv, item, true)
-				cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.5, 6.2), Vector3.new(0, 0.05, 0))
-			else
-				piv.CFrame = CFrame.Angles(0, math.rad(-22), 0)
-				WeaponModels.buildGravestone(mdl, piv, item.Id, true)
-				cam.CFrame = CFrame.lookAt(Vector3.new(0, 1.3, 8.2), Vector3.new(0, 0.45, 0))
-			end
-			mdl.Parent = vp
+				if category == "weapon" then
+					piv.CFrame = CFrame.Angles(math.rad(-12), math.rad(-22), math.rad(24))
+					WeaponModels.buildGeometry(mdl, piv, "Bazooka", item, true)
+					cam.CFrame = CFrame.lookAt(Vector3.new(1.0, 0.9, 9.8), Vector3.new(1.0, 0.25, 0))
+				elseif category == "explosion" then
+					piv.CFrame = CFrame.Angles(math.rad(-8), math.rad(-18), 0)
+					WeaponModels.buildExplosionPreview(mdl, piv, item, true)
+					cam.CFrame = CFrame.lookAt(Vector3.new(0, 0.5, 6.2), Vector3.new(0, 0.05, 0))
+				else
+					piv.CFrame = CFrame.Angles(0, math.rad(-22), 0)
+					WeaponModels.buildGravestone(mdl, piv, item.Id, true)
+					cam.CFrame = CFrame.lookAt(Vector3.new(0, 1.3, 8.2), Vector3.new(0, 0.45, 0))
+				end
+				mdl.Parent = vp
+				LoadingSkeleton.clearTileOverlay(skelOv)
+			end)
 		elseif item.Accent or item.Pants then
 			local accentBar = Instance.new("Frame")
 			accentBar.AnchorPoint = Vector2.new(0, 1)
@@ -639,6 +649,38 @@ local function renderCatalogGrid(parent: Frame, category: string, items: { any }
 				shopActionRE:FireServer(category, item.Id)
 			end
 		end)
+	end
+
+	-- Gate & stagger 3D shop ViewportFrame builds (3 cards/frame -> ZERO freeze, shimmer until ready!)
+	if #pendingShopViewports > 0 then
+		local function flushShopViewports()
+			if shared._bsShopTok ~= shopToken or not scroll.Parent then return end
+			task.spawn(function()
+				for idx, fn in pendingShopViewports do
+					if shared._bsShopTok ~= shopToken or not scroll.Parent then return end
+					fn()
+					if idx % 3 == 0 then task.wait() end
+				end
+			end)
+		end
+		if LoadingSkeleton.areAssetsReady() then
+			flushShopViewports()
+		else
+			local c1, c2
+			local function onReady()
+				if LoadingSkeleton.areAssetsReady() then
+					if c1 then c1:Disconnect() end
+					if c2 then c2:Disconnect() end
+					flushShopViewports()
+				end
+			end
+			c1 = ReplicatedStorage:GetAttributeChangedSignal("WeaponMeshesReady"):Connect(onReady)
+			c2 = ReplicatedStorage:GetAttributeChangedSignal("SkinMeshesReady"):Connect(onReady)
+			scroll.Destroying:Once(function()
+				if c1 then c1:Disconnect() end
+				if c2 then c2:Disconnect() end
+			end)
+		end
 	end
 end
 
@@ -925,6 +967,11 @@ local function renderLeaderboardModal()
 	list.Padding = UDim.new(0, 6)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = scroll
+
+	if #leaderboard == 0 then
+		require(Shared:WaitForChild("LoadingSkeleton")).buildListSkeleton(scroll, 6)
+		return
+	end
 
 	for i, e in leaderboard do
 		local isMe = (not e.IsBot and e.UserId == player.UserId)
@@ -2128,27 +2175,38 @@ local function initLobbyCritters()
 
 		local clampedDt = math.min(dt, 0.05)
 
-		-- Silky 60fps rotation for Fantasy 3D Portal rune arcs & floating crystal shards!
-		local lm = workspace:FindFirstChild("LobbyMap")
-		local gateModel = lm and lm:FindFirstChild("ArenaWarpGate")
-		local pfx = gateModel and gateModel:FindFirstChild("FantasyPortalFX")
-		if pfx then
-			local nowT = os.clock()
-			local mdl = pfx:FindFirstChild("PortalRibbons")
-			if mdl and mdl:IsA("Model") then
-				local cx = mdl:GetAttribute("CX")
-				local cy = mdl:GetAttribute("CY")
-				local cz = mdl:GetAttribute("CZ")
-				local sp = mdl:GetAttribute("SpinSpeed")
-				if cx and cy and cz and sp then
-					mdl:PivotTo(CFrame.new(cx, cy, cz) * CFrame.Angles(0, 0, nowT * sp))
-				end
+		-- Cached LobbyMap / Portal / LuckyWheel references (ZERO per-frame FindFirstChild overhead!)
+		local cachedLM = shared._bsLobbyMapRef
+		if not cachedLM or not cachedLM.Parent then
+			cachedLM = workspace:FindFirstChild("LobbyMap")
+			shared._bsLobbyMapRef = cachedLM
+			shared._bsPortalRibbonsRef = nil
+			shared._bsSpinWheelRef = nil
+		end
+
+		local mdl = shared._bsPortalRibbonsRef
+		if cachedLM and (not mdl or not mdl.Parent) then
+			local gateModel = cachedLM:FindFirstChild("ArenaWarpGate")
+			local pfx = gateModel and gateModel:FindFirstChild("FantasyPortalFX")
+			mdl = pfx and pfx:FindFirstChild("PortalRibbons")
+			shared._bsPortalRibbonsRef = mdl
+		end
+		if mdl and mdl:IsA("Model") then
+			local cx = mdl:GetAttribute("CX")
+			local cy = mdl:GetAttribute("CY")
+			local cz = mdl:GetAttribute("CZ")
+			local sp = mdl:GetAttribute("SpinSpeed")
+			if cx and cy and cz and sp then
+				mdl:PivotTo(CFrame.new(cx, cy, cz) * CFrame.Angles(0, 0, os.clock() * sp))
 			end
 		end
 
-		-- Gentle continuous idle spin for the 3D Lucky Spin Wheel on the left of the Main Gate!
-		local wheelParent = lm and lm:FindFirstChild("LuckyWheel")
-		local spinMdl = wheelParent and wheelParent:FindFirstChild("SpinningWheel")
+		local spinMdl = shared._bsSpinWheelRef
+		if cachedLM and (not spinMdl or not spinMdl.Parent) then
+			local wheelParent = cachedLM:FindFirstChild("LuckyWheel")
+			spinMdl = wheelParent and wheelParent:FindFirstChild("SpinningWheel")
+			shared._bsSpinWheelRef = spinMdl
+		end
 		if spinMdl and spinMdl:IsA("Model") then
 			if wheelWorldRef ~= spinMdl then
 				wheelWorldRef = spinMdl

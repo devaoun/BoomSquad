@@ -21,3 +21,6 @@ places/*.rbxlx
 
 # Optional local env files
 # .env
+
+# Blender backup files
+*.blend1
