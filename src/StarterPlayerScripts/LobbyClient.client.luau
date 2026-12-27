@@ -13,10 +13,12 @@ local Config = require(Shared:WaitForChild("Config"))
 local LobbyConfig = require(Shared:WaitForChild("LobbyConfig"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WeaponModels = require(Shared:WaitForChild("WeaponModels"))
+local SkinShowcaseModal = require(script.Parent:WaitForChild("SkinShowcaseModal"))
 
 local remotes = ReplicatedStorage:WaitForChild(Config.REMOTES_FOLDER)
 local getLobbyDataRF = remotes:WaitForChild(Config.REMOTE_GET_LOBBY_DATA) :: RemoteFunction
 local spinWheelRF = remotes:WaitForChild("SpinLuckyWheel", 10) :: RemoteFunction?
+local claimDailyRF = remotes:WaitForChild("ClaimDailyLogin", 10) :: RemoteFunction?
 local lobbyUpdatedRE = remotes:WaitForChild(Config.REMOTE_LOBBY_UPDATED) :: RemoteEvent
 local shopActionRE = remotes:WaitForChild(Config.REMOTE_SHOP_ACTION) :: RemoteEvent
 local queueActionRE = remotes:WaitForChild(Config.REMOTE_QUEUE_ACTION) :: RemoteEvent
@@ -51,6 +53,31 @@ local wheelSpinning = false
 local wheelCurrentAngle = 0
 local wheelWorldBaseCF: CFrame? = nil
 local wheelWorldRef: Model? = nil
+local wheelAuraBaseCF: CFrame? = nil
+local wheelAuraRef: Model? = nil
+local wheelAuraBoost = 0
+local wheelSunburstAngle = 0
+local wheelRainbowAngle = 0
+local shopAuraAngle = 0
+local wardAuraAngle = 0
+local dailyClaimed = false
+local lobbyEffectsEnabled = true
+local wheelSessionStartClock = os.clock()
+local wheelTotalSpins = 0
+local wheelLeftView = "winners" -- "winners" | "rates"
+local wheelRecentWins: { { Name: string, Prize: string, Color: Color3, IsMe: boolean? } } = {
+	{ Name = "บอสระเบิด99", Prize = "แจ็คพอต 1,000 Coins!", Color = Color3.fromRGB(255, 192, 28) },
+	{ Name = "น้องมิลค์สายโยน", Prize = "500 Coins", Color = Color3.fromRGB(68, 224, 248) },
+	{ Name = "ป๋าโฮมรัน", Prize = "+50 แต้ม RP", Color = Color3.fromRGB(244, 92, 148) },
+	{ Name = "ข้าวปั้นบึ้ม", Prize = "300 Coins", Color = Color3.fromRGB(255, 206, 52) },
+}
+local portalBoost = 0
+local portalRibbonAngle = 0
+local portalPulsePhase = 0
+local pracBoost = 0
+local pracRibbonAngle = 0
+local pracWorldBaseCF: CFrame? = nil
+local pracWorldRef: Model? = nil
 local activeModal: string? = nil -- "Play" | "SkinShop" | "WeaponShop" | "Wardrobe" | "Leaderboard" | "LuckyWheel"
 local playTab = "solo" -- "solo" | "team"
 local wardrobeTab = "skin" -- "skin" | "hat" | "aura" | "weapon"
@@ -73,77 +100,281 @@ root.Size = UDim2.fromScale(1, 1)
 root.BackgroundTransparency = 1
 root.Parent = screenGui
 
--- ==========================================================
--- Top-Left Profile Card (Player Name, Rank, Coins)
--- ==========================================================
-local profileCard = Instance.new("Frame")
-profileCard.Name = "ProfileCard"
-profileCard.Position = UDim2.fromOffset(12, 10)
-profileCard.Size = UDim2.fromOffset(296, 76)
-profileCard.BackgroundColor3 = UITheme.Colors.Surface
-profileCard.BackgroundTransparency = 0.08
-profileCard.Parent = root
-UITheme.addCorner(profileCard, UITheme.Radii.Medium)
-UITheme.addStroke(profileCard, UITheme.Colors.StrokeGold, 1.8, 0.25)
-
-local avatarBadge = Instance.new("Frame")
-avatarBadge.Position = UDim2.fromOffset(10, 10)
-avatarBadge.Size = UDim2.fromOffset(56, 56)
-avatarBadge.BackgroundColor3 = UITheme.Colors.AccentBlue
-avatarBadge.BorderSizePixel = 0
-avatarBadge.Parent = profileCard
-UITheme.addCorner(avatarBadge, UITheme.Radii.Pill)
-UITheme.addStroke(avatarBadge, UITheme.Colors.TextPrimary, 2, 0.35)
-
-local avatarInitial = Instance.new("TextLabel")
-avatarInitial.Size = UDim2.fromScale(1, 1)
-avatarInitial.BackgroundTransparency = 1
-avatarInitial.Font = UITheme.Fonts.Display
-avatarInitial.TextSize = 28
-avatarInitial.TextColor3 = UITheme.Colors.TextPrimary
-avatarInitial.Text = string.upper(string.sub(player.DisplayName, 1, 1))
-avatarInitial.Parent = avatarBadge
-
-local nameLabel = Instance.new("TextLabel")
-nameLabel.Position = UDim2.fromOffset(76, 8)
-nameLabel.Size = UDim2.new(1, -86, 0, 26)
-nameLabel.BackgroundTransparency = 1
-nameLabel.Font = UITheme.Fonts.Display
-nameLabel.TextSize = 22
-nameLabel.TextXAlignment = Enum.TextXAlignment.Left
-nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
-nameLabel.TextColor3 = UITheme.Colors.TextPrimary
-nameLabel.Text = player.DisplayName
-nameLabel.Parent = profileCard
-
-local rankBadge = Instance.new("TextLabel")
-rankBadge.Position = UDim2.fromOffset(76, 36)
-rankBadge.Size = UDim2.fromOffset(108, 28)
-rankBadge.BackgroundColor3 = UITheme.Colors.SurfaceSoft
-rankBadge.Font = UITheme.Fonts.Body
-rankBadge.TextSize = 15
-rankBadge.TextColor3 = UITheme.Colors.AccentGold
-rankBadge.Text = "บรอนซ์ • 120 RP"
-rankBadge.Parent = profileCard
-UITheme.addCorner(rankBadge, UITheme.Radii.Small)
-
 local function addBorderStroke(parent: Instance, color: Color3, thickness: number, transparency: number?): UIStroke
 	local s = UITheme.addStroke(parent, color, thickness, transparency)
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	return s
 end
 
-local coinsPill = Instance.new("TextLabel")
-coinsPill.Position = UDim2.fromOffset(190, 36)
-coinsPill.Size = UDim2.fromOffset(96, 28)
-coinsPill.BackgroundColor3 = Color3.fromRGB(58, 46, 18)
-coinsPill.Font = UITheme.Fonts.Display
-coinsPill.TextSize = 16
-coinsPill.TextColor3 = UITheme.Colors.AccentGold
-coinsPill.Text = "1,500 ฿"
-coinsPill.Parent = profileCard
-UITheme.addCorner(coinsPill, UITheme.Radii.Small)
-addBorderStroke(coinsPill, UITheme.Colors.AccentGold, 1.3, 0.35)
+-- Forward declaration
+local openModal: (string?) -> ()
+
+-- ==========================================================
+-- Bottom-Right Compact Profile Card (matches mockup layout!)
+-- ==========================================================
+local profileCard = Instance.new("Frame")
+profileCard.Name = "ProfileCard"
+profileCard.AnchorPoint = Vector2.new(1, 1)
+profileCard.Position = UDim2.new(1, -14, 1, -14)
+profileCard.Size = UDim2.fromOffset(252, 64)
+profileCard.BackgroundColor3 = Color3.fromRGB(28, 36, 54)
+profileCard.BackgroundTransparency = 0.06
+profileCard.Parent = root
+UITheme.addCorner(profileCard, UDim.new(0, 16))
+UITheme.addStroke(profileCard, Color3.fromRGB(224, 182, 74), 2.2, 0.1)
+
+local avatarBadge = Instance.new("Frame")
+avatarBadge.AnchorPoint = Vector2.new(0, 0.5)
+avatarBadge.Position = UDim2.new(0, 8, 0.5, 0)
+avatarBadge.Size = UDim2.fromOffset(48, 48)
+avatarBadge.BackgroundColor3 = UITheme.Colors.AccentBlue
+avatarBadge.BorderSizePixel = 0
+avatarBadge.Parent = profileCard
+UITheme.addCorner(avatarBadge, UDim.new(0, 12))
+UITheme.addStroke(avatarBadge, Color3.fromRGB(255, 224, 112), 2, 0.1)
+
+local avatarInitial = Instance.new("TextLabel")
+avatarInitial.Size = UDim2.fromScale(1, 1)
+avatarInitial.BackgroundTransparency = 1
+avatarInitial.Font = UITheme.Fonts.Display
+avatarInitial.TextSize = 24
+avatarInitial.TextColor3 = UITheme.Colors.TextPrimary
+avatarInitial.Text = string.upper(string.sub(player.DisplayName, 1, 1))
+avatarInitial.Parent = avatarBadge
+
+local starDot = Instance.new("TextLabel")
+starDot.AnchorPoint = Vector2.new(1, 1)
+starDot.Position = UDim2.new(1, 4, 1, 4)
+starDot.Size = UDim2.fromOffset(18, 18)
+starDot.BackgroundColor3 = Color3.fromRGB(246, 192, 42)
+starDot.Font = UITheme.Fonts.Display
+starDot.TextSize = 12
+starDot.TextColor3 = Color3.fromRGB(48, 28, 6)
+starDot.Text = "★"
+starDot.Parent = avatarBadge
+UITheme.addCorner(starDot, UDim.new(0.5, 0))
+
+local nameLabel = Instance.new("TextLabel")
+nameLabel.Position = UDim2.fromOffset(66, 9)
+nameLabel.Size = UDim2.new(1, -104, 0, 22)
+nameLabel.BackgroundTransparency = 1
+nameLabel.Font = UITheme.Fonts.Display
+nameLabel.TextSize = 17
+nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+nameLabel.TextColor3 = Color3.fromRGB(255, 244, 212)
+nameLabel.Text = player.DisplayName
+nameLabel.Parent = profileCard
+
+local rankBadge = Instance.new("TextLabel")
+rankBadge.Position = UDim2.fromOffset(66, 33)
+rankBadge.Size = UDim2.new(1, -104, 0, 20)
+rankBadge.BackgroundTransparency = 1
+rankBadge.Font = UITheme.Fonts.Body
+rankBadge.TextSize = 13
+rankBadge.TextXAlignment = Enum.TextXAlignment.Left
+rankBadge.TextColor3 = UITheme.Colors.AccentGold
+rankBadge.Text = "แร้งค์: บรอนซ์ ★ 120 RP"
+rankBadge.Parent = profileCard
+
+local profileArrowBtn = Instance.new("TextButton")
+profileArrowBtn.AnchorPoint = Vector2.new(1, 0.5)
+profileArrowBtn.Position = UDim2.new(1, -8, 0.5, 0)
+profileArrowBtn.Size = UDim2.fromOffset(26, 26)
+profileArrowBtn.BackgroundColor3 = Color3.fromRGB(224, 174, 52)
+profileArrowBtn.Font = UITheme.Fonts.Display
+profileArrowBtn.TextSize = 16
+profileArrowBtn.TextColor3 = Color3.fromRGB(42, 26, 6)
+profileArrowBtn.Text = ">"
+profileArrowBtn.Parent = profileCard
+UITheme.addCorner(profileArrowBtn, UDim.new(0.5, 0))
+profileArrowBtn.Activated:Connect(function()
+	openModal("Wardrobe")
+end)
+
+-- ==========================================================
+-- Top-Left Quick Icon Buttons (ตั้งค่า / ล็อกอินรายวัน / เควส)
+-- ==========================================================
+local topLeftBar = Instance.new("Frame")
+topLeftBar.Name = "TopLeftQuickBar"
+topLeftBar.Position = UDim2.fromOffset(12, 8)
+topLeftBar.Size = UDim2.fromOffset(204, 62)
+topLeftBar.BackgroundTransparency = 1
+topLeftBar.Parent = root
+
+local topLeftList = Instance.new("UIListLayout")
+topLeftList.FillDirection = Enum.FillDirection.Horizontal
+topLeftList.Padding = UDim.new(0, 8)
+topLeftList.VerticalAlignment = Enum.VerticalAlignment.Center
+topLeftList.Parent = topLeftBar
+
+local function makeIconSquareBtn(parent: Instance, name: string, labelTxt: string, bgTop: Color3, bgBot: Color3, borderCol: Color3, iconGlyph: string, sizePx: number, modalTarget: string): (TextButton, Frame)
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Size = UDim2.fromOffset(sizePx, sizePx)
+	btn.BackgroundColor3 = bgTop
+	btn.Text = ""
+	btn.AutoButtonColor = true
+	btn.Parent = parent
+	UITheme.addCorner(btn, UDim.new(0, 14))
+	addBorderStroke(btn, borderCol, 2.4, 0.05)
+
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new(bgTop, bgBot)
+	grad.Parent = btn
+
+	local icon = Instance.new("TextLabel")
+	icon.AnchorPoint = Vector2.new(0.5, 0.5)
+	icon.Position = UDim2.fromScale(0.5, 0.40)
+	icon.Size = UDim2.fromScale(0.76, 0.56)
+	icon.BackgroundTransparency = 1
+	icon.Font = UITheme.Fonts.Display
+	icon.TextScaled = true
+	icon.TextColor3 = Color3.fromRGB(255, 248, 224)
+	icon.TextStrokeColor3 = Color3.fromRGB(24, 18, 12)
+	icon.TextStrokeTransparency = 0.1
+	icon.Text = iconGlyph
+	icon.Parent = btn
+
+	local lbl = Instance.new("TextLabel")
+	lbl.AnchorPoint = Vector2.new(0.5, 1)
+	lbl.Position = UDim2.new(0.5, 0, 1, -3)
+	lbl.Size = UDim2.new(0.96, 0, 0, if sizePx >= 70 then 18 else 14)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = UITheme.Fonts.Display
+	lbl.TextScaled = true
+	lbl.TextColor3 = Color3.fromRGB(255, 248, 228)
+	lbl.TextStrokeColor3 = Color3.fromRGB(18, 14, 10)
+	lbl.TextStrokeTransparency = 0
+	lbl.Text = labelTxt
+	lbl.Parent = btn
+
+	local dot = Instance.new("Frame")
+	dot.Name = "BadgeDot"
+	dot.AnchorPoint = Vector2.new(1, 0)
+	dot.Position = UDim2.new(1, 3, 0, -3)
+	dot.Size = UDim2.fromOffset(14, 14)
+	dot.BackgroundColor3 = Color3.fromRGB(72, 242, 138)
+	dot.BorderSizePixel = 0
+	dot.Visible = false
+	dot.Parent = btn
+	UITheme.addCorner(dot, UDim.new(0.5, 0))
+	addBorderStroke(dot, Color3.fromRGB(20, 42, 28), 1.8, 0)
+
+	btn.Activated:Connect(function()
+		if activeModal == modalTarget then
+			openModal(nil)
+		else
+			openModal(modalTarget)
+		end
+	end)
+	return btn, dot
+end
+
+local btnSettings = makeIconSquareBtn(topLeftBar, "SettingsBtn", "ตั้งค่า", Color3.fromRGB(116, 78, 48), Color3.fromRGB(68, 46, 28), Color3.fromRGB(232, 186, 86), "⚙", 58, "Settings")
+local btnDaily, dailyDot = makeIconSquareBtn(topLeftBar, "DailyBtn", "ล็อกอินรายวัน", Color3.fromRGB(196, 68, 62), Color3.fromRGB(118, 36, 36), Color3.fromRGB(255, 196, 128), "📅", 58, "DailyLogin")
+local btnQuests = makeIconSquareBtn(topLeftBar, "QuestsBtn", "เควส", Color3.fromRGB(208, 154, 48), Color3.fromRGB(128, 86, 24), Color3.fromRGB(255, 228, 118), "📜", 58, "Quests")
+dailyDot.Visible = true
+
+-- ==========================================================
+-- Top-Right Currency Pills (RP / Coins / Wins — real synced data!)
+-- ==========================================================
+local topRightCurrencies = Instance.new("Frame")
+topRightCurrencies.Name = "TopRightCurrencies"
+topRightCurrencies.AnchorPoint = Vector2.new(1, 0)
+topRightCurrencies.Position = UDim2.new(1, -12, 0, 8)
+topRightCurrencies.Size = UDim2.fromOffset(428, 42)
+topRightCurrencies.BackgroundTransparency = 1
+topRightCurrencies.Parent = root
+
+local curList = Instance.new("UIListLayout")
+curList.FillDirection = Enum.FillDirection.Horizontal
+curList.HorizontalAlignment = Enum.HorizontalAlignment.Right
+curList.VerticalAlignment = Enum.VerticalAlignment.Center
+curList.Padding = UDim.new(0, 8)
+curList.Parent = topRightCurrencies
+
+local function makeCurrencyPill(name: string, plusCol: Color3, borderCol: Color3, glyph: string, glyphCol: Color3, onPlus: () -> ()): (TextLabel, Frame)
+	local pill = Instance.new("Frame")
+	pill.Name = name
+	pill.Size = UDim2.fromOffset(132, 38)
+	pill.BackgroundColor3 = Color3.fromRGB(26, 34, 52)
+	pill.BackgroundTransparency = 0.08
+	pill.Parent = topRightCurrencies
+	UITheme.addCorner(pill, UDim.new(0.5, 0))
+	addBorderStroke(pill, borderCol, 2.0, 0.1)
+
+	local plusBtn = Instance.new("TextButton")
+	plusBtn.AnchorPoint = Vector2.new(0, 0.5)
+	plusBtn.Position = UDim2.new(0, 4, 0.5, 0)
+	plusBtn.Size = UDim2.fromOffset(28, 28)
+	plusBtn.BackgroundColor3 = plusCol
+	plusBtn.Font = UITheme.Fonts.Display
+	plusBtn.TextSize = 20
+	plusBtn.TextColor3 = Color3.new(1, 1, 1)
+	plusBtn.Text = "+"
+	plusBtn.Parent = pill
+	UITheme.addCorner(plusBtn, UDim.new(0.5, 0))
+	plusBtn.Activated:Connect(onPlus)
+
+	local ic = Instance.new("TextLabel")
+	ic.AnchorPoint = Vector2.new(0, 0.5)
+	ic.Position = UDim2.new(0, 35, 0.5, 0)
+	ic.Size = UDim2.fromOffset(24, 24)
+	ic.BackgroundColor3 = glyphCol
+	ic.Font = UITheme.Fonts.Display
+	ic.TextSize = 13
+	ic.TextColor3 = Color3.fromRGB(28, 22, 16)
+	ic.Text = glyph
+	ic.Parent = pill
+	UITheme.addCorner(ic, UDim.new(0.5, 0))
+
+	local val = Instance.new("TextLabel")
+	val.AnchorPoint = Vector2.new(1, 0.5)
+	val.Position = UDim2.new(1, -10, 0.5, 0)
+	val.Size = UDim2.new(1, -68, 1, 0)
+	val.BackgroundTransparency = 1
+	val.Font = UITheme.Fonts.Display
+	val.TextSize = 17
+	val.TextXAlignment = Enum.TextXAlignment.Right
+	val.TextColor3 = Color3.fromRGB(255, 248, 228)
+	val.Text = "0"
+	val.Parent = pill
+	return val, pill
+end
+
+local rpValueLbl, rpPill = makeCurrencyPill("RPPill", Color3.fromRGB(58, 174, 252), Color3.fromRGB(82, 212, 255), "RP", Color3.fromRGB(98, 224, 255), function()
+	openModal("Leaderboard")
+end)
+local coinsValueLbl, coinsPill = makeCurrencyPill("CoinsPill", Color3.fromRGB(246, 178, 38), Color3.fromRGB(255, 216, 78), "C", Color3.fromRGB(255, 218, 68), function()
+	openModal("LuckyWheel")
+end)
+local winsValueLbl, winsPill = makeCurrencyPill("WinsPill", Color3.fromRGB(52, 206, 118), Color3.fromRGB(88, 234, 148), "🏆", Color3.fromRGB(118, 242, 158), function()
+	openModal("Play")
+end)
+
+-- ==========================================================
+-- Left-Edge Vertical Menu Stack (ร้านค้า / คลัง / แบทเทิลพาส)
+-- ==========================================================
+local leftMenu = Instance.new("Frame")
+leftMenu.Name = "LeftSideMenu"
+leftMenu.AnchorPoint = Vector2.new(0, 0.5)
+leftMenu.Position = UDim2.new(0, 12, 0.5, 14)
+leftMenu.Size = UDim2.fromOffset(78, 248)
+leftMenu.BackgroundTransparency = 1
+leftMenu.Parent = root
+
+local leftMenuList = Instance.new("UIListLayout")
+leftMenuList.FillDirection = Enum.FillDirection.Vertical
+leftMenuList.Padding = UDim.new(0, 10)
+leftMenuList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+leftMenuList.VerticalAlignment = Enum.VerticalAlignment.Center
+leftMenuList.Parent = leftMenu
+
+local sideShopBtn = makeIconSquareBtn(leftMenu, "SideShopBtn", "ร้านค้า", Color3.fromRGB(218, 154, 48), Color3.fromRGB(128, 78, 24), Color3.fromRGB(255, 224, 96), "🏪", 74, "WeaponShop")
+local sideBagBtn = makeIconSquareBtn(leftMenu, "SideBagBtn", "คลัง", Color3.fromRGB(56, 178, 98), Color3.fromRGB(28, 98, 56), Color3.fromRGB(118, 242, 158), "🎒", 74, "Wardrobe")
+local sidePassBtn = makeIconSquareBtn(leftMenu, "SidePassBtn", "แบทเทิลพาส", Color3.fromRGB(52, 156, 224), Color3.fromRGB(24, 82, 134), Color3.fromRGB(118, 224, 255), "🛡", 74, "BattlePass")
 
 -- Home Hub Title Banner (top-center, clearly frames the Lobby as the game's main front page!)
 local hubBanner = Instance.new("Frame")
@@ -179,11 +410,11 @@ hubBannerSub.TextColor3 = UITheme.Colors.TextMuted
 hubBannerSub.Text = "หน้าหลักล็อบบี้ • เลือกโหมดหรือเดินชมร้านค้า"
 hubBannerSub.Parent = hubBanner
 
--- Top-Right Live Queue Status Pill
+-- Top-Right Live Queue Status Pill (positioned cleanly below currency pills!)
 local queuePill = Instance.new("Frame")
 queuePill.Name = "QueueStatus"
 queuePill.AnchorPoint = Vector2.new(1, 0)
-queuePill.Position = UDim2.new(1, -12, 0, 10)
+queuePill.Position = UDim2.new(1, -12, 0, 56)
 queuePill.Size = UDim2.fromOffset(252, 50)
 queuePill.BackgroundColor3 = UITheme.Colors.Surface
 queuePill.BackgroundTransparency = 0.08
@@ -252,37 +483,20 @@ local function showToast(msg: string, isError: boolean?)
 end
 
 -- ==========================================================
--- Bottom Lobby Action Dock
+-- Bottom-Center Sleek PLAY Button (Shop/Inventory/Rank moved cleanly to Left Edge!)
 -- ==========================================================
 local dock = Instance.new("Frame")
 dock.Name = "LobbyDock"
 dock.AnchorPoint = Vector2.new(0.5, 1)
 dock.Position = UDim2.new(0.5, 0, 1, -14)
-dock.Size = UDim2.fromOffset(540, 66)
-dock.BackgroundColor3 = UITheme.Colors.Surface
-dock.BackgroundTransparency = 0.1
+dock.Size = UDim2.fromOffset(196, 58)
+dock.BackgroundTransparency = 1
 dock.Parent = root
-UITheme.addCorner(dock, UITheme.Radii.Large)
-UITheme.addStroke(dock, UITheme.Colors.Stroke, 1.6, 0.4)
-UITheme.addPadding(dock, 8, 8)
-
-local dockList = Instance.new("UIListLayout")
-dockList.FillDirection = Enum.FillDirection.Horizontal
-dockList.HorizontalAlignment = Enum.HorizontalAlignment.Center
-dockList.VerticalAlignment = Enum.VerticalAlignment.Center
-dockList.Padding = UDim.new(0, 8)
-dockList.Parent = dock
 
 local dockButtons: { [string]: TextButton } = {}
 local dockSpecs = {
-	{ Id = "Play", Text = "▶ PLAY", Bg = UITheme.Colors.AccentOrange, W = 148, TextSize = 22 },
-	{ Id = "WeaponShop", Text = "ร้านอาวุธ", Bg = Color3.fromRGB(218, 128, 42), W = 122, TextSize = 19 },
-	{ Id = "Wardrobe", Text = "แต่งตัว", Bg = Color3.fromRGB(134, 78, 224), W = 116, TextSize = 19 },
-	{ Id = "Leaderboard", Text = "อันดับ", Bg = Color3.fromRGB(48, 146, 224), W = 114, TextSize = 19 },
+	{ Id = "Play", Text = "▶ PLAY", Bg = UITheme.Colors.AccentOrange, W = 188, TextSize = 24 },
 }
-
--- Forward declaration
-local openModal: (string?) -> ()
 
 for _, spec in dockSpecs do
 	local btn = Instance.new("TextButton")
@@ -417,10 +631,14 @@ local function refreshProfileHUD()
 	local rp = profile.RankPoints or 0
 	local rank = LobbyConfig.getRank(rp)
 	local coinsStr = formatNumber(profile.Coins or 0)
-	rankBadge.Text = string.format("%s • %d RP", rank.Thai, rp)
+	local wins = tonumber(profile.Wins) or 0
+	rankBadge.Text = string.format("แร้งค์: %s ★ %d RP", rank.Thai, rp)
 	rankBadge.TextColor3 = rank.Color
-	coinsPill.Text = coinsStr .. " C"
+	rpValueLbl.Text = formatNumber(rp)
+	coinsValueLbl.Text = coinsStr
+	winsValueLbl.Text = formatNumber(wins)
 	modalCoins.Text = coinsStr .. " C"
+	dailyDot.Visible = not dailyClaimed
 
 	local skinDef = LobbyConfig.findById(LobbyConfig.SKIN_CATALOG, profile.EquippedSkin)
 	if skinDef then
@@ -714,13 +932,6 @@ local function renderPlayModal()
 		UITheme.addCorner(card, UITheme.Radii.Large)
 		UITheme.addStroke(card, m.Color, if isQueued then 3 else 1.8, if isQueued then 0 else 0.35)
 
-		local bar = Instance.new("Frame")
-		bar.Size = UDim2.new(1, 0, 0, 9)
-		bar.BackgroundColor3 = m.Color
-		bar.BorderSizePixel = 0
-		bar.Parent = card
-		UITheme.addCorner(bar, UITheme.Radii.Small)
-
 		local capBadge = Instance.new("TextLabel")
 		capBadge.AnchorPoint = Vector2.new(0.5, 0)
 		capBadge.Position = UDim2.new(0.5, 0, 0, 18)
@@ -980,185 +1191,930 @@ local function renderLeaderboardModal()
 end
 
 local function renderLuckyWheelModal()
-	modalTitle.Text = "วงล้อนำโชค • สุ่มของรางวัล"
+	modalTitle.Text = "วงล้อนำโชค BOOM SQUAD • LUCKY SPIN"
 
 	local holder = Instance.new("Frame")
 	holder.Size = UDim2.fromScale(1, 1)
 	holder.BackgroundTransparency = 1
 	holder.Parent = modalBody
 
+	-- Subtle luxury radial backdrop glow matching reference framing
+	local bgGrid = Instance.new("Frame")
+	bgGrid.AnchorPoint = Vector2.new(0.5, 0.5)
+	bgGrid.Position = UDim2.new(0.5, 0, 0.42, 0)
+	bgGrid.Size = UDim2.fromOffset(390, 390)
+	bgGrid.BackgroundColor3 = Color3.fromRGB(255, 206, 72)
+	bgGrid.BackgroundTransparency = 0.94
+	bgGrid.BorderSizePixel = 0
+	bgGrid.ZIndex = 0
+	bgGrid.Parent = holder
+	UITheme.addCorner(bgGrid, UDim.new(0.5, 0))
+
 	local prizes = LobbyConfig.WHEEL_PRIZES
 	local count = #prizes
 	local stepDeg = 360 / count
+	local halfStepRad = math.rad(stepDeg * 0.5)
 
-	-- Left: Big colorful 2D spinning wheel!
+	local function addWinnerCard(i: number, entry: { Name: string, Prize: string, Color: Color3, IsMe: boolean? }, listParent: Instance)
+		local row = Instance.new("Frame")
+		row.LayoutOrder = i
+		row.Size = UDim2.new(1, 0, 0, 62)
+		row.BackgroundColor3 = if entry.IsMe or i == 1 then Color3.fromRGB(48, 44, 34) else Color3.fromRGB(34, 44, 68)
+		row.BorderSizePixel = 0
+		row.Parent = listParent
+		UITheme.addCorner(row, UITheme.Radii.Small)
+		UITheme.addStroke(row, if entry.IsMe or i == 1 then Color3.fromRGB(246, 206, 86) else Color3.fromRGB(72, 90, 124), if entry.IsMe or i == 1 then 1.8 else 1, 0.25)
+
+		local av = Instance.new("Frame")
+		av.AnchorPoint = Vector2.new(0, 0.5)
+		av.Position = UDim2.new(0, 8, 0.5, 0)
+		av.Size = UDim2.fromOffset(38, 38)
+		av.BackgroundColor3 = entry.Color
+		av.BorderSizePixel = 0
+		av.Parent = row
+		UITheme.addCorner(av, UDim.new(0.5, 0))
+		UITheme.addStroke(av, Color3.fromRGB(255, 244, 200), 1.6, 0.2)
+
+		local avTxt = Instance.new("TextLabel")
+		avTxt.Size = UDim2.fromScale(1, 1)
+		avTxt.BackgroundTransparency = 1
+		avTxt.Font = UITheme.Fonts.Display
+		avTxt.TextSize = 18
+		avTxt.TextColor3 = Color3.fromRGB(28, 22, 18)
+		avTxt.Text = string.upper(string.sub(entry.Name, 1, 1))
+		avTxt.Parent = av
+
+		local nLbl = Instance.new("TextLabel")
+		nLbl.Position = UDim2.fromOffset(54, 9)
+		nLbl.Size = UDim2.new(1, -60, 0, 22)
+		nLbl.BackgroundTransparency = 1
+		nLbl.Font = UITheme.Fonts.Display
+		nLbl.TextSize = 14
+		nLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nLbl.TextColor3 = if entry.IsMe then Color3.fromRGB(122, 248, 178) else UITheme.Colors.TextPrimary
+		nLbl.Text = entry.Name .. (if entry.IsMe then " (คุณ)" else " ได้รับ")
+		nLbl.Parent = row
+
+		local pLbl = Instance.new("TextLabel")
+		pLbl.Position = UDim2.fromOffset(54, 31)
+		pLbl.Size = UDim2.new(1, -60, 0, 22)
+		pLbl.BackgroundTransparency = 1
+		pLbl.Font = UITheme.Fonts.Body
+		pLbl.TextSize = 13
+		pLbl.TextXAlignment = Enum.TextXAlignment.Left
+		pLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		pLbl.TextColor3 = entry.Color
+		pLbl.Text = "[" .. entry.Prize .. "]"
+		pLbl.Parent = row
+	end
+
+	-- ==========================================================
+	-- LEFT PANEL: ประวัติรางวัลล่าสุด / อัตราดรอป (toggleable!)
+	-- ==========================================================
+	local leftPanel = Instance.new("Frame")
+	leftPanel.Name = "RecentWinnersPanel"
+	leftPanel.Position = UDim2.fromOffset(2, 12)
+	leftPanel.Size = UDim2.fromOffset(232, 424)
+	leftPanel.BackgroundColor3 = Color3.fromRGB(24, 32, 52)
+	leftPanel.BackgroundTransparency = 0.08
+	leftPanel.BorderSizePixel = 0
+	leftPanel.ZIndex = 4
+	leftPanel.Parent = holder
+	UITheme.addCorner(leftPanel, UITheme.Radii.Medium)
+	UITheme.addStroke(leftPanel, Color3.fromRGB(218, 178, 72), 2.0, 0.15)
+
+	local leftTitle = Instance.new("TextLabel")
+	leftTitle.Position = UDim2.fromOffset(8, 10)
+	leftTitle.Size = UDim2.new(1, -16, 0, 24)
+	leftTitle.BackgroundTransparency = 1
+	leftTitle.Font = UITheme.Fonts.Display
+	leftTitle.TextSize = 18
+	leftTitle.TextColor3 = Color3.fromRGB(255, 228, 118)
+	leftTitle.Text = "ประวัติรางวัลล่าสุด"
+	leftTitle.Parent = leftPanel
+
+	local leftSub = Instance.new("TextLabel")
+	leftSub.Position = UDim2.fromOffset(8, 33)
+	leftSub.Size = UDim2.new(1, -16, 0, 16)
+	leftSub.BackgroundTransparency = 1
+	leftSub.Font = UITheme.Fonts.Body
+	leftSub.TextSize = 12
+	leftSub.TextColor3 = Color3.fromRGB(168, 184, 212)
+	leftSub.Text = "RECENT WINNERS"
+	leftSub.Parent = leftPanel
+
+	local leftLine = Instance.new("Frame")
+	leftLine.Position = UDim2.fromOffset(14, 54)
+	leftLine.Size = UDim2.new(1, -28, 0, 2)
+	leftLine.BackgroundColor3 = Color3.fromRGB(218, 178, 72)
+	leftLine.BackgroundTransparency = 0.45
+	leftLine.BorderSizePixel = 0
+	leftLine.Parent = leftPanel
+
+	local leftScroll = Instance.new("ScrollingFrame")
+	leftScroll.Position = UDim2.fromOffset(10, 62)
+	leftScroll.Size = UDim2.new(1, -20, 1, -116)
+	leftScroll.BackgroundTransparency = 1
+	leftScroll.BorderSizePixel = 0
+	leftScroll.ScrollBarThickness = 4
+	leftScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	leftScroll.CanvasSize = UDim2.fromOffset(0, 0)
+	leftScroll.Parent = leftPanel
+
+	local leftList = Instance.new("UIListLayout")
+	leftList.Padding = UDim.new(0, 7)
+	leftList.SortOrder = Enum.SortOrder.LayoutOrder
+	leftList.Parent = leftScroll
+
+	local rateToggleBtn = Instance.new("TextButton")
+	rateToggleBtn.AnchorPoint = Vector2.new(0.5, 1)
+	rateToggleBtn.Position = UDim2.new(0.5, 0, 1, -10)
+	rateToggleBtn.Size = UDim2.new(1, -20, 0, 36)
+	rateToggleBtn.BackgroundColor3 = Color3.fromRGB(36, 48, 74)
+	rateToggleBtn.Font = UITheme.Fonts.Display
+	rateToggleBtn.TextSize = 14
+	rateToggleBtn.TextColor3 = Color3.fromRGB(238, 244, 255)
+	rateToggleBtn.Text = "ⓘ อัตราดรอป / DROP RATES"
+	rateToggleBtn.Parent = leftPanel
+	UITheme.addCorner(rateToggleBtn, UITheme.Radii.Small)
+	addBorderStroke(rateToggleBtn, Color3.fromRGB(218, 178, 72), 1.4, 0.35)
+
+	local totalWeight = 0
+	for _, pz in prizes do
+		totalWeight += (pz.Weight or 1)
+	end
+
+	local function refreshLeftPanel()
+		for _, ch in leftScroll:GetChildren() do
+			if ch:IsA("Frame") then ch:Destroy() end
+		end
+		if wheelLeftView == "rates" then
+			leftTitle.Text = "อัตราดรอปจริง"
+			leftSub.Text = "DROP RATES"
+			rateToggleBtn.Text = "← ดูประวัติรางวัลล่าสุด"
+			for i, pz in prizes do
+				local pct = ((pz.Weight or 1) / math.max(1, totalWeight)) * 100
+				local row = Instance.new("Frame")
+				row.LayoutOrder = i
+				row.Size = UDim2.new(1, 0, 0, 36)
+				row.BackgroundColor3 = Color3.fromRGB(34, 44, 68)
+				row.BorderSizePixel = 0
+				row.Parent = leftScroll
+				UITheme.addCorner(row, UITheme.Radii.Small)
+
+				local dot = Instance.new("Frame")
+				dot.AnchorPoint = Vector2.new(0, 0.5)
+				dot.Position = UDim2.new(0, 8, 0.5, 0)
+				dot.Size = UDim2.fromOffset(14, 14)
+				dot.BackgroundColor3 = pz.Color
+				dot.BorderSizePixel = 0
+				dot.Parent = row
+				UITheme.addCorner(dot, UDim.new(0.5, 0))
+
+				local rName = Instance.new("TextLabel")
+				rName.Position = UDim2.fromOffset(28, 0)
+				rName.Size = UDim2.new(1, -86, 1, 0)
+				rName.BackgroundTransparency = 1
+				rName.Font = UITheme.Fonts.Body
+				rName.TextSize = 13
+				rName.TextXAlignment = Enum.TextXAlignment.Left
+				rName.TextTruncate = Enum.TextTruncate.AtEnd
+				rName.TextColor3 = UITheme.Colors.TextPrimary
+				rName.Text = pz.Name
+				rName.Parent = row
+
+				local rPct = Instance.new("TextLabel")
+				rPct.AnchorPoint = Vector2.new(1, 0.5)
+				rPct.Position = UDim2.new(1, -8, 0.5, 0)
+				rPct.Size = UDim2.fromOffset(50, 22)
+				rPct.BackgroundTransparency = 1
+				rPct.Font = UITheme.Fonts.Display
+				rPct.TextSize = 14
+				rPct.TextXAlignment = Enum.TextXAlignment.Right
+				rPct.TextColor3 = pz.Color
+				rPct.Text = string.format("%.0f%%", pct)
+				rPct.Parent = row
+			end
+		else
+			leftTitle.Text = "ประวัติรางวัลล่าสุด"
+			leftSub.Text = "RECENT WINNERS"
+			rateToggleBtn.Text = "ⓘ อัตราดรอป / DROP RATES"
+			for i, entry in wheelRecentWins do
+				if i <= 6 then
+					addWinnerCard(i, entry, leftScroll)
+				end
+			end
+		end
+	end
+	rateToggleBtn.Activated:Connect(function()
+		wheelLeftView = if wheelLeftView == "winners" then "rates" else "winners"
+		refreshLeftPanel()
+	end)
+	refreshLeftPanel()
+
+	-- ==========================================================
+	-- RIGHT PANEL: ภารกิจรับสิทธิ์หมุน / SPIN PROGRESS (100% live data!)
+	-- ==========================================================
+	local rightPanel = Instance.new("Frame")
+	rightPanel.Name = "SpinMissionsPanel"
+	rightPanel.AnchorPoint = Vector2.new(1, 0)
+	rightPanel.Position = UDim2.new(1, -2, 0, 12)
+	rightPanel.Size = UDim2.fromOffset(232, 424)
+	rightPanel.BackgroundColor3 = Color3.fromRGB(24, 32, 52)
+	rightPanel.BackgroundTransparency = 0.08
+	rightPanel.BorderSizePixel = 0
+	rightPanel.ZIndex = 4
+	rightPanel.Parent = holder
+	UITheme.addCorner(rightPanel, UITheme.Radii.Medium)
+	UITheme.addStroke(rightPanel, Color3.fromRGB(218, 178, 72), 2.0, 0.15)
+
+	local rightTitle = Instance.new("TextLabel")
+	rightTitle.Position = UDim2.fromOffset(8, 10)
+	rightTitle.Size = UDim2.new(1, -16, 0, 24)
+	rightTitle.BackgroundTransparency = 1
+	rightTitle.Font = UITheme.Fonts.Display
+	rightTitle.TextSize = 18
+	rightTitle.TextColor3 = Color3.fromRGB(255, 228, 118)
+	rightTitle.Text = "ภารกิจรับสิทธิ์หมุน"
+	rightTitle.Parent = rightPanel
+
+	local rightSub = Instance.new("TextLabel")
+	rightSub.Position = UDim2.fromOffset(8, 33)
+	rightSub.Size = UDim2.new(1, -16, 0, 16)
+	rightSub.BackgroundTransparency = 1
+	rightSub.Font = UITheme.Fonts.Body
+	rightSub.TextSize = 12
+	rightSub.TextColor3 = Color3.fromRGB(168, 184, 212)
+	rightSub.Text = "SPIN PROGRESS"
+	rightSub.Parent = rightPanel
+
+	local rightLine = Instance.new("Frame")
+	rightLine.Position = UDim2.fromOffset(14, 54)
+	rightLine.Size = UDim2.new(1, -28, 0, 2)
+	rightLine.BackgroundColor3 = Color3.fromRGB(218, 178, 72)
+	rightLine.BackgroundTransparency = 0.45
+	rightLine.BorderSizePixel = 0
+	rightLine.Parent = rightPanel
+
+	local missionsList = Instance.new("Frame")
+	missionsList.Position = UDim2.fromOffset(10, 64)
+	missionsList.Size = UDim2.new(1, -20, 1, -76)
+	missionsList.BackgroundTransparency = 1
+	missionsList.Parent = rightPanel
+	local mLayout = Instance.new("UIListLayout")
+	mLayout.Padding = UDim.new(0, 10)
+	mLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	mLayout.Parent = missionsList
+
+	local function buildMissionCard(order: number, titleTxt: string, rightTag: string, barColor: Color3)
+		local card = Instance.new("Frame")
+		card.LayoutOrder = order
+		card.Size = UDim2.new(1, 0, 0, 74)
+		card.BackgroundColor3 = Color3.fromRGB(34, 44, 68)
+		card.BorderSizePixel = 0
+		card.Parent = missionsList
+		UITheme.addCorner(card, UITheme.Radii.Small)
+		UITheme.addStroke(card, Color3.fromRGB(72, 90, 124), 1, 0.35)
+
+		local tLbl = Instance.new("TextLabel")
+		tLbl.Position = UDim2.fromOffset(10, 7)
+		tLbl.Size = UDim2.new(1, -76, 0, 20)
+		tLbl.BackgroundTransparency = 1
+		tLbl.Font = UITheme.Fonts.Display
+		tLbl.TextSize = 14
+		tLbl.TextXAlignment = Enum.TextXAlignment.Left
+		tLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		tLbl.TextColor3 = UITheme.Colors.TextPrimary
+		tLbl.Text = titleTxt
+		tLbl.Parent = card
+
+		local tagLbl = Instance.new("TextLabel")
+		tagLbl.AnchorPoint = Vector2.new(1, 0)
+		tagLbl.Position = UDim2.new(1, -10, 0, 7)
+		tagLbl.Size = UDim2.fromOffset(62, 20)
+		tagLbl.BackgroundTransparency = 1
+		tagLbl.Font = UITheme.Fonts.Body
+		tagLbl.TextSize = 12
+		tagLbl.TextXAlignment = Enum.TextXAlignment.Right
+		tagLbl.TextColor3 = Color3.fromRGB(255, 224, 98)
+		tagLbl.Text = rightTag
+		tagLbl.Parent = card
+
+		local track = Instance.new("Frame")
+		track.Position = UDim2.fromOffset(10, 34)
+		track.Size = UDim2.new(1, -20, 0, 10)
+		track.BackgroundColor3 = Color3.fromRGB(20, 26, 42)
+		track.BorderSizePixel = 0
+		track.Parent = card
+		UITheme.addCorner(track, UDim.new(0.5, 0))
+
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(0, 1)
+		fill.BackgroundColor3 = barColor
+		fill.BorderSizePixel = 0
+		fill.Parent = track
+		UITheme.addCorner(fill, UDim.new(0.5, 0))
+
+		local statusLbl = Instance.new("TextLabel")
+		statusLbl.Position = UDim2.fromOffset(10, 48)
+		statusLbl.Size = UDim2.new(1, -20, 0, 18)
+		statusLbl.BackgroundTransparency = 1
+		statusLbl.Font = UITheme.Fonts.Body
+		statusLbl.TextSize = 12
+		statusLbl.TextXAlignment = Enum.TextXAlignment.Left
+		statusLbl.TextColor3 = Color3.fromRGB(192, 208, 232)
+		statusLbl.Text = ""
+		statusLbl.Parent = card
+
+		return fill, statusLbl
+	end
+
+	local mFreeFill, mFreeLbl = buildMissionCard(1, "สิทธิ์หมุนฟรี", "ฟรี 1x", Color3.fromRGB(68, 232, 162))
+	local mTimeFill, mTimeLbl = buildMissionCard(2, "เวลาเล่นรอบนี้", "15 นาที", Color3.fromRGB(255, 212, 68))
+	local mWinsFill, mWinsLbl = buildMissionCard(3, "ชนะในเกม", "1 ชัยชนะ", Color3.fromRGB(68, 198, 255))
+	local mSpinFill, mSpinLbl = buildMissionCard(4, "สะสมหมุนครบ 10 ครั้ง", "โบนัส", Color3.fromRGB(255, 148, 48))
+
+	local function refreshMissions()
+		local rem = math.max(0, math.ceil(nextFreeSpinAtClock - os.clock()))
+		local freePct = if rem <= 0 then 1 else math.clamp(1 - rem / LobbyConfig.WHEEL_FREE_COOLDOWN_SEC, 0, 1)
+		mFreeFill.Size = UDim2.fromScale(freePct, 1)
+		mFreeLbl.Text = if rem <= 0 then "พร้อมหมุนฟรีแล้ว!" else string.format("รออีก %02d:%02d นาที", math.floor(rem / 60), rem % 60)
+		mFreeLbl.TextColor3 = if rem <= 0 then Color3.fromRGB(108, 248, 182) else Color3.fromRGB(192, 208, 232)
+
+		local mins = (os.clock() - wheelSessionStartClock) / 60
+		mTimeFill.Size = UDim2.fromScale(math.clamp(mins / 15, 0, 1), 1)
+		mTimeLbl.Text = string.format("%.0f / 15 นาที", math.min(15, math.floor(mins)))
+
+		local wins = tonumber(profile.Wins) or 0
+		mWinsFill.Size = UDim2.fromScale(math.clamp(wins / 1, 0, 1), 1)
+		mWinsLbl.Text = if wins >= 1 then string.format("ชนะแล้ว %d ครั้ง!", wins) else "0 / 1 ครั้ง"
+		mWinsLbl.TextColor3 = if wins >= 1 then Color3.fromRGB(118, 224, 255) else Color3.fromRGB(192, 208, 232)
+
+		local mod10 = wheelTotalSpins % 10
+		mSpinFill.Size = UDim2.fromScale(if wheelTotalSpins > 0 and mod10 == 0 then 1 else (mod10 / 10), 1)
+		mSpinLbl.Text = string.format("%d / 10 (รวมหมุน %d ครั้ง)", mod10, wheelTotalSpins)
+	end
+	refreshMissions()
+
+	-- Centerpiece Wheel Container (326×326 centered cleanly between Left & Right panels!)
+	local wheelSize = 326
 	local wheelBox = Instance.new("Frame")
-	wheelBox.AnchorPoint = Vector2.new(0, 0.5)
-	wheelBox.Position = UDim2.new(0.04, 0, 0.5, 0)
-	wheelBox.Size = UDim2.fromOffset(332, 332)
+	wheelBox.Name = "HeroWheelBox"
+	wheelBox.AnchorPoint = Vector2.new(0.5, 0)
+	wheelBox.Position = UDim2.new(0.5, 0, 0, 10)
+	wheelBox.Size = UDim2.fromOffset(wheelSize, wheelSize)
 	wheelBox.BackgroundTransparency = 1
+	wheelBox.ZIndex = 2
 	wheelBox.Parent = holder
 
+	-- Stepped metallic-gold outer ring bezel (stationary)
 	local outerRim = Instance.new("Frame")
+	outerRim.Name = "OuterRim"
 	outerRim.Size = UDim2.fromScale(1, 1)
-	outerRim.BackgroundColor3 = Color3.fromRGB(255, 212, 58)
+	outerRim.BackgroundColor3 = Color3.fromRGB(228, 178, 56)
 	outerRim.BorderSizePixel = 0
+	outerRim.ZIndex = 2
 	outerRim.Parent = wheelBox
 	UITheme.addCorner(outerRim, UDim.new(0.5, 0))
-	UITheme.addStroke(outerRim, Color3.fromRGB(48, 60, 88), 6, 0)
+	UITheme.addStroke(outerRim, Color3.fromRGB(88, 62, 18), 4, 0)
 
-	local wheelDisc = Instance.new("Frame")
-	wheelDisc.AnchorPoint = Vector2.new(0.5, 0.5)
-	wheelDisc.Position = UDim2.fromScale(0.5, 0.5)
-	wheelDisc.Size = UDim2.fromOffset(304, 304)
-	wheelDisc.BackgroundColor3 = Color3.fromRGB(36, 46, 72)
-	wheelDisc.BorderSizePixel = 0
-	wheelDisc.ClipsDescendants = true
-	wheelDisc.Rotation = wheelCurrentAngle
-	wheelDisc.Parent = wheelBox
-	UITheme.addCorner(wheelDisc, UDim.new(0.5, 0))
+	local rimGrad = Instance.new("UIGradient")
+	rimGrad.Rotation = 90
+	rimGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 232, 128)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(214, 158, 42)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(168, 114, 24)),
+	})
+	rimGrad.Parent = outerRim
+
+	local innerTrack = Instance.new("Frame")
+	innerTrack.AnchorPoint = Vector2.new(0.5, 0.5)
+	innerTrack.Position = UDim2.fromScale(0.5, 0.5)
+	innerTrack.Size = UDim2.fromOffset(wheelSize - 28, wheelSize - 28)
+	innerTrack.BackgroundColor3 = Color3.fromRGB(32, 42, 66)
+	innerTrack.BorderSizePixel = 0
+	innerTrack.ZIndex = 2
+	innerTrack.Parent = wheelBox
+	UITheme.addCorner(innerTrack, UDim.new(0.5, 0))
+	UITheme.addStroke(innerTrack, Color3.fromRGB(255, 218, 92), 3, 0)
+
+	-- Inner spinning pie-wheel surface (exact 8 true 45° radial wedges via ViewportFrame!)
+	local discSize = wheelSize - 38 -- 292px
+	local discHolder = Instance.new("Frame")
+	discHolder.Name = "DiscClip"
+	discHolder.AnchorPoint = Vector2.new(0.5, 0.5)
+	discHolder.Position = UDim2.fromScale(0.5, 0.5)
+	discHolder.Size = UDim2.fromOffset(discSize, discSize)
+	discHolder.BackgroundTransparency = 1
+	discHolder.ZIndex = 3
+	discHolder.Parent = wheelBox
+
+	local vp = Instance.new("ViewportFrame")
+	vp.Name = "PieSlicesVP"
+	vp.Size = UDim2.fromScale(1, 1)
+	vp.BackgroundTransparency = 1
+	vp.Ambient = Color3.new(1, 1, 1)
+	vp.LightColor = Color3.new(1, 1, 1)
+	vp.LightDirection = Vector3.new(0, 0, -1)
+	vp.ZIndex = 3
+	vp.Parent = discHolder
+
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 30
+	local wheelR = 5.0
+	local camDist = wheelR / math.tan(math.rad(15))
+	cam.CFrame = CFrame.lookAt(Vector3.new(0, 0, camDist), Vector3.new(0, 0, 0), Vector3.new(0, 1, 0))
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+
+	local sliceModel = Instance.new("Model")
+	sliceModel.Name = "SliceModel"
+	sliceModel.Parent = vp
+
+	-- Build 8 mathematically seamless 45° pie wedges keeping ALL original LobbyConfig colors!
+	local triR = 5.05 -- Chord midpoint sits safely under inner golden bezel ring (zero gaps or corners!)
+	local szLen = triR * math.cos(halfStepRad)
+	local syWid = triR * math.sin(halfStepRad)
+	local thick = 0.08
+	local goldSpokeCol = Color3.fromRGB(246, 204, 86)
+
+	for i, prize in prizes do
+		local sliceAng = math.rad((i - 1) * stepDeg)
+		local rotCF = CFrame.Angles(0, 0, -sliceAng)
+
+		-- Right half (+0°..+22.5°)
+		local wR = Instance.new("WedgePart")
+		wR.Size = Vector3.new(thick, syWid, szLen)
+		wR.Color = prize.Color
+		wR.Material = Enum.Material.Neon
+		wR.Anchored = true
+		wR.CanCollide = false
+		wR.CastShadow = false
+		wR.CFrame = rotCF * CFrame.fromMatrix(Vector3.new(syWid * 0.5, szLen * 0.5, 0), Vector3.new(0, 0, 1), Vector3.new(1, 0, 0), Vector3.new(0, 1, 0))
+		wR.Parent = sliceModel
+
+		-- Left half (-22.5°..0°)
+		local wL = Instance.new("WedgePart")
+		wL.Size = Vector3.new(thick, syWid, szLen)
+		wL.Color = prize.Color
+		wL.Material = Enum.Material.Neon
+		wL.Anchored = true
+		wL.CanCollide = false
+		wL.CastShadow = false
+		wL.CFrame = rotCF * CFrame.fromMatrix(Vector3.new(-syWid * 0.5, szLen * 0.5, 0), Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0), Vector3.new(0, 1, 0))
+		wL.Parent = sliceModel
+
+		-- Crisp golden radial spoke line at the border between slices (+22.5°)
+		local spokeAng = math.rad((i - 1) * stepDeg + stepDeg * 0.5)
+		local spoke = Instance.new("Part")
+		spoke.Size = Vector3.new(0.14, triR, 0.14)
+		spoke.Color = goldSpokeCol
+		spoke.Material = Enum.Material.SmoothPlastic
+		spoke.Anchored = true
+		spoke.CanCollide = false
+		spoke.CastShadow = false
+		spoke.CFrame = CFrame.Angles(0, 0, -spokeAng) * CFrame.new(0, triR * 0.5, 0.08)
+		spoke.Parent = sliceModel
+	end
+	sliceModel.WorldPivot = CFrame.new(0, 0, 0)
+
+	-- Outer bezel ring masking wedge chords cleanly (UIStroke expands outward from frame edge!)
+	local innerBezelMask = Instance.new("Frame")
+	innerBezelMask.AnchorPoint = Vector2.new(0.5, 0.5)
+	innerBezelMask.Position = UDim2.fromScale(0.5, 0.5)
+	innerBezelMask.Size = UDim2.fromOffset(266, 266)
+	innerBezelMask.BackgroundTransparency = 1
+	innerBezelMask.ZIndex = 4
+	innerBezelMask.Parent = wheelBox
+	UITheme.addCorner(innerBezelMask, UDim.new(0.5, 0))
+	UITheme.addStroke(innerBezelMask, Color3.fromRGB(246, 206, 88), 16, 0)
+
+	local innerDarkRing = Instance.new("Frame")
+	innerDarkRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	innerDarkRing.Position = UDim2.fromScale(0.5, 0.5)
+	innerDarkRing.Size = UDim2.fromOffset(262, 262)
+	innerDarkRing.BackgroundTransparency = 1
+	innerDarkRing.ZIndex = 4
+	innerDarkRing.Parent = wheelBox
+	UITheme.addCorner(innerDarkRing, UDim.new(0.5, 0))
+	UITheme.addStroke(innerDarkRing, Color3.fromRGB(36, 46, 72), 2.5, 0.15)
+
+	-- Soft glossy vignette ring inside the slice surface for rich layered depth!
+	local shineRing = Instance.new("Frame")
+	shineRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	shineRing.Position = UDim2.fromScale(0.5, 0.5)
+	shineRing.Size = UDim2.fromOffset(discSize - 24, discSize - 24)
+	shineRing.BackgroundColor3 = Color3.new(1, 1, 1)
+	shineRing.BackgroundTransparency = 0.88
+	shineRing.BorderSizePixel = 0
+	shineRing.ZIndex = 4
+	shineRing.Parent = wheelBox
+	UITheme.addCorner(shineRing, UDim.new(0.5, 0))
+	local sGrad = Instance.new("UIGradient")
+	sGrad.Rotation = 90
+	sGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(0.45, 0.92),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sGrad.Parent = shineRing
+
+	-- Rotating 2D overlay layer for crisp icons, reward text & outer spoke rivets!
+	local labelsLayer = Instance.new("Frame")
+	labelsLayer.Name = "LabelsLayer"
+	labelsLayer.AnchorPoint = Vector2.new(0.5, 0.5)
+	labelsLayer.Position = UDim2.fromScale(0.5, 0.5)
+	labelsLayer.Size = UDim2.fromOffset(discSize, discSize)
+	labelsLayer.BackgroundTransparency = 1
+	labelsLayer.Rotation = wheelCurrentAngle
+	labelsLayer.ZIndex = 5
+	labelsLayer.Parent = wheelBox
 
 	for i, prize in prizes do
 		local angDeg = (i - 1) * stepDeg
 		local rad = math.rad(angDeg - 90)
-		local patch = Instance.new("Frame")
-		patch.AnchorPoint = Vector2.new(0.5, 0.5)
-		patch.Position = UDim2.fromScale(0.5 + math.cos(rad) * 0.31, 0.5 + math.sin(rad) * 0.31)
-		patch.Size = UDim2.fromOffset(88, 70)
-		patch.Rotation = angDeg
-		patch.BackgroundColor3 = prize.Color
-		patch.BorderSizePixel = 0
-		patch.Parent = wheelDisc
-		UITheme.addCorner(patch, UDim.new(0, 12))
-		UITheme.addStroke(patch, Color3.fromRGB(246, 248, 252), 2.5, 0.1)
+		-- Place radial item container centered at 65% of radius along each wedge!
+		local item = Instance.new("Frame")
+		item.AnchorPoint = Vector2.new(0.5, 0.5)
+		item.Position = UDim2.fromScale(0.5 + math.cos(rad) * 0.315, 0.5 + math.sin(rad) * 0.315)
+		item.Size = UDim2.fromOffset(72, 74)
+		item.Rotation = angDeg
+		item.BackgroundTransparency = 1
+		item.ZIndex = 5
+		item.Parent = labelsLayer
+
+		if (prize.Coins or 0) > 0 then
+			-- Crisp mini gold coin stack icon!
+			local iconHost = Instance.new("Frame")
+			iconHost.AnchorPoint = Vector2.new(0.5, 0)
+			iconHost.Position = UDim2.fromScale(0.5, 0.04)
+			iconHost.Size = UDim2.fromOffset(30, 26)
+			iconHost.BackgroundTransparency = 1
+			iconHost.ZIndex = 5
+			iconHost.Parent = item
+
+			local cSpecs = {
+				{ 0.36, 0.66, 18, Color3.fromRGB(224, 154, 22) },
+				{ 0.62, 0.58, 18, Color3.fromRGB(246, 188, 42) },
+				{ 0.44, 0.34, 19, Color3.fromRGB(255, 228, 92) },
+			}
+			for _, cs in cSpecs do
+				local coin = Instance.new("Frame")
+				coin.AnchorPoint = Vector2.new(0.5, 0.5)
+				coin.Position = UDim2.fromScale(cs[1], cs[2])
+				coin.Size = UDim2.fromOffset(cs[3], cs[3])
+				coin.BackgroundColor3 = cs[4]
+				coin.BorderSizePixel = 0
+				coin.ZIndex = 5
+				coin.Parent = iconHost
+				UITheme.addCorner(coin, UDim.new(0.5, 0))
+				UITheme.addStroke(coin, Color3.fromRGB(92, 54, 8), 1.8, 0.1)
+			end
+			local cSym = Instance.new("TextLabel")
+			cSym.AnchorPoint = Vector2.new(0.5, 0.5)
+			cSym.Position = UDim2.fromScale(0.44, 0.34)
+			cSym.Size = UDim2.fromOffset(14, 14)
+			cSym.BackgroundTransparency = 1
+			cSym.Font = UITheme.Fonts.Display
+			cSym.TextScaled = true
+			cSym.TextColor3 = Color3.fromRGB(118, 66, 8)
+			cSym.Text = "C"
+			cSym.ZIndex = 6
+			cSym.Parent = iconHost
+		else
+			-- Crisp RP diamond shield emblem!
+			local badge = Instance.new("Frame")
+			badge.AnchorPoint = Vector2.new(0.5, 0)
+			badge.Position = UDim2.fromScale(0.5, 0.06)
+			badge.Size = UDim2.fromOffset(30, 24)
+			badge.BackgroundColor3 = Color3.fromRGB(255, 226, 98)
+			badge.BorderSizePixel = 0
+			badge.ZIndex = 5
+			badge.Parent = item
+			UITheme.addCorner(badge, UDim.new(0, 6))
+			UITheme.addStroke(badge, Color3.fromRGB(92, 56, 10), 2, 0.08)
+			local rpTxt = Instance.new("TextLabel")
+			rpTxt.Size = UDim2.fromScale(1, 1)
+			rpTxt.BackgroundTransparency = 1
+			rpTxt.Font = UITheme.Fonts.Display
+			rpTxt.TextSize = 13
+			rpTxt.TextColor3 = Color3.fromRGB(58, 36, 8)
+			rpTxt.Text = "RP"
+			rpTxt.ZIndex = 6
+			rpTxt.Parent = badge
+		end
 
 		local lbl = Instance.new("TextLabel")
-		lbl.AnchorPoint = Vector2.new(0.5, 0.5)
-		lbl.Position = UDim2.fromScale(0.5, 0.5)
-		lbl.Size = UDim2.fromScale(0.92, 0.62)
+		lbl.AnchorPoint = Vector2.new(0.5, 0)
+		lbl.Position = UDim2.fromScale(0.5, 0.44)
+		lbl.Size = UDim2.new(1, 4, 0, 28)
 		lbl.BackgroundTransparency = 1
 		lbl.Font = UITheme.Fonts.Display
 		lbl.TextScaled = true
 		lbl.TextColor3 = Color3.new(1, 1, 1)
-		lbl.TextStrokeColor3 = Color3.fromRGB(18, 18, 26)
+		lbl.TextStrokeColor3 = Color3.fromRGB(16, 18, 28)
 		lbl.TextStrokeTransparency = 0
 		lbl.Text = prize.Label
-		lbl.Parent = patch
+		lbl.ZIndex = 6
+		lbl.Parent = item
+
+		-- Little shiny gold rivet at the end of every spoke divider!
+		local rRad = math.rad(angDeg + stepDeg * 0.5 - 90)
+		local rivet = Instance.new("Frame")
+		rivet.AnchorPoint = Vector2.new(0.5, 0.5)
+		rivet.Position = UDim2.fromScale(0.5 + math.cos(rRad) * 0.458, 0.5 + math.sin(rRad) * 0.458)
+		rivet.Size = UDim2.fromOffset(9, 9)
+		rivet.BackgroundColor3 = Color3.fromRGB(255, 232, 128)
+		rivet.BorderSizePixel = 0
+		rivet.ZIndex = 6
+		rivet.Parent = labelsLayer
+		UITheme.addCorner(rivet, UDim.new(0.5, 0))
+		UITheme.addStroke(rivet, Color3.fromRGB(92, 62, 18), 1.4, 0.1)
 	end
 
-	local hub = Instance.new("Frame")
-	hub.AnchorPoint = Vector2.new(0.5, 0.5)
-	hub.Position = UDim2.fromScale(0.5, 0.5)
-	hub.Size = UDim2.fromOffset(66, 66)
-	hub.BackgroundColor3 = Color3.fromRGB(246, 86, 148)
-	hub.BorderSizePixel = 0
-	hub.ZIndex = 4
-	hub.Parent = wheelBox
-	UITheme.addCorner(hub, UDim.new(0.5, 0))
-	UITheme.addStroke(hub, Color3.fromRGB(255, 212, 58), 4, 0)
+	-- 24 glowing marquee carnival lights around the stationary outer bezel rim!
+	for bi = 0, 23 do
+		local ang = math.rad(bi * 15 - 90)
+		local isMajor = (bi % 6 == 0)
+		local bSize = if isMajor then 11 else 7
+		local bulb = Instance.new("Frame")
+		bulb.AnchorPoint = Vector2.new(0.5, 0.5)
+		bulb.Position = UDim2.fromScale(0.5 + math.cos(ang) * 0.476, 0.5 + math.sin(ang) * 0.476)
+		bulb.Size = UDim2.fromOffset(bSize, bSize)
+		bulb.BackgroundColor3 = if isMajor then Color3.fromRGB(255, 248, 196) elseif bi % 2 == 0 then Color3.fromRGB(255, 224, 96) else Color3.fromRGB(255, 192, 64)
+		bulb.BorderSizePixel = 0
+		bulb.ZIndex = 6
+		bulb.Parent = wheelBox
+		UITheme.addCorner(bulb, UDim.new(0.5, 0))
+		if isMajor then
+			UITheme.addStroke(bulb, Color3.fromRGB(108, 72, 16), 1.8, 0.1)
+		end
+	end
 
-	local hubTxt = Instance.new("TextLabel")
-	hubTxt.Size = UDim2.fromScale(1, 1)
-	hubTxt.BackgroundTransparency = 1
-	hubTxt.Font = UITheme.Fonts.Display
-	hubTxt.TextSize = 18
-	hubTxt.TextColor3 = Color3.new(1, 1, 1)
-	hubTxt.Text = "SPIN"
-	hubTxt.Parent = hub
+	-- Apply initial angle to 3D wedge model too!
+	sliceModel:PivotTo(CFrame.Angles(0, 0, -math.rad(wheelCurrentAngle)))
 
-	-- Fixed red/gold pointer at 12 o'clock
-	local ptr = Instance.new("Frame")
-	ptr.AnchorPoint = Vector2.new(0.5, 0.5)
-	ptr.Position = UDim2.new(0.5, 0, 0, 6)
-	ptr.Size = UDim2.fromOffset(28, 28)
-	ptr.Rotation = 45
-	ptr.BackgroundColor3 = Color3.fromRGB(246, 58, 68)
-	ptr.BorderSizePixel = 0
-	ptr.ZIndex = 6
-	ptr.Parent = wheelBox
-	UITheme.addStroke(ptr, Color3.fromRGB(255, 224, 72), 3, 0)
+	-- Top 12 o'clock golden pointer medallion with cute mini black bomb icon!
+	local ptrWrap = Instance.new("Frame")
+	ptrWrap.Name = "BombPointer"
+	ptrWrap.AnchorPoint = Vector2.new(0.5, 0)
+	ptrWrap.Position = UDim2.new(0.5, 0, 0, -10)
+	ptrWrap.Size = UDim2.fromOffset(44, 52)
+	ptrWrap.BackgroundTransparency = 1
+	ptrWrap.ZIndex = 9
+	ptrWrap.Parent = wheelBox
 
-	-- Right: Info panel, prize result banner & spin button!
-	local info = Instance.new("Frame")
-	info.AnchorPoint = Vector2.new(1, 0.5)
-	info.Position = UDim2.new(0.97, 0, 0.5, 0)
-	info.Size = UDim2.new(0.46, 0, 0.88, 0)
-	info.BackgroundColor3 = UITheme.Colors.SurfaceElevated
-	info.BorderSizePixel = 0
-	info.Parent = holder
-	UITheme.addCorner(info, UITheme.Radii.Medium)
-	UITheme.addStroke(info, Color3.fromRGB(246, 86, 148), 2, 0.25)
+	local ptrTip = Instance.new("Frame")
+	ptrTip.AnchorPoint = Vector2.new(0.5, 0.5)
+	ptrTip.Position = UDim2.fromScale(0.5, 0.58)
+	ptrTip.Size = UDim2.fromOffset(26, 26)
+	ptrTip.Rotation = 45
+	ptrTip.BackgroundColor3 = Color3.fromRGB(246, 198, 62)
+	ptrTip.BorderSizePixel = 0
+	ptrTip.ZIndex = 9
+	ptrTip.Parent = ptrWrap
+	UITheme.addStroke(ptrTip, Color3.fromRGB(72, 48, 14), 2.5, 0)
 
-	local infoTitle = Instance.new("TextLabel")
-	infoTitle.Position = UDim2.fromOffset(16, 16)
-	infoTitle.Size = UDim2.new(1, -32, 0, 34)
-	infoTitle.BackgroundTransparency = 1
-	infoTitle.Font = UITheme.Fonts.Display
-	infoTitle.TextSize = 24
-	infoTitle.TextColor3 = UITheme.Colors.AccentGold
-	infoTitle.Text = "รางวัลสูงสุด 1,000 C!"
-	infoTitle.Parent = info
+	local ptrHead = Instance.new("Frame")
+	ptrHead.AnchorPoint = Vector2.new(0.5, 0.5)
+	ptrHead.Position = UDim2.fromScale(0.5, 0.36)
+	ptrHead.Size = UDim2.fromOffset(36, 36)
+	ptrHead.BackgroundColor3 = Color3.fromRGB(246, 198, 62)
+	ptrHead.BorderSizePixel = 0
+	ptrHead.ZIndex = 10
+	ptrHead.Parent = ptrWrap
+	UITheme.addCorner(ptrHead, UDim.new(0.5, 0))
+	UITheme.addStroke(ptrHead, Color3.fromRGB(72, 48, 14), 2.5, 0)
 
-	local prizeListLbl = Instance.new("TextLabel")
-	prizeListLbl.Position = UDim2.fromOffset(16, 56)
-	prizeListLbl.Size = UDim2.new(1, -32, 0, 128)
-	prizeListLbl.BackgroundColor3 = UITheme.Colors.SurfaceSoft
-	prizeListLbl.Font = UITheme.Fonts.Body
-	prizeListLbl.TextSize = 16
-	prizeListLbl.TextColor3 = UITheme.Colors.TextPrimary
-	prizeListLbl.TextWrapped = true
-	prizeListLbl.Text = "• เหรียญ: 50 / 100 / 150 / 300 / 500 C\n• แจ็คพอต: 1,000 Coins!\n• แต้มแร้งค์: +20 RP / +50 RP\n\nหมุนฟรีทุก 30 นาที · หรือใช้ 150 C/ครั้ง"
-	prizeListLbl.Parent = info
-	UITheme.addCorner(prizeListLbl, UITheme.Radii.Small)
+	local ptrInner = Instance.new("Frame")
+	ptrInner.AnchorPoint = Vector2.new(0.5, 0.5)
+	ptrInner.Position = UDim2.fromScale(0.5, 0.5)
+	ptrInner.Size = UDim2.fromOffset(26, 26)
+	ptrInner.BackgroundColor3 = Color3.fromRGB(26, 34, 54)
+	ptrInner.BorderSizePixel = 0
+	ptrInner.ZIndex = 10
+	ptrInner.Parent = ptrHead
+	UITheme.addCorner(ptrInner, UDim.new(0.5, 0))
 
-	local resultBanner = Instance.new("TextLabel")
-	resultBanner.Position = UDim2.fromOffset(16, 198)
-	resultBanner.Size = UDim2.new(1, -32, 0, 48)
-	resultBanner.BackgroundColor3 = Color3.fromRGB(36, 46, 72)
-	resultBanner.Font = UITheme.Fonts.Display
-	resultBanner.TextSize = 20
-	resultBanner.TextColor3 = UITheme.Colors.AccentLime
-	resultBanner.Text = "พร้อมหมุนลุ้นรางวัล!"
-	resultBanner.Parent = info
-	UITheme.addCorner(resultBanner, UITheme.Radii.Small)
+	-- Cute mini cartoon bomb silhouette inside the pointer!
+	local pBomb = Instance.new("Frame")
+	pBomb.AnchorPoint = Vector2.new(0.5, 0.5)
+	pBomb.Position = UDim2.fromScale(0.46, 0.58)
+	pBomb.Size = UDim2.fromOffset(13, 13)
+	pBomb.BackgroundColor3 = Color3.fromRGB(248, 224, 132)
+	pBomb.BorderSizePixel = 0
+	pBomb.ZIndex = 11
+	pBomb.Parent = ptrInner
+	UITheme.addCorner(pBomb, UDim.new(0.5, 0))
+	local pSpark = Instance.new("Frame")
+	pSpark.AnchorPoint = Vector2.new(0.5, 0.5)
+	pSpark.Position = UDim2.fromScale(0.72, 0.28)
+	pSpark.Size = UDim2.fromOffset(6, 6)
+	pSpark.BackgroundColor3 = Color3.fromRGB(255, 118, 42)
+	pSpark.BorderSizePixel = 0
+	pSpark.ZIndex = 11
+	pSpark.Parent = ptrInner
+	UITheme.addCorner(pSpark, UDim.new(0.5, 0))
+
+	-- Center Clickable Golden SPIN / หมุน Medallion with upward notch!
+	local hubNotch = Instance.new("Frame")
+	hubNotch.AnchorPoint = Vector2.new(0.5, 0.5)
+	hubNotch.Position = UDim2.new(0.5, 0, 0.5, -42)
+	hubNotch.Size = UDim2.fromOffset(22, 22)
+	hubNotch.Rotation = 45
+	hubNotch.BackgroundColor3 = Color3.fromRGB(255, 218, 86)
+	hubNotch.BorderSizePixel = 0
+	hubNotch.ZIndex = 7
+	hubNotch.Parent = wheelBox
+	UITheme.addStroke(hubNotch, Color3.fromRGB(98, 66, 16), 2.5, 0)
+
+	local hubOuter = Instance.new("Frame")
+	hubOuter.AnchorPoint = Vector2.new(0.5, 0.5)
+	hubOuter.Position = UDim2.fromScale(0.5, 0.5)
+	hubOuter.Size = UDim2.fromOffset(92, 92)
+	hubOuter.BackgroundColor3 = Color3.fromRGB(218, 164, 42)
+	hubOuter.BorderSizePixel = 0
+	hubOuter.ZIndex = 8
+	hubOuter.Parent = wheelBox
+	UITheme.addCorner(hubOuter, UDim.new(0.5, 0))
+	UITheme.addStroke(hubOuter, Color3.fromRGB(88, 56, 14), 3, 0)
+
+	local hubBtn = Instance.new("TextButton")
+	hubBtn.Name = "HubSpinBtn"
+	hubBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+	hubBtn.Position = UDim2.fromScale(0.5, 0.5)
+	hubBtn.Size = UDim2.fromOffset(78, 78)
+	hubBtn.BackgroundColor3 = Color3.fromRGB(255, 216, 86)
+	hubBtn.Text = ""
+	hubBtn.AutoButtonColor = true
+	hubBtn.ZIndex = 9
+	hubBtn.Parent = hubOuter
+	UITheme.addCorner(hubBtn, UDim.new(0.5, 0))
+	UITheme.addStroke(hubBtn, Color3.fromRGB(255, 248, 200), 2.5, 0.15)
+	local hubGrad = Instance.new("UIGradient")
+	hubGrad.Rotation = 90
+	hubGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 238, 138)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(218, 152, 32)),
+	})
+	hubGrad.Parent = hubBtn
+
+	local hubMainTxt = Instance.new("TextLabel")
+	hubMainTxt.AnchorPoint = Vector2.new(0.5, 0.5)
+	hubMainTxt.Position = UDim2.fromScale(0.5, 0.40)
+	hubMainTxt.Size = UDim2.fromScale(0.92, 0.42)
+	hubMainTxt.BackgroundTransparency = 1
+	hubMainTxt.Font = UITheme.Fonts.Display
+	hubMainTxt.TextScaled = true
+	hubMainTxt.TextColor3 = Color3.fromRGB(58, 34, 8)
+	hubMainTxt.Text = "SPIN"
+	hubMainTxt.ZIndex = 10
+	hubMainTxt.Parent = hubBtn
+
+	local hubSubTxt = Instance.new("TextLabel")
+	hubSubTxt.AnchorPoint = Vector2.new(0.5, 0.5)
+	hubSubTxt.Position = UDim2.fromScale(0.5, 0.72)
+	hubSubTxt.Size = UDim2.fromScale(0.84, 0.28)
+	hubSubTxt.BackgroundTransparency = 1
+	hubSubTxt.Font = UITheme.Fonts.Body
+	hubSubTxt.TextScaled = true
+	hubSubTxt.TextColor3 = Color3.fromRGB(78, 46, 12)
+	hubSubTxt.Text = "หมุน"
+	hubSubTxt.ZIndex = 10
+	hubSubTxt.Parent = hubBtn
+
+	-- Twin Bottom Centered CTA Pill Buttons (FREE/1X + 5X matching mockup!)
+	local btnRow = Instance.new("Frame")
+	btnRow.AnchorPoint = Vector2.new(0.5, 0)
+	btnRow.Position = UDim2.new(0.5, 0, 0, 354)
+	btnRow.Size = UDim2.fromOffset(420, 56)
+	btnRow.BackgroundTransparency = 1
+	btnRow.ZIndex = 6
+	btnRow.Parent = holder
 
 	local spinBtn = Instance.new("TextButton")
-	spinBtn.AnchorPoint = Vector2.new(0.5, 1)
-	spinBtn.Position = UDim2.new(0.5, 0, 1, -24)
-	spinBtn.Size = UDim2.new(1, -32, 0, 56)
-	spinBtn.Font = UITheme.Fonts.Display
-	spinBtn.TextSize = 22
-	spinBtn.TextColor3 = Color3.new(1, 1, 1)
-	spinBtn.Parent = info
-	UITheme.addCorner(spinBtn, UITheme.Radii.Medium)
+	spinBtn.Name = "SpinCTABtn"
+	spinBtn.Position = UDim2.fromOffset(0, 0)
+	spinBtn.Size = UDim2.fromOffset(204, 54)
+	spinBtn.BackgroundColor3 = Color3.fromRGB(36, 48, 74)
+	spinBtn.Text = ""
+	spinBtn.AutoButtonColor = true
+	spinBtn.ZIndex = 6
+	spinBtn.Parent = btnRow
+	UITheme.addCorner(spinBtn, UDim.new(0, 12))
+	local spinStroke = addBorderStroke(spinBtn, Color3.fromRGB(246, 206, 86), 2.2, 0.05)
+
+	local spinTitleLbl = Instance.new("TextLabel")
+	spinTitleLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	spinTitleLbl.Position = UDim2.fromScale(0.5, 0.36)
+	spinTitleLbl.Size = UDim2.new(0.92, 0, 0.44, 0)
+	spinTitleLbl.BackgroundTransparency = 1
+	spinTitleLbl.Font = UITheme.Fonts.Display
+	spinTitleLbl.TextScaled = true
+	spinTitleLbl.TextColor3 = Color3.fromRGB(255, 240, 168)
+	spinTitleLbl.Text = "หมุนฟรี 1 ครั้ง / FREE"
+	spinTitleLbl.ZIndex = 7
+	spinTitleLbl.Parent = spinBtn
 
 	local cooldownLbl = Instance.new("TextLabel")
-	cooldownLbl.AnchorPoint = Vector2.new(0.5, 1)
-	cooldownLbl.Position = UDim2.new(0.5, 0, 1, -4)
-	cooldownLbl.Size = UDim2.new(1, -32, 0, 18)
+	cooldownLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	cooldownLbl.Position = UDim2.fromScale(0.5, 0.74)
+	cooldownLbl.Size = UDim2.new(0.90, 0, 0.30, 0)
 	cooldownLbl.BackgroundTransparency = 1
 	cooldownLbl.Font = UITheme.Fonts.Body
 	cooldownLbl.TextSize = 13
-	cooldownLbl.TextColor3 = UITheme.Colors.TextMuted
-	cooldownLbl.Text = ""
-	cooldownLbl.Parent = info
+	cooldownLbl.TextColor3 = Color3.fromRGB(214, 224, 240)
+	cooldownLbl.Text = "(พร้อมใช้ 1/1)"
+	cooldownLbl.ZIndex = 7
+	cooldownLbl.Parent = spinBtn
+
+	local spin5Btn = Instance.new("TextButton")
+	spin5Btn.Name = "Spin5XBtn"
+	spin5Btn.AnchorPoint = Vector2.new(1, 0)
+	spin5Btn.Position = UDim2.fromScale(1, 0)
+	spin5Btn.Size = UDim2.fromOffset(204, 54)
+	spin5Btn.BackgroundColor3 = Color3.fromRGB(228, 128, 32)
+	spin5Btn.Text = ""
+	spin5Btn.AutoButtonColor = true
+	spin5Btn.ZIndex = 6
+	spin5Btn.Parent = btnRow
+	UITheme.addCorner(spin5Btn, UDim.new(0, 12))
+	local spin5Stroke = addBorderStroke(spin5Btn, Color3.fromRGB(255, 224, 118), 2.2, 0.05)
+
+	local spin5TitleLbl = Instance.new("TextLabel")
+	spin5TitleLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	spin5TitleLbl.Position = UDim2.fromScale(0.5, 0.36)
+	spin5TitleLbl.Size = UDim2.new(0.92, 0, 0.44, 0)
+	spin5TitleLbl.BackgroundTransparency = 1
+	spin5TitleLbl.Font = UITheme.Fonts.Display
+	spin5TitleLbl.TextScaled = true
+	spin5TitleLbl.TextColor3 = Color3.fromRGB(255, 250, 228)
+	spin5TitleLbl.Text = "หมุน 5 ครั้ง / SPIN 5X"
+	spin5TitleLbl.ZIndex = 7
+	spin5TitleLbl.Parent = spin5Btn
+
+	local spin5SubLbl = Instance.new("TextLabel")
+	spin5SubLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	spin5SubLbl.Position = UDim2.fromScale(0.5, 0.74)
+	spin5SubLbl.Size = UDim2.new(0.90, 0, 0.30, 0)
+	spin5SubLbl.BackgroundTransparency = 1
+	spin5SubLbl.Font = UITheme.Fonts.Body
+	spin5SubLbl.TextSize = 13
+	spin5SubLbl.TextColor3 = Color3.fromRGB(255, 238, 188)
+	spin5SubLbl.Text = string.format("(%d C)", LobbyConfig.WHEEL_SPIN_COST * 5)
+	spin5SubLbl.ZIndex = 7
+	spin5SubLbl.Parent = spin5Btn
+
+	local resultBanner = Instance.new("TextLabel")
+	resultBanner.AnchorPoint = Vector2.new(0.5, 0)
+	resultBanner.Position = UDim2.new(0.5, 0, 0, 414)
+	resultBanner.Size = UDim2.fromOffset(440, 24)
+	resultBanner.BackgroundTransparency = 1
+	resultBanner.Font = UITheme.Fonts.Body
+	resultBanner.TextSize = 14
+	resultBanner.TextColor3 = Color3.fromRGB(212, 224, 242)
+	resultBanner.Text = "รีเซ็ตหมุนฟรีทุก 30 นาที • โอกาสรับแจ็คพอต 1,000 Coins!"
+	resultBanner.ZIndex = 6
+	resultBanner.Parent = holder
 
 	local function refreshSpinBtn()
 		local rem = math.max(0, math.ceil(nextFreeSpinAtClock - os.clock()))
 		if wheelSpinning then
-			spinBtn.BackgroundColor3 = Color3.fromRGB(96, 102, 118)
-			spinBtn.Text = "กำลังหมุน..."
+			spinBtn.BackgroundColor3 = Color3.fromRGB(58, 66, 86)
+			spinStroke.Color = Color3.fromRGB(168, 178, 198)
+			spinTitleLbl.TextColor3 = Color3.fromRGB(224, 232, 244)
+			spinTitleLbl.Text = "กำลังหมุน..."
+			cooldownLbl.Text = "รอลุ้นผลสักครู่!"
+			spin5Btn.BackgroundColor3 = Color3.fromRGB(58, 66, 86)
+			spin5Stroke.Color = Color3.fromRGB(168, 178, 198)
 			spinBtn.Active = false
+			spin5Btn.Active = false
+			hubBtn.Active = false
 		elseif rem <= 0 then
-			spinBtn.BackgroundColor3 = Color3.fromRGB(48, 196, 128)
-			spinBtn.Text = "หมุนฟรีเลย!"
+			spinBtn.BackgroundColor3 = Color3.fromRGB(214, 168, 38)
+			spinStroke.Color = Color3.fromRGB(255, 240, 152)
+			spinTitleLbl.TextColor3 = Color3.fromRGB(48, 28, 6)
+			spinTitleLbl.Text = "หมุนฟรี 1 ครั้ง / FREE"
+			cooldownLbl.TextColor3 = Color3.fromRGB(68, 42, 10)
+			cooldownLbl.Text = "(พร้อมใช้ 1/1)"
+			spin5Btn.BackgroundColor3 = Color3.fromRGB(228, 128, 32)
+			spin5Stroke.Color = Color3.fromRGB(255, 224, 118)
 			spinBtn.Active = true
-			cooldownLbl.Text = "สิทธิ์หมุนฟรีพร้อมใช้"
+			spin5Btn.Active = true
+			hubBtn.Active = true
 		else
-			spinBtn.BackgroundColor3 = Color3.fromRGB(238, 148, 36)
-			spinBtn.Text = string.format("หมุนสุ่ม (%d Coins)", LobbyConfig.WHEEL_SPIN_COST)
+			spinBtn.BackgroundColor3 = Color3.fromRGB(52, 62, 86)
+			spinStroke.Color = Color3.fromRGB(255, 206, 62)
+			spinTitleLbl.TextColor3 = Color3.fromRGB(255, 226, 98)
+			spinTitleLbl.Text = string.format("หมุน 1 ครั้ง (%d C)", LobbyConfig.WHEEL_SPIN_COST)
+			cooldownLbl.TextColor3 = Color3.fromRGB(204, 218, 238)
+			cooldownLbl.Text = string.format("ฟรีอีกครั้งใน %02d:%02d", math.floor(rem / 60), rem % 60)
+			spin5Btn.BackgroundColor3 = Color3.fromRGB(228, 128, 32)
+			spin5Stroke.Color = Color3.fromRGB(255, 224, 118)
 			spinBtn.Active = true
-			cooldownLbl.Text = string.format("หมุนฟรีอีกครั้งใน %02d:%02d", math.floor(rem / 60), rem % 60)
+			spin5Btn.Active = true
+			hubBtn.Active = true
 		end
 	end
 	refreshSpinBtn()
@@ -1169,20 +2125,21 @@ local function renderLuckyWheelModal()
 			if not wheelSpinning then
 				refreshSpinBtn()
 			end
+			refreshMissions()
 		end
 	end)
 
-	spinBtn.Activated:Connect(function()
+	local function triggerSpin(spinCount: number)
 		if wheelSpinning or not spinWheelRF then
 			return
 		end
 		wheelSpinning = true
-		resultBanner.Text = "กำลังเสี่ยงดวง..."
+		resultBanner.Text = if spinCount == 5 then "กำลังหมุนลุ้นรางวัล 5 ครั้ง..." else "กำลังเสี่ยงดวง..."
 		resultBanner.TextColor3 = UITheme.Colors.AccentGold
 		refreshSpinBtn()
 
 		local ok, res = pcall(function()
-			return spinWheelRF:InvokeServer()
+			return spinWheelRF:InvokeServer(spinCount)
 		end)
 		if not ok or type(res) ~= "table" or not res.Ok then
 			wheelSpinning = false
@@ -1198,20 +2155,72 @@ local function renderLuckyWheelModal()
 			nextFreeSpinAtClock = os.clock() + res.NextFreeIn
 		end
 
-		-- Compute exact final wheel rotation so winning slice stops dead-center under 12 o'clock pointer!
+		-- Exact final wheel angle so winning slice lands dead-center under the top bomb pointer!
 		local idx = res.Index or 1
 		local sliceAngle = (idx - 1) * stepDeg
 		local targetMod = (360 - sliceAngle) % 360
 		local curMod = wheelCurrentAngle % 360
 		local delta = (targetMod - curMod) % 360
-		local finalAngle = wheelCurrentAngle + 360 * 5 + delta
+		local startAngle = wheelCurrentAngle
+		local totalDelta = 360 * (if spinCount == 5 then 6 else 5) + delta
+		local duration = if spinCount == 5 then 3.5 else 3.2
+		local elapsed = 0
+		local lastTick = math.floor((startAngle + stepDeg * 0.5) / stepDeg)
 
-		local tw = TweenService:Create(wheelDisc, TweenInfo.new(3.2, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Rotation = finalAngle })
-		tw:Play()
-		tw.Completed:Wait()
+		-- Synchronized 60fps spin for BOTH the 3D ViewportFrame wedges AND 2D icons/labels + subtle pointer twitch!
+		while elapsed < duration do
+			local dt = RunService.Heartbeat:Wait()
+			elapsed = math.min(duration, elapsed + dt)
+			local t = elapsed / duration
+			local eased = 1 - (1 - t) ^ 3 -- Cubic Out
+			local curAng = startAngle + totalDelta * eased
+			if labelsLayer.Parent then
+				labelsLayer.Rotation = curAng
+				sliceModel:PivotTo(CFrame.Angles(0, 0, -math.rad(curAng)))
+			end
+			local tickIdx = math.floor((curAng + stepDeg * 0.5) / stepDeg)
+			if tickIdx ~= lastTick and ptrWrap.Parent then
+				lastTick = tickIdx
+				ptrWrap.Rotation = -14
+			elseif ptrWrap.Parent then
+				ptrWrap.Rotation = ptrWrap.Rotation * math.max(0, 1 - dt * 16)
+			end
+		end
+		if ptrWrap.Parent then
+			ptrWrap.Rotation = 0
+		end
 
-		wheelCurrentAngle = finalAngle % 360
+		wheelCurrentAngle = (startAngle + totalDelta) % 360
+		if labelsLayer.Parent then
+			labelsLayer.Rotation = wheelCurrentAngle
+			sliceModel:PivotTo(CFrame.Angles(0, 0, -math.rad(wheelCurrentAngle)))
+		end
 		wheelSpinning = false
+		wheelTotalSpins += (res.Count or 1)
+		-- Record live winner entries straight to the top of Recent Winners!
+		if type(res.Results) == "table" and #res.Results > 0 then
+			for _, r in res.Results do
+				if type(r) == "table" and r.Prize then
+					table.insert(wheelRecentWins, 1, {
+						Name = player.DisplayName,
+						Prize = r.Prize.Name or r.Prize.Label or "รางวัล",
+						Color = r.Prize.Color or Color3.fromRGB(255, 224, 98),
+						IsMe = true,
+					})
+				end
+			end
+		elseif type(res.Prize) == "table" then
+			table.insert(wheelRecentWins, 1, {
+				Name = player.DisplayName,
+				Prize = res.Prize.Name or res.Prize.Label or "รางวัล",
+				Color = res.Prize.Color or Color3.fromRGB(255, 224, 98),
+				IsMe = true,
+			})
+		end
+		while #wheelRecentWins > 8 do
+			table.remove(wheelRecentWins)
+		end
+
 		if type(res.Profile) == "table" then
 			profile = res.Profile
 			refreshProfileHUD()
@@ -1221,9 +2230,346 @@ local function renderLuckyWheelModal()
 			resultBanner.Text = "🎉 " .. msg
 			resultBanner.TextColor3 = UITheme.Colors.AccentLime
 			refreshSpinBtn()
+			refreshLeftPanel()
+			refreshMissions()
 		end
 		showToast("วงล้อนำโชค: " .. msg, false)
+	end
+
+	spinBtn.Activated:Connect(function() triggerSpin(1) end)
+	spin5Btn.Activated:Connect(function() triggerSpin(5) end)
+	hubBtn.Activated:Connect(function() triggerSpin(1) end)
+end
+
+local function renderSettingsModal()
+	modalTitle.Text = "ตั้งค่าเกม (Settings)"
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 12)
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.Parent = modalBody
+
+	local function addSettingRow(titleTxt: string, descTxt: string, btnTxt: string, btnCol: Color3, onClick: () -> (TextButton?))
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -12, 0, 74)
+		row.BackgroundColor3 = UITheme.Colors.SurfaceElevated
+		row.BorderSizePixel = 0
+		row.Parent = modalBody
+		UITheme.addCorner(row, UITheme.Radii.Medium)
+		UITheme.addStroke(row, Color3.fromRGB(92, 108, 142), 1.4, 0.35)
+
+		local t = Instance.new("TextLabel")
+		t.Position = UDim2.fromOffset(18, 12)
+		t.Size = UDim2.new(1, -210, 0, 26)
+		t.BackgroundTransparency = 1
+		t.Font = UITheme.Fonts.Display
+		t.TextSize = 20
+		t.TextXAlignment = Enum.TextXAlignment.Left
+		t.TextColor3 = UITheme.Colors.TextPrimary
+		t.Text = titleTxt
+		t.Parent = row
+
+		local d = Instance.new("TextLabel")
+		d.Position = UDim2.fromOffset(18, 39)
+		d.Size = UDim2.new(1, -210, 0, 22)
+		d.BackgroundTransparency = 1
+		d.Font = UITheme.Fonts.Body
+		d.TextSize = 14
+		d.TextXAlignment = Enum.TextXAlignment.Left
+		d.TextColor3 = UITheme.Colors.TextMuted
+		d.Text = descTxt
+		d.Parent = row
+
+		local b = Instance.new("TextButton")
+		b.AnchorPoint = Vector2.new(1, 0.5)
+		b.Position = UDim2.new(1, -16, 0.5, 0)
+		b.Size = UDim2.fromOffset(156, 42)
+		b.BackgroundColor3 = btnCol
+		b.Font = UITheme.Fonts.Display
+		b.TextSize = 17
+		b.TextColor3 = Color3.new(1, 1, 1)
+		b.Text = btnTxt
+		b.Parent = row
+		UITheme.addCorner(b, UITheme.Radii.Small)
+		b.Activated:Connect(function()
+			onClick()
+		end)
+		return b
+	end
+
+	local fxBtn: TextButton? = nil
+	fxBtn = addSettingRow("เอฟเฟกต์แสง & บรรยากาศล็อบบี้", "เปิด/ปิดลำแสงอาทิตย์ในฉาก Lobby", if lobbyEffectsEnabled then "เปิดอยู่" else "ปิดอยู่", if lobbyEffectsEnabled then Color3.fromRGB(48, 196, 122) else Color3.fromRGB(96, 108, 128), function()
+		lobbyEffectsEnabled = not lobbyEffectsEnabled
+		local sr = Lighting:FindFirstChild("BoomLobbySunRays") :: SunRaysEffect?
+		if sr then sr.Enabled = lobbyEffectsEnabled and (player:GetAttribute("GameState") ~= "Match") end
+		if fxBtn then
+			fxBtn.Text = if lobbyEffectsEnabled then "เปิดอยู่" else "ปิดอยู่"
+			fxBtn.BackgroundColor3 = if lobbyEffectsEnabled then Color3.fromRGB(48, 196, 122) else Color3.fromRGB(96, 108, 128)
+		end
+		return fxBtn
 	end)
+
+	addSettingRow("กลับจุดเกิดกลางล็อบบี้", "ย้ายตัวละครกลับหน้าทางเข้าประตูหลัก", "วาร์ปกลับ", Color3.fromRGB(58, 158, 242), function()
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp then
+			hrp.CFrame = CFrame.new(LobbyConfig.LOBBY_ORIGIN + Vector3.new(0, 6, 56))
+		end
+		openModal(nil)
+		showToast("วาร์ปกลับจุดเริ่มต้นแล้ว!", false)
+		return nil
+	end)
+
+	addSettingRow("ตารางจัดอันดับผู้เล่น", "ดูอันดับ 1-3 และแต้ม RP ทั้งหมด", "เปิดดู", Color3.fromRGB(224, 154, 42), function()
+		openModal("Leaderboard")
+		return nil
+	end)
+end
+
+local function renderDailyLoginModal()
+	modalTitle.Text = "ล็อกอินรายวัน (Daily Login)"
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 14)
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.Parent = modalBody
+
+	local desc = Instance.new("TextLabel")
+	desc.Size = UDim2.new(1, -24, 0, 28)
+	desc.BackgroundTransparency = 1
+	desc.Font = UITheme.Fonts.Body
+	desc.TextSize = 17
+	desc.TextColor3 = Color3.fromRGB(224, 234, 248)
+	desc.Text = "เข้าเล่นทุกวันเพื่อรับเหรียญฟรี! รีเซ็ตทุกวันเวลา 00:00 UTC"
+	desc.Parent = modalBody
+
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -16, 0, 180)
+	row.BackgroundTransparency = 1
+	row.Parent = modalBody
+	local rList = Instance.new("UIListLayout")
+	rList.FillDirection = Enum.FillDirection.Horizontal
+	rList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	rList.Padding = UDim.new(0, 10)
+	rList.Parent = row
+
+	local rewards = { 150, 200, 250, 300, 400, 500, 1000 }
+	for d, amt in rewards do
+		local isToday = (d == 1)
+		local card = Instance.new("Frame")
+		card.Size = UDim2.fromOffset(92, 168)
+		card.BackgroundColor3 = if isToday and not dailyClaimed then Color3.fromRGB(68, 52, 24) else UITheme.Colors.SurfaceElevated
+		card.BorderSizePixel = 0
+		card.Parent = row
+		UITheme.addCorner(card, UITheme.Radii.Medium)
+		UITheme.addStroke(card, if isToday then Color3.fromRGB(255, 218, 78) else Color3.fromRGB(78, 92, 122), if isToday then 2.4 else 1.2, 0.2)
+
+		local dayLbl = Instance.new("TextLabel")
+		dayLbl.Position = UDim2.fromOffset(4, 12)
+		dayLbl.Size = UDim2.new(1, -8, 0, 24)
+		dayLbl.BackgroundTransparency = 1
+		dayLbl.Font = UITheme.Fonts.Display
+		dayLbl.TextSize = 16
+		dayLbl.TextColor3 = if isToday then Color3.fromRGB(255, 228, 98) else UITheme.Colors.TextMuted
+		dayLbl.Text = "วันที่ " .. d
+		dayLbl.Parent = card
+
+		local coinIc = Instance.new("TextLabel")
+		coinIc.AnchorPoint = Vector2.new(0.5, 0.5)
+		coinIc.Position = UDim2.fromScale(0.5, 0.5)
+		coinIc.Size = UDim2.fromOffset(48, 48)
+		coinIc.BackgroundColor3 = if d == 7 then Color3.fromRGB(255, 192, 32) else Color3.fromRGB(246, 178, 42)
+		coinIc.Font = UITheme.Fonts.Display
+		coinIc.TextSize = 24
+		coinIc.TextColor3 = Color3.fromRGB(58, 34, 8)
+		coinIc.Text = "C"
+		coinIc.Parent = card
+		UITheme.addCorner(coinIc, UDim.new(0.5, 0))
+
+		local amtLbl = Instance.new("TextLabel")
+		amtLbl.AnchorPoint = Vector2.new(0.5, 1)
+		amtLbl.Position = UDim2.new(0.5, 0, 1, -14)
+		amtLbl.Size = UDim2.new(1, -8, 0, 28)
+		amtLbl.BackgroundTransparency = 1
+		amtLbl.Font = UITheme.Fonts.Display
+		amtLbl.TextSize = 16
+		amtLbl.TextColor3 = if isToday and dailyClaimed then Color3.fromRGB(108, 246, 172) else Color3.fromRGB(255, 232, 138)
+		amtLbl.Text = if isToday and dailyClaimed then "รับแล้ว ✓" else ("+" .. formatNumber(amt) .. " C")
+		amtLbl.Parent = card
+	end
+
+	local claimBtn = Instance.new("TextButton")
+	claimBtn.Size = UDim2.fromOffset(290, 54)
+	claimBtn.BackgroundColor3 = if dailyClaimed then Color3.fromRGB(78, 88, 108) else Color3.fromRGB(48, 206, 128)
+	claimBtn.Font = UITheme.Fonts.Display
+	claimBtn.TextSize = 21
+	claimBtn.TextColor3 = Color3.new(1, 1, 1)
+	claimBtn.Text = if dailyClaimed then "วันนี้รับรางวัลแล้ว ✓" else "รับรางวัลวันนี้ (+150 C)"
+	claimBtn.Active = not dailyClaimed
+	claimBtn.Parent = modalBody
+	UITheme.addCorner(claimBtn, UITheme.Radii.Medium)
+
+	claimBtn.Activated:Connect(function()
+		if dailyClaimed or not claimDailyRF then return end
+		local ok, res = pcall(function() return claimDailyRF:InvokeServer() end)
+		if ok and type(res) == "table" and res.Ok then
+			dailyClaimed = true
+			if type(res.Profile) == "table" then profile = res.Profile end
+			refreshProfileHUD()
+			showToast(res.Message or "รับรางวัล +150 C แล้ว!", false)
+			openModal("DailyLogin")
+		else
+			local msg = (type(res) == "table" and res.Message) or "รับรางวัลไม่สำเร็จ"
+			if type(res) == "table" and string.find(msg, "ไปแล้ว") then
+				dailyClaimed = true
+				refreshProfileHUD()
+			end
+			showToast(msg, true)
+		end
+	end)
+end
+
+local function renderQuestsModal()
+	modalTitle.Text = "เควสประจำรอบ (Quests)"
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 12)
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.Parent = modalBody
+
+	local mins = math.floor((os.clock() - wheelSessionStartClock) / 60)
+	local wins = tonumber(profile.Wins) or 0
+	local coins = tonumber(profile.Coins) or 0
+
+	local quests = {
+		{ Title = "เวลาเล่นในล็อบบี้ / เกมรอบนี้", Prog = math.min(15, mins), Max = 15, Unit = "นาที", Col = Color3.fromRGB(255, 212, 68), GoText = "เข้าสนาม", Go = "Play" },
+		{ Title = "หมุนวงล้อนำโชค", Prog = math.min(5, wheelTotalSpins), Max = 5, Unit = "ครั้ง", Col = Color3.fromRGB(246, 86, 148), GoText = "ไปวงล้อ", Go = "LuckyWheel" },
+		{ Title = "ชนะในโหมดใดก็ได้", Prog = math.min(3, wins), Max = 3, Unit = "ชนะ", Col = Color3.fromRGB(68, 212, 255), GoText = "▶ PLAY", Go = "Play" },
+		{ Title = "สะสมเหรียญ Coins", Prog = math.min(3000, coins), Max = 3000, Unit = "C", Col = Color3.fromRGB(88, 234, 148), GoText = "ร้านค้า", Go = "WeaponShop" },
+	}
+	for _, q in quests do
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, -12, 0, 82)
+		card.BackgroundColor3 = UITheme.Colors.SurfaceElevated
+		card.BorderSizePixel = 0
+		card.Parent = modalBody
+		UITheme.addCorner(card, UITheme.Radii.Medium)
+		UITheme.addStroke(card, q.Col, 1.5, 0.3)
+
+		local t = Instance.new("TextLabel")
+		t.Position = UDim2.fromOffset(18, 12)
+		t.Size = UDim2.new(1, -190, 0, 24)
+		t.BackgroundTransparency = 1
+		t.Font = UITheme.Fonts.Display
+		t.TextSize = 19
+		t.TextXAlignment = Enum.TextXAlignment.Left
+		t.TextColor3 = UITheme.Colors.TextPrimary
+		t.Text = q.Title
+		t.Parent = card
+
+		local track = Instance.new("Frame")
+		track.Position = UDim2.fromOffset(18, 46)
+		track.Size = UDim2.new(1, -200, 0, 14)
+		track.BackgroundColor3 = Color3.fromRGB(20, 26, 42)
+		track.BorderSizePixel = 0
+		track.Parent = card
+		UITheme.addCorner(track, UDim.new(0.5, 0))
+
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(math.clamp(q.Prog / q.Max, 0, 1), 1)
+		fill.BackgroundColor3 = q.Col
+		fill.BorderSizePixel = 0
+		fill.Parent = track
+		UITheme.addCorner(fill, UDim.new(0.5, 0))
+
+		local pTxt = Instance.new("TextLabel")
+		pTxt.Position = UDim2.fromOffset(18, 62)
+		pTxt.Size = UDim2.new(1, -200, 0, 16)
+		pTxt.BackgroundTransparency = 1
+		pTxt.Font = UITheme.Fonts.Body
+		pTxt.TextSize = 13
+		pTxt.TextXAlignment = Enum.TextXAlignment.Left
+		pTxt.TextColor3 = q.Col
+		pTxt.Text = string.format("%s / %s %s", formatNumber(q.Prog), formatNumber(q.Max), q.Unit)
+		pTxt.Parent = card
+
+		local goBtn = Instance.new("TextButton")
+		goBtn.AnchorPoint = Vector2.new(1, 0.5)
+		goBtn.Position = UDim2.new(1, -16, 0.5, 0)
+		goBtn.Size = UDim2.fromOffset(132, 42)
+		goBtn.BackgroundColor3 = q.Col
+		goBtn.Font = UITheme.Fonts.Display
+		goBtn.TextSize = 17
+		goBtn.TextColor3 = Color3.fromRGB(24, 20, 16)
+		goBtn.Text = q.GoText
+		goBtn.Parent = card
+		UITheme.addCorner(goBtn, UITheme.Radii.Small)
+		goBtn.Activated:Connect(function() openModal(q.Go) end)
+	end
+end
+
+local function renderBattlePassModal()
+	modalTitle.Text = "แบทเทิลพาส & แร้งค์ (Rank Track)"
+	local rp = profile.RankPoints or 0
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 10)
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.Parent = modalBody
+
+	local headerInfo = Instance.new("TextLabel")
+	headerInfo.Size = UDim2.new(1, -12, 0, 32)
+	headerInfo.BackgroundTransparency = 1
+	headerInfo.Font = UITheme.Fonts.Display
+	headerInfo.TextSize = 20
+	headerInfo.TextColor3 = Color3.fromRGB(255, 224, 98)
+	headerInfo.Text = string.format("แต้มแร้งค์ปัจจุบันของคุณ: %d RP • สะสม RP จากแมตช์และวงล้อ!", rp)
+	headerInfo.Parent = modalBody
+
+	local ordered = {}
+	for i = #LobbyConfig.RANKS, 1, -1 do
+		table.insert(ordered, LobbyConfig.RANKS[i])
+	end
+	for _, tier in ordered do
+		local unlocked = (rp >= tier.MinRP)
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -12, 0, 56)
+		row.BackgroundColor3 = if unlocked then Color3.fromRGB(36, 52, 68) else UITheme.Colors.SurfaceElevated
+		row.BorderSizePixel = 0
+		row.Parent = modalBody
+		UITheme.addCorner(row, UITheme.Radii.Small)
+		UITheme.addStroke(row, tier.Color, if unlocked then 2.2 else 1.1, if unlocked then 0.05 else 0.45)
+
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Position = UDim2.fromOffset(18, 0)
+		nameLbl.Size = UDim2.fromOffset(180, 56)
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Font = UITheme.Fonts.Display
+		nameLbl.TextSize = 21
+		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nameLbl.TextColor3 = tier.Color
+		nameLbl.Text = tier.Thai .. " (" .. tier.Name .. ")"
+		nameLbl.Parent = row
+
+		local reqLbl = Instance.new("TextLabel")
+		reqLbl.Position = UDim2.fromOffset(210, 0)
+		reqLbl.Size = UDim2.fromOffset(180, 56)
+		reqLbl.BackgroundTransparency = 1
+		reqLbl.Font = UITheme.Fonts.Body
+		reqLbl.TextSize = 17
+		reqLbl.TextXAlignment = Enum.TextXAlignment.Left
+		reqLbl.TextColor3 = UITheme.Colors.TextPrimary
+		reqLbl.Text = string.format("ปลดล็อกที่ %d RP", tier.MinRP)
+		reqLbl.Parent = row
+
+		local badge = Instance.new("TextLabel")
+		badge.AnchorPoint = Vector2.new(1, 0.5)
+		badge.Position = UDim2.new(1, -16, 0.5, 0)
+		badge.Size = UDim2.fromOffset(132, 34)
+		badge.BackgroundColor3 = if unlocked then Color3.fromRGB(48, 196, 128) else Color3.fromRGB(58, 68, 88)
+		badge.Font = UITheme.Fonts.Display
+		badge.TextSize = 16
+		badge.TextColor3 = Color3.new(1, 1, 1)
+		badge.Text = if unlocked then "ปลดล็อกแล้ว ✓" else string.format("ขาด %d RP", tier.MinRP - rp)
+		badge.Parent = row
+		UITheme.addCorner(badge, UITheme.Radii.Small)
+	end
 end
 
 local modalTween: Tween? = nil
@@ -1253,6 +2599,15 @@ openModal = function(modalId: string?)
 	end
 
 	clearModalBody()
+	if modalId == "LuckyWheel" then
+		modalCard.Size = UDim2.new(0.94, 0, 0.84, 0)
+		sizeConstraint.MaxSize = Vector2.new(980, 540)
+		modalCard.BackgroundTransparency = 0.08
+	else
+		modalCard.Size = UDim2.new(0.86, 0, 0.74, 0)
+		sizeConstraint.MaxSize = Vector2.new(780, 520)
+		modalCard.BackgroundTransparency = 0
+	end
 	if modalId == "Play" then
 		renderPlayModal()
 	elseif modalId == "SkinShop" then
@@ -1267,6 +2622,14 @@ openModal = function(modalId: string?)
 		renderLeaderboardModal()
 	elseif modalId == "LuckyWheel" then
 		renderLuckyWheelModal()
+	elseif modalId == "Settings" then
+		renderSettingsModal()
+	elseif modalId == "DailyLogin" then
+		renderDailyLoginModal()
+	elseif modalId == "Quests" then
+		renderQuestsModal()
+	elseif modalId == "BattlePass" then
+		renderBattlePassModal()
 	end
 
 	modalOverlay.Visible = true
@@ -1298,14 +2661,26 @@ end)
 -- ==========================================================
 local function applyResponsive()
 	local narrow = root.AbsoluteSize.X < UITheme.Breakpoints.NarrowWidth
-	dock.Size = if narrow then UDim2.new(1, -18, 0, 56) else UDim2.fromOffset(666, 66)
-	local widths = if narrow then { Play = 92, SkinShop = 68, WeaponShop = 68, Wardrobe = 62, Leaderboard = 58 } else { Play = 148, SkinShop = 118, WeaponShop = 118, Wardrobe = 112, Leaderboard = 110 }
+	dock.Size = if narrow then UDim2.fromOffset(146, 48) else UDim2.fromOffset(196, 58)
 	for id, btn in dockButtons do
-		btn.Size = UDim2.fromOffset(widths[id] or 96, if narrow then 42 else 48)
-		btn.TextSize = if narrow then 14 else (if id == "Play" then 22 else 19)
+		btn.Size = if narrow then UDim2.fromOffset(140, 44) else UDim2.fromOffset(188, 52)
+		btn.TextSize = if narrow then 19 else 24
 	end
 	walkHint.Visible = (not narrow) and (UserInputService.PreferredInput ~= Enum.PreferredInput.Touch)
-	profileCard.Size = if narrow then UDim2.fromOffset(236, 68) else UDim2.fromOffset(296, 76)
+	profileCard.Size = if narrow then UDim2.fromOffset(200, 56) else UDim2.fromOffset(252, 64)
+	topLeftBar.Size = if narrow then UDim2.fromOffset(162, 50) else UDim2.fromOffset(204, 62)
+	btnSettings.Size = if narrow then UDim2.fromOffset(48, 48) else UDim2.fromOffset(58, 58)
+	btnDaily.Size = if narrow then UDim2.fromOffset(48, 48) else UDim2.fromOffset(58, 58)
+	btnQuests.Size = if narrow then UDim2.fromOffset(48, 48) else UDim2.fromOffset(58, 58)
+	leftMenu.Size = if narrow then UDim2.fromOffset(64, 212) else UDim2.fromOffset(78, 248)
+	sideShopBtn.Size = if narrow then UDim2.fromOffset(60, 60) else UDim2.fromOffset(74, 74)
+	sideBagBtn.Size = if narrow then UDim2.fromOffset(60, 60) else UDim2.fromOffset(74, 74)
+	sidePassBtn.Size = if narrow then UDim2.fromOffset(60, 60) else UDim2.fromOffset(74, 74)
+	local pW = if narrow then 100 else 132
+	rpPill.Size = UDim2.fromOffset(pW, 38)
+	coinsPill.Size = UDim2.fromOffset(pW, 38)
+	winsPill.Size = UDim2.fromOffset(pW, 38)
+	topRightCurrencies.Size = UDim2.fromOffset(pW * 3 + 20, 42)
 	hubBanner.Visible = false -- Keep center skyline wide open so BOOM SQUAD • PLAY gate shines!
 end
 
@@ -1462,6 +2837,9 @@ task.spawn(function()
 		if type(data.NextFreeSpinIn) == "number" then
 			nextFreeSpinAtClock = os.clock() + data.NextFreeSpinIn
 		end
+		if type(data.DailyClaimed) == "boolean" then
+			dailyClaimed = data.DailyClaimed
+		end
 	end
 	refreshProfileHUD()
 	refreshQueueHUD()
@@ -1564,11 +2942,12 @@ local function initLobbyCritters()
 		{ Pos = Vector2.new(zPlay.X - 24, zPlay.Z + 11), R = 16 }, -- SOLO Mode Console + Aura Ring
 		{ Pos = Vector2.new(zPlay.X + 24, zPlay.Z + 11), R = 16 }, -- TEAM Mode Console + Aura Ring
 		{ Pos = Vector2.new(zPrac.X, zPrac.Z), R = 22 },           -- Practice Solo Gate + mini torpedoes
-		{ Pos = Vector2.new(zWheel.X, zWheel.Z), R = 22 },         -- Lucky Spin Wheel + stand
+		{ Pos = Vector2.new(zWheel.X, zWheel.Z), R = 28 },         -- Enlarged Lucky Spin Wheel + aura stage
 		{ Pos = Vector2.new(zWeap.X, zWeap.Z), R = 31 },           -- Enlarged Weapon Shop + crates/barrel/rack
 		{ Pos = Vector2.new(zWard.X, zWard.Z), R = 26 },           -- Enlarged Wardrobe + Hollywood mirror
 		{ Pos = Vector2.new(zLead.X, zLead.Z), R = 26 },           -- Leaderboard + twin Giant Grenades
 		{ Pos = Vector2.new(76, 28), R = 26 },                     -- Champion Podium + twin Giant Bats
+		{ Pos = Vector2.new(0, -10), R = 13 },                     -- Center Plaza Hologram Skin Showcase
 	}
 	local treeObstacles: { { Pos: Vector2, R: number } } = {}
 	local trackedTrees: { [Model]: boolean } = {}
@@ -1607,6 +2986,238 @@ local function initLobbyCritters()
 
 	local rng = Random.new(2026)
 	local critters: { any } = {}
+
+	-- Pool of real Boom Squad weapons & ALL paid skins (re-randomized every 2 minutes!)
+	local weaponPool = {
+		"Bazooka", "Grenade", "Bat", "Grapple", "JetBooster", "WarpPad",
+		"HomingRocket", "ClusterBomb", "RubberDuck", "TurboChicken", "HammerSlam", "ThunderBolt",
+	}
+	local paidSkins: { any } = {}
+	for _, sk in LobbyConfig.WEAPON_SHOP_CATALOG do
+		if (sk.Price or 0) > 0 then
+			table.insert(paidSkins, sk)
+		end
+	end
+	if #paidSkins == 0 then
+		table.insert(paidSkins, LobbyConfig.WEAPON_SHOP_CATALOG[1])
+	end
+
+	-- Shared 3D Skin Showcase popup opened when pressing [E] near any worm OR the Center Plaza Showcase!
+	local skinShowcase = SkinShowcaseModal.create({
+		parent = root,
+		player = player,
+		shopActionRemote = shopActionRE,
+		onOpen = function()
+			openModal(nil)
+		end,
+	})
+
+	-- Featured Central Holographic Rotating Skin Bundle State!
+	local holoPacks = {
+		{ SkinId = "w_galaxy", Label = "แพ็ก ดาราจักรไร้สิ้นสุด" },
+		{ SkinId = "w_champ_gold", Label = "แพ็ก ตำนานแชมป์โลก" },
+		{ SkinId = "w_cyber_set", Label = "แพ็ก โปรโตคอลไซเบอร์" },
+	}
+	local holoPackIdx = 1
+	local holoCycleTimer = 18
+	local holoAngle = 0
+	local holoBundleMdl: Model? = nil
+	local holoBasePivot: CFrame? = nil
+	local holoActiveSkin: any = nil
+	local holoPromptHooked: ProximityPrompt? = nil
+
+	local function rebuildCenterHoloBundle(showcaseMdl: Model)
+		local pack = holoPacks[holoPackIdx]
+		local skinDef = LobbyConfig.findById(LobbyConfig.WEAPON_SHOP_CATALOG, pack.SkinId) or LobbyConfig.WEAPON_SHOP_CATALOG[1]
+		holoActiveSkin = skinDef
+		local accent = skinDef.Accent or Color3.fromRGB(98, 242, 255)
+		local primary = skinDef.Primary or Color3.fromRGB(142, 76, 255)
+
+		local basePart = showcaseMdl:FindFirstChild("HoloOuterRim") :: BasePart?
+		if not basePart then
+			return
+		end
+		local centerPos = Vector3.new(basePart.Position.X, basePart.Position.Y + 4.9, basePart.Position.Z)
+		holoBasePivot = CFrame.new(centerPos)
+
+		if holoBundleMdl then
+			holoBundleMdl:Destroy()
+			holoBundleMdl = nil
+		end
+		local bundle = Instance.new("Model")
+		bundle.Name = "HoloBundleSpinner"
+		bundle.Parent = showcaseMdl
+
+		-- 4 real in-game weapons staggered in 2 floating holographic tiers (exact mockup feel!)
+		local slots = {
+			{ Wep = "Bazooka", Off = CFrame.new(2.5, 1.45, -0.5) * CFrame.Angles(0, math.rad(-14), math.rad(10)), Scale = 0.96 },
+			{ Wep = "HomingRocket", Off = CFrame.new(-2.6, 1.30, -0.5) * CFrame.Angles(0, math.rad(16), math.rad(12)), Scale = 0.90 },
+			{ Wep = "Grenade", Off = CFrame.new(-2.0, -1.05, 1.35) * CFrame.Angles(0, math.rad(22), math.rad(-8)), Scale = 0.92 },
+			{ Wep = "HammerSlam", Off = CFrame.new(2.1, -0.95, 1.35) * CFrame.Angles(0, math.rad(-20), math.rad(-14)), Scale = 0.86 },
+		}
+		for _, sl in slots do
+			local wm = Instance.new("Model")
+			wm.Name = "HoloWep_" .. sl.Wep
+			local piv = Instance.new("Part")
+			piv.Name = "Pivot"
+			piv.Size = Vector3.new(0.2, 0.2, 0.2)
+			piv.Transparency = 1
+			piv.Anchored = true
+			piv.CanCollide = false
+			piv.CanQuery = false
+			piv.CanTouch = false
+			piv.CFrame = CFrame.new()
+			piv.Parent = wm
+			wm.PrimaryPart = piv
+			wm.Parent = bundle
+			pcall(function()
+				WeaponModels.buildGeometry(wm, piv, sl.Wep, skinDef, true)
+			end)
+			for _, d in wm:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.Anchored = true
+					d.CanCollide = false
+					d.CanQuery = false
+					d.CanTouch = false
+					d.CastShadow = false
+				end
+			end
+			wm.WorldPivot = CFrame.new()
+			pcall(function()
+				wm:ScaleTo(sl.Scale)
+			end)
+			wm:PivotTo(CFrame.new(centerPos) * sl.Off)
+		end
+		bundle.WorldPivot = CFrame.new(centerPos)
+		holoBundleMdl = bundle
+
+		-- Retint pedestal neon rim, concentric hologram rings, beam cone, stardust, light & title!
+		local trim = showcaseMdl:FindFirstChild("HoloBaseNeon") :: BasePart?
+		if trim then trim.Color = accent end
+		local beam = showcaseMdl:FindFirstChild("HoloBeamWall") :: BasePart?
+		if beam then beam.Color = accent end
+		local padHost = showcaseMdl:FindFirstChild("HoloPadHost")
+		local hsg = padHost and padHost:FindFirstChild("HoloRingsGui")
+		if hsg then
+			local ro = hsg:FindFirstChild("RingOuter")
+			local ros = ro and ro:FindFirstChild("RingStroke") :: UIStroke?
+			if ros then ros.Color = accent end
+			local ri = hsg:FindFirstChild("RingInner") :: Frame?
+			if ri then ri.BackgroundColor3 = accent end
+		end
+		local fxHost = showcaseMdl:FindFirstChild("HoloFXHost")
+		if fxHost then
+			local pl = fxHost:FindFirstChild("HoloLight") :: PointLight?
+			if pl then pl.Color = accent end
+			local em = fxHost:FindFirstChild("HoloSparkles") :: ParticleEmitter?
+			if em then em.Color = ColorSequence.new(accent, primary) end
+		end
+		local tAnchor = showcaseMdl:FindFirstChild("HoloTitleAnchor")
+		local tGui = tAnchor and tAnchor:FindFirstChild("HoloTitleGui")
+		if tGui then
+			local sub = tGui:FindFirstChild("PackSub") :: TextLabel?
+			if sub then sub.TextColor3 = accent end
+			local main = tGui:FindFirstChild("PackTitle") :: TextLabel?
+			if main then main.Text = string.format("%s • %d C", pack.Label, skinDef.Price or 0) end
+		end
+		local pHost = showcaseMdl:FindFirstChild("CenterShowcasePromptAnchor")
+		local prompt = pHost and pHost:FindFirstChild("CenterSkinShowcasePrompt") :: ProximityPrompt?
+		if prompt then
+			prompt.ObjectText = pack.Label
+			prompt.ActionText = string.format("กด [E] ดูสกิน 3D / ซื้อ %d C", skinDef.Price or 0)
+			if holoPromptHooked ~= prompt then
+				holoPromptHooked = prompt
+				prompt.Triggered:Connect(function(triggerPlayer)
+					if triggerPlayer == player and player:GetAttribute("GameState") ~= "Match" and holoActiveSkin then
+						skinShowcase.open("weapon", holoActiveSkin.Id)
+					end
+				end)
+			end
+		end
+	end
+
+	local function buildSkinnedCritterWeapon(parentModel: Model, weaponId: string, skinDef: any): Model
+		local wm = Instance.new("Model")
+		wm.Name = "HeldWeapon_" .. weaponId
+		local piv = Instance.new("Part")
+		piv.Name = "Pivot"
+		piv.Size = Vector3.new(0.2, 0.2, 0.2)
+		piv.Transparency = 1
+		piv.Anchored = true
+		piv.CanCollide = false
+		piv.CanQuery = false
+		piv.CanTouch = false
+		piv.CFrame = CFrame.new()
+		piv.Parent = wm
+		wm.PrimaryPart = piv
+		wm.Parent = parentModel
+
+		pcall(function()
+			WeaponModels.buildGeometry(wm, piv, weaponId, skinDef, true)
+		end)
+		for _, d in wm:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+				d.CastShadow = false
+			end
+		end
+		pcall(function()
+			wm:ScaleTo(0.56)
+		end)
+		wm.WorldPivot = piv.CFrame
+		return wm
+	end
+
+	local function refreshCritterPrompt(c: any)
+		local prompt: ProximityPrompt? = c.Prompt
+		local skin = c.SkinDef
+		if not prompt or not skin then
+			return
+		end
+		local owned = (type(profile.OwnedWeapons) == "table" and profile.OwnedWeapons[skin.Id] == true)
+		prompt.ObjectText = string.format("%s (%s)", skin.Name, c.WeaponId)
+		prompt.ActionText = if owned
+			then "ดูสกิน 3D (มีแล้ว)"
+			else string.format("ดูสกิน / ซื้อ %d C", skin.Price or 0)
+	end
+
+	local function assignRandomWeaponAndSkin(c: any, showPop: boolean)
+		if c.WeaponModel then
+			c.WeaponModel:Destroy()
+			c.WeaponModel = nil
+		end
+		local wepId = weaponPool[rng:NextInteger(1, #weaponPool)]
+		local skinDef = paidSkins[rng:NextInteger(1, #paidSkins)]
+		c.WeaponId = wepId
+		c.SkinDef = skinDef
+		c.WeaponModel = buildSkinnedCritterWeapon(c.Model, wepId, skinDef)
+		refreshCritterPrompt(c)
+		if showPop and c.Head then
+			local emHost = Instance.new("Part")
+			emHost.Anchored = true; emHost.CanCollide = false; emHost.CanQuery = false; emHost.Transparency = 1
+			emHost.Size = Vector3.new(0.4, 0.4, 0.4)
+			emHost.Position = c.Head.Position + Vector3.new(0, 1.2, 0)
+			emHost.Parent = folder
+			local em = Instance.new("ParticleEmitter")
+			em.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			em.Color = ColorSequence.new(skinDef.Accent or Color3.fromRGB(255, 224, 92), Color3.new(1, 1, 1))
+			em.Size = NumberSequence.new(0.38, 0.05)
+			em.Lifetime = NumberRange.new(0.4, 0.7)
+			em.Speed = NumberRange.new(2.5, 5.5)
+			em.SpreadAngle = Vector2.new(180, 180)
+			em.Rate = 0
+			em.Parent = emHost
+			em:Emit(10)
+			task.delay(0.9, function()
+				emHost:Destroy()
+			end)
+		end
+	end
+
+	local rerollTimer = 120 -- Re-randomize all worms' held weapons & paid skins every 2 minutes!
 
 	for idx, sp in specs do
 		local m = Instance.new("Model")
@@ -1955,8 +3566,6 @@ local function initLobbyCritters()
 		local handL = makeCritterPart(m, "HandL", Vector3.new(0.56, 0.56, 0.60) * scale, skin, Enum.Material.SmoothPlastic, true, false)
 		local handR = makeCritterPart(m, "HandR", Vector3.new(0.56, 0.56, 0.60) * scale, skin, Enum.Material.SmoothPlastic, true, false)
 
-		local weaponParts = buildWeaponProp(m, sp.Weapon)
-
 		local function pickTarget(): Vector2
 			for _ = 1, 24 do
 				local ang = rng:NextNumber(0, math.pi * 2)
@@ -1969,7 +3578,17 @@ local function initLobbyCritters()
 			return Vector2.new(0, 14)
 		end
 
-		table.insert(critters, {
+		-- Interactive [E] prompt on each worm to inspect & buy its held paid skin in 3D SkinShowcaseModal!
+		local skinPrompt = Instance.new("ProximityPrompt")
+		skinPrompt.Name = "CritterSkinPrompt"
+		skinPrompt.KeyboardKeyCode = Enum.KeyCode.E
+		skinPrompt.MaxActivationDistance = 12
+		skinPrompt.HoldDuration = 0
+		skinPrompt.RequiresLineOfSight = false
+		skinPrompt.Parent = head
+
+		local critterObj: any = {
+			Model = m,
 			Pos = sp.Start,
 			Target = pickTarget(),
 			TargetApple = nil,
@@ -1992,8 +3611,18 @@ local function initLobbyCritters()
 			MoodIconB = moodIconB,
 			HandL = handL,
 			HandR = handR,
-			WeaponParts = weaponParts,
-		})
+			Prompt = skinPrompt,
+			WeaponId = sp.Weapon,
+			SkinDef = nil,
+			WeaponModel = nil,
+		}
+		assignRandomWeaponAndSkin(critterObj, false)
+		skinPrompt.Triggered:Connect(function(triggerPlayer)
+			if triggerPlayer == player and player:GetAttribute("GameState") ~= "Match" and critterObj.SkinDef then
+				skinShowcase.open("weapon", critterObj.SkinDef.Id)
+			end
+		end)
+		table.insert(critters, critterObj)
 	end
 
 	local groundRayParams = RaycastParams.new()
@@ -2128,25 +3757,121 @@ local function initLobbyCritters()
 
 		local clampedDt = math.min(dt, 0.05)
 
-		-- Silky 60fps rotation for Fantasy 3D Portal rune arcs & floating crystal shards!
+		-- Reactive 3-layer BOOM SQUAD • PLAY Portal (Outer CW, Middle CCW, Pulsing Core + blue/white particles!)
+		-- Accelerates speed & particle density smoothly when mouse hovers close OR character walks near!
 		local lm = workspace:FindFirstChild("LobbyMap")
 		local gateModel = lm and lm:FindFirstChild("ArenaWarpGate")
 		local pfx = gateModel and gateModel:FindFirstChild("FantasyPortalFX")
-		if pfx then
-			local nowT = os.clock()
-			local mdl = pfx:FindFirstChild("PortalRibbons")
-			if mdl and mdl:IsA("Model") then
-				local cx = mdl:GetAttribute("CX")
-				local cy = mdl:GetAttribute("CY")
-				local cz = mdl:GetAttribute("CZ")
-				local sp = mdl:GetAttribute("SpinSpeed")
-				if cx and cy and cz and sp then
-					mdl:PivotTo(CFrame.new(cx, cy, cz) * CFrame.Angles(0, 0, nowT * sp))
+		local portalGlow = gateModel and gateModel:FindFirstChild("PortalGlow") :: BasePart?
+		if pfx and portalGlow then
+			local targetBoost = 0
+			local portalPos = portalGlow.Position
+
+			-- 1) Character proximity boost (within 32 studs of the doorway!)
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp then
+				local dist = (hrp.Position - portalPos).Magnitude
+				if dist < 32 then
+					targetBoost = math.max(targetBoost, math.clamp(1 - (dist - 10) / 22, 0, 1))
 				end
+			end
+
+			-- 2) Mouse hover / proximity boost (screen-space cursor near portal center!)
+			local cam = workspace.CurrentCamera
+			if cam then
+				local screenPt, onScreen = cam:WorldToViewportPoint(portalPos)
+				if onScreen and screenPt.Z > 0 then
+					local mousePos = UserInputService:GetMouseLocation()
+					local pxDist = (Vector2.new(screenPt.X, screenPt.Y) - mousePos).Magnitude
+					if pxDist < 260 then
+						targetBoost = math.max(targetBoost, math.clamp(1 - (pxDist - 70) / 190, 0, 1))
+					end
+				end
+			end
+
+			portalBoost += (targetBoost - portalBoost) * math.min(1, clampedDt * 4.5)
+
+			-- Accumulate rotation smoothly so speed ramps never jump!
+			portalRibbonAngle += clampedDt * (0.68 + portalBoost * 2.0)
+			portalPulsePhase += clampedDt * (3.2 + portalBoost * 5.2)
+
+			local ribbonMdl = pfx:FindFirstChild("PortalRibbons")
+			if ribbonMdl and ribbonMdl:IsA("Model") then
+				local cx, cy, cz = ribbonMdl:GetAttribute("CX"), ribbonMdl:GetAttribute("CY"), ribbonMdl:GetAttribute("CZ")
+				if cx and cy and cz then
+					ribbonMdl:PivotTo(CFrame.new(cx, cy, cz) * CFrame.Angles(0, 0, portalRibbonAngle))
+				end
+			end
+
+			-- Dynamic blue/white particle density, speed & portal light brightness!
+			local sparkles = portalGlow:FindFirstChild("CosmicSparkles") :: ParticleEmitter?
+			if sparkles then
+				sparkles.Rate = 32 + portalBoost * 78
+				sparkles.Speed = NumberRange.new(1.6 + portalBoost * 2.8, 3.6 + portalBoost * 5.4)
+			end
+			local mistEm = portalGlow:FindFirstChild("PortalMist") :: ParticleEmitter?
+			if mistEm then
+				mistEm.Rate = 12 + portalBoost * 24
+				mistEm.Speed = NumberRange.new(0.8 + portalBoost * 1.8, 2.2 + portalBoost * 3.4)
+			end
+			local pLight = portalGlow:FindFirstChildWhichIsA("PointLight")
+			if pLight then
+				pLight.Brightness = 2.0 + math.sin(portalPulsePhase) * 0.35 + portalBoost * 1.9
 			end
 		end
 
-		-- Gentle continuous idle spin for the 3D Lucky Spin Wheel on the left of the Main Gate!
+		-- Reactive fiery orange Practice Solo Gate aura (60fps spinning Beam ribbons + ember boost!)
+		local pracGate = lm and lm:FindFirstChild("PracticeWarpGate")
+		local pracGlow = pracGate and pracGate:FindFirstChild("PracGlow") :: BasePart?
+		local pracRibbons = pracGate and pracGate:FindFirstChild("PracRibbons")
+		if pracGlow and pracRibbons and pracRibbons:IsA("Model") then
+			if pracWorldRef ~= pracRibbons then
+				pracWorldRef = pracRibbons
+				pracWorldBaseCF = pracRibbons.WorldPivot
+			end
+			local pTargetBoost = 0
+			local pPos = pracGlow.Position
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp then
+				local d = (hrp.Position - pPos).Magnitude
+				if d < 26 then
+					pTargetBoost = math.max(pTargetBoost, math.clamp(1 - (d - 8) / 18, 0, 1))
+				end
+			end
+			local cam = workspace.CurrentCamera
+			if cam then
+				local sp, onScreen = cam:WorldToViewportPoint(pPos)
+				if onScreen and sp.Z > 0 then
+					local px = (Vector2.new(sp.X, sp.Y) - UserInputService:GetMouseLocation()).Magnitude
+					if px < 220 then
+						pTargetBoost = math.max(pTargetBoost, math.clamp(1 - (px - 60) / 160, 0, 1))
+					end
+				end
+			end
+			pracBoost += (pTargetBoost - pracBoost) * math.min(1, clampedDt * 4.5)
+			pracRibbonAngle += clampedDt * (0.78 + pracBoost * 2.1)
+			if pracWorldBaseCF then
+				pracRibbons:PivotTo(pracWorldBaseCF * CFrame.Angles(0, 0, pracRibbonAngle))
+			end
+			local pSparks = pracGlow:FindFirstChild("PracSparkles") :: ParticleEmitter?
+			if pSparks then
+				pSparks.Rate = 34 + pracBoost * 72
+				pSparks.Speed = NumberRange.new(1.6 + pracBoost * 2.6, 3.6 + pracBoost * 5.0)
+			end
+			local pMist = pracGlow:FindFirstChild("PracMist") :: ParticleEmitter?
+			if pMist then
+				pMist.Rate = 12 + pracBoost * 22
+				pMist.Speed = NumberRange.new(0.8 + pracBoost * 1.6, 2.2 + pracBoost * 3.0)
+			end
+			local pLt = pracGlow:FindFirstChildWhichIsA("PointLight")
+			if pLt then
+				pLt.Brightness = 2.0 + math.sin(pracRibbonAngle * 2.4) * 0.35 + pracBoost * 1.8
+			end
+		end
+
+		-- Grand animated spin & reactive aura sunburst for the enlarged 3D Lucky Spin Wheel!
 		local wheelParent = lm and lm:FindFirstChild("LuckyWheel")
 		local spinMdl = wheelParent and wheelParent:FindFirstChild("SpinningWheel")
 		if spinMdl and spinMdl:IsA("Model") then
@@ -2157,6 +3882,114 @@ local function initLobbyCritters()
 			if wheelWorldBaseCF then
 				local speed = if wheelSpinning then 5.2 else 0.45
 				spinMdl:PivotTo(wheelWorldBaseCF * CFrame.Angles(0, 0, os.clock() * speed))
+			end
+		end
+		local wheelAuraFX = wheelParent and wheelParent:FindFirstChild("LuckyWheelAuraFX")
+		local sunburst = wheelAuraFX and wheelAuraFX:FindFirstChild("WheelSunburst")
+		if wheelAuraFX and sunburst and sunburst:IsA("Model") then
+			if wheelAuraRef ~= sunburst then
+				wheelAuraRef = sunburst
+				wheelAuraBaseCF = sunburst.WorldPivot
+			end
+			local wTarget = if wheelSpinning then 1 else 0
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp and wheelAuraBaseCF then
+				local d = (hrp.Position - wheelAuraBaseCF.Position).Magnitude
+				if d < 32 then
+					wTarget = math.max(wTarget, math.clamp(1 - (d - 10) / 22, 0, 1))
+				end
+			end
+			wheelAuraBoost += (wTarget - wheelAuraBoost) * math.min(1, clampedDt * 4.0)
+			wheelSunburstAngle -= clampedDt * (0.28 + wheelAuraBoost * 1.1)
+			if wheelAuraBaseCF then
+				sunburst:PivotTo(wheelAuraBaseCF * CFrame.Angles(0, 0, wheelSunburstAngle))
+			end
+			local rayHost = sunburst:FindFirstChild("RayHost")
+			local wLight = rayHost and rayHost:FindFirstChild("WheelGlowLight") :: PointLight?
+			if wLight then
+				wLight.Brightness = 1.85 + math.sin(os.clock() * 3.0) * 0.28 + wheelAuraBoost * 1.35
+			end
+			local pHost = wheelAuraFX:FindFirstChild("WheelParticleHost")
+			if pHost then
+				local sd = pHost:FindFirstChild("WheelStardust") :: ParticleEmitter?
+				if sd then sd.Rate = 28 + wheelAuraBoost * 36 end
+				local spk = pHost:FindFirstChild("WheelCarnivalSparks") :: ParticleEmitter?
+				if spk then spk.Rate = 22 + wheelAuraBoost * 32 end
+			end
+			-- Smoothly flow/rotate the single rainbow gradient ring on the ground (accumulated angle = zero jump!)
+			local rbHost = wheelAuraFX:FindFirstChild("RainbowAuraRingHost")
+			local rbGui = rbHost and rbHost:FindFirstChild("RainbowAuraGui")
+			if rbGui then
+				wheelRainbowAngle = (wheelRainbowAngle + clampedDt * (18 + wheelAuraBoost * 28)) % 360
+				local core = rbGui:FindFirstChild("RainbowCore")
+				local cStroke = core and core:FindFirstChildWhichIsA("UIStroke")
+				local cGrad = cStroke and cStroke:FindFirstChild("RainbowGradCore") :: UIGradient?
+				if cGrad then cGrad.Rotation = wheelRainbowAngle end
+				local halo = rbGui:FindFirstChild("RainbowHalo")
+				local hStroke = halo and halo:FindFirstChildWhichIsA("UIStroke")
+				local hGrad = hStroke and hStroke:FindFirstChild("RainbowGradHalo") :: UIGradient?
+				if hGrad then hGrad.Rotation = (wheelRainbowAngle + 20) % 360 end
+			end
+		end
+
+		-- Smooth slow flowing War Aura Ring (WeaponShop) & Glam Runway Aura Ring (WardrobeCabin)!
+		if lm then
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local function tickShopRing(modelName: string, hostName: string, curAng: number): number
+				local mdl = lm:FindFirstChild(modelName)
+				local host = mdl and mdl:FindFirstChild(hostName) :: BasePart?
+				local gui = host and host:FindFirstChild("ShopAuraGui")
+				if not host or not gui then
+					return curAng
+				end
+				local near = if hrp and (hrp.Position - host.Position).Magnitude < 30 then 1 else 0
+				local nextAng = (curAng + clampedDt * (16 + near * 24)) % 360
+				local core = gui:FindFirstChild("AuraCore")
+				local cStroke = core and core:FindFirstChildWhichIsA("UIStroke")
+				local cGrad = cStroke and cStroke:FindFirstChild("AuraGradCore") :: UIGradient?
+				if cGrad then cGrad.Rotation = nextAng end
+				local halo = gui:FindFirstChild("AuraHalo")
+				local hStroke = halo and halo:FindFirstChildWhichIsA("UIStroke")
+				local hGrad = hStroke and hStroke:FindFirstChild("AuraGradHalo") :: UIGradient?
+				if hGrad then hGrad.Rotation = (nextAng + 22) % 360 end
+				return nextAng
+			end
+			shopAuraAngle = tickShopRing("WeaponShopStall", "WeaponShopAuraRing", shopAuraAngle)
+			wardAuraAngle = tickShopRing("WardrobeCabin", "WardrobeAuraRing", wardAuraAngle)
+
+			-- Animate Center Plaza Holographic Rotating Skin Bundle (spins + bobs + cycles featured packs every 18s!)
+			local centerShow = lm:FindFirstChild("CenterSkinShowcase") :: Model?
+			if centerShow then
+				if not holoBundleMdl or holoBundleMdl.Parent ~= centerShow then
+					rebuildCenterHoloBundle(centerShow)
+				else
+					holoCycleTimer -= clampedDt
+					if holoCycleTimer <= 0 then
+						holoCycleTimer = 18
+						holoPackIdx = (holoPackIdx % #holoPacks) + 1
+						rebuildCenterHoloBundle(centerShow)
+					end
+				end
+				if holoBundleMdl and holoBasePivot then
+					holoAngle += clampedDt * 0.58
+					local bobY = math.sin(os.clock() * 2.1) * 0.42
+					holoBundleMdl:PivotTo((holoBasePivot + Vector3.new(0, bobY, 0)) * CFrame.Angles(0, holoAngle, 0))
+				end
+				local beam = centerShow:FindFirstChild("HoloBeamWall") :: BasePart?
+				if beam then
+					beam.Transparency = 0.89 + math.sin(os.clock() * 2.8) * 0.03
+				end
+			end
+		end
+
+		-- Periodically re-randomize every worm's held weapon & paid skin every 2 minutes!
+		rerollTimer -= clampedDt
+		if rerollTimer <= 0 then
+			rerollTimer = 120
+			for _, cr in critters do
+				assignRandomWeaponAndSkin(cr, true)
 			end
 		end
 
@@ -2332,8 +4165,8 @@ local function initLobbyCritters()
 			local handRCF = headCF * CFrame.new(1.12 * sc, (-0.42 + wepBob) * sc, -0.65 * sc) * CFrame.Angles(math.rad(6 * math.sin(c.Phase)), 0, 0)
 			c.HandR.CFrame = handRCF
 
-			for _, wp in c.WeaponParts do
-				wp.Part.CFrame = handRCF * wp.Offset
+			if c.WeaponModel then
+				c.WeaponModel:PivotTo(handRCF * CFrame.Angles(0, math.rad(-90), 0))
 			end
 		end
 	end)

@@ -12,6 +12,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local LobbyConfig = require(ReplicatedStorage.Shared.LobbyConfig)
 local UITheme = require(ReplicatedStorage.Shared.UITheme)
+local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 
 local LobbyBuilder = {}
 
@@ -814,86 +815,158 @@ local function buildMiniTorpedoPost(parent: Instance, baseCF: CFrame, accentCol:
 	mini:PivotTo(baseCF)
 end
 
--- Oversized Cartoon Boom Squad Grenade Monument (used on Rank Leaderboard!)
-local function buildGiantGrenadePost(parent: Instance, baseCF: CFrame, accentCol: Color3, scale: number)
-	local g = Instance.new("Model")
-	g.Name = "GiantGrenadeMonument"
-	g.Parent = parent
-	local coreGlow = if accentCol.R > accentCol.B then Color3.fromRGB(255, 168, 52) else Color3.fromRGB(72, 238, 255)
+-- Reusable cool color-matched showcase aura (soft PointLight + skin sparkles + optional subtle mist!)
+local function attachShowcaseSkinAura(host: BasePart, primaryCol: Color3, accentCol: Color3, isHero: boolean?)
+	if host:FindFirstChild("ShowcaseSkinAuraLight") then
+		return
+	end
+	local pl = Instance.new("PointLight")
+	pl.Name = "ShowcaseSkinAuraLight"
+	pl.Color = accentCol
+	pl.Brightness = if isHero then 1.5 else 0.78
+	pl.Range = if isHero then 14 else 7.5
+	pl.Parent = host
 
-	-- Stepped launch pedestal + cradle socket
-	makePart(g, "GrBase", Vector3.new(4.8, 1.15, 4.8), CFrame.new(0, 0.58, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	makePart(g, "GrBaseTrim", Vector3.new(4.3, 0.34, 4.3), CFrame.new(0, 1.28, 0), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	makePart(g, "GrColumn", Vector3.new(2.2, 2.8, 2.2), CFrame.new(0, 2.55, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	local collarGlow = makePart(g, "GrGlowRing", Vector3.new(0.32, 3.2, 3.2), CFrame.new(0, 3.65, 0) * CFrame.Angles(0, 0, math.rad(90)), coreGlow, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	local spark = Instance.new("ParticleEmitter")
+	spark.Name = "ShowcaseSkinSparkles"
+	spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	spark.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, accentCol),
+		ColorSequenceKeypoint.new(0.55, primaryCol),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
+	})
+	spark.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.05),
+		NumberSequenceKeypoint.new(0.28, if isHero then 0.56 else 0.30),
+		NumberSequenceKeypoint.new(0.75, if isHero then 0.28 else 0.16),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	spark.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.18, 0.08),
+		NumberSequenceKeypoint.new(0.82, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	spark.LightEmission = 1
+	spark.Rate = if isHero then 14 else 6
+	spark.Lifetime = NumberRange.new(if isHero then 1.1 else 0.8, if isHero then 1.9 else 1.4)
+	spark.Speed = NumberRange.new(if isHero then 1.4 else 0.7, if isHero then 3.2 else 1.6)
+	spark.EmissionDirection = Enum.NormalId.Top
+	spark.SpreadAngle = Vector2.new(if isHero then 42 else 180, if isHero then 42 else 180)
+	spark.Parent = host
+
+	if isHero then
+		local mist = Instance.new("ParticleEmitter")
+		mist.Name = "ShowcaseSkinMist"
+		mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		mist.Color = ColorSequence.new(accentCol, primaryCol)
+		mist.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.9),
+			NumberSequenceKeypoint.new(0.5, 2.1),
+			NumberSequenceKeypoint.new(1, 3.2),
+		})
+		mist.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.32, 0.82),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		mist.LightEmission = 0.9
+		mist.Rate = 4
+		mist.Lifetime = NumberRange.new(1.3, 2.1)
+		mist.Speed = NumberRange.new(0.7, 1.5)
+		mist.SpreadAngle = Vector2.new(180, 180)
+		mist.Parent = host
+	end
+end
+
+-- Oversized Cartoon Boom Squad Grenade Monument dressed in a REAL in-game weapon skin!
+local function buildGiantGrenadePost(parent: Instance, baseCF: CFrame, skinId: string, scale: number)
+	local skin = LobbyConfig.findById(LobbyConfig.WEAPON_SHOP_CATALOG, skinId)
+	local primaryCol = if skin then skin.Primary else Color3.fromRGB(56, 66, 92)
+	local accentCol = if skin then skin.Accent else Color3.fromRGB(72, 238, 255)
+	local trimCol = if skin and skin.Trim then skin.Trim else LAUNCH_SLATE
+
+	local g = Instance.new("Model")
+	g.Name = "GiantGrenadeMonument_" .. skinId
+	g.Parent = parent
+
+	-- Stepped launch pedestal + cradle socket dressed in the skin's accent!
+	makePart(g, "GrBase", Vector3.new(4.8, 1.15, 4.8), CFrame.new(0, 0.58, 0), trimCol, Enum.Material.SmoothPlastic)
+	makePart(g, "GrBaseTrim", Vector3.new(4.3, 0.34, 4.3), CFrame.new(0, 1.28, 0), accentCol, Enum.Material.Neon, Enum.PartType.Block, false)
+	makePart(g, "GrColumn", Vector3.new(2.2, 2.8, 2.2), CFrame.new(0, 2.55, 0), trimCol, Enum.Material.SmoothPlastic)
+	local collarGlow = makePart(g, "GrGlowRing", Vector3.new(0.32, 3.2, 3.2), CFrame.new(0, 3.65, 0) * CFrame.Angles(0, 0, math.rad(90)), accentCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
 	collarGlow.CastShadow = false
 
-	-- Glossy oval segmented grenade body
+	-- Glossy oval segmented grenade body dressed in real skin colors
 	local bodyCenter = Vector3.new(0, 6.9, 0)
-	local shell = makeEllipsoid(g, "GrBody", Vector3.new(4.6, 5.8, 4.6), CFrame.new(bodyCenter), accentCol, Enum.Material.SmoothPlastic, false)
+	local shell = makeEllipsoid(g, "GrBody", Vector3.new(4.6, 5.8, 4.6), CFrame.new(bodyCenter), primaryCol, Enum.Material.SmoothPlastic, false)
 	shell.CastShadow = true
-	makePart(g, "GrBandMid", Vector3.new(0.62, 4.78, 4.78), CFrame.new(bodyCenter) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
-	makePart(g, "GrBandLo", Vector3.new(0.45, 4.15, 4.15), CFrame.new(bodyCenter + Vector3.new(0, -1.6, 0)) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
-	makePart(g, "GrBandHi", Vector3.new(0.45, 4.15, 4.15), CFrame.new(bodyCenter + Vector3.new(0, 1.6, 0)) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	makePart(g, "GrBandMid", Vector3.new(0.62, 4.78, 4.78), CFrame.new(bodyCenter) * CFrame.Angles(0, 0, math.rad(90)), accentCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	makePart(g, "GrBandLo", Vector3.new(0.45, 4.15, 4.15), CFrame.new(bodyCenter + Vector3.new(0, -1.6, 0)) * CFrame.Angles(0, 0, math.rad(90)), trimCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	makePart(g, "GrBandHi", Vector3.new(0.45, 4.15, 4.15), CFrame.new(bodyCenter + Vector3.new(0, 1.6, 0)) * CFrame.Angles(0, 0, math.rad(90)), trimCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
 	-- Glowing equatorial indicator dots around the grenade band
 	for di = 0, 5 do
 		local ang = (di / 6) * math.pi * 2
-		local dot = makeEllipsoid(g, "GrDot" .. di, Vector3.new(0.55, 0.55, 0.55), CFrame.new(bodyCenter + Vector3.new(math.cos(ang) * 2.38, 0, math.sin(ang) * 2.38)), coreGlow, Enum.Material.Neon, false)
+		local dot = makeEllipsoid(g, "GrDot" .. di, Vector3.new(0.55, 0.55, 0.55), CFrame.new(bodyCenter + Vector3.new(math.cos(ang) * 2.38, 0, math.sin(ang) * 2.38)), accentCol, Enum.Material.Neon, false)
 		dot.CastShadow = false
 	end
 
-	-- Heavy armored fuse neck + safety lever spoon + big cartoon golden pull-pin ring!
-	makePart(g, "GrNeck", Vector3.new(1.3, 1.9, 1.9), CFrame.new(0, 10.1, 0) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	-- Heavy armored fuse neck + safety lever spoon + big glowing pull-pin ring!
+	makePart(g, "GrNeck", Vector3.new(1.3, 1.9, 1.9), CFrame.new(0, 10.1, 0) * CFrame.Angles(0, 0, math.rad(90)), trimCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
 	makePart(g, "GrCap", Vector3.new(0.75, 2.35, 2.35), CFrame.new(0, 10.95, 0) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_CREAM, Enum.Material.Metal, Enum.PartType.Cylinder, false)
-	local fuseGlow = makeEllipsoid(g, "GrFuseTip", Vector3.new(1.05, 0.72, 1.05), CFrame.new(0, 11.45, 0), coreGlow, Enum.Material.Neon, false)
+	local fuseGlow = makeEllipsoid(g, "GrFuseTip", Vector3.new(1.05, 0.72, 1.05), CFrame.new(0, 11.45, 0), accentCol, Enum.Material.Neon, false)
 	fuseGlow.CastShadow = false
-	-- Lever spoon curving along right side
 	makePart(g, "GrSpoonTop", Vector3.new(1.4, 0.36, 0.75), CFrame.new(1.25, 10.85, 0) * CFrame.Angles(0, 0, math.rad(-20)), LAUNCH_CREAM, Enum.Material.Metal, Enum.PartType.Block, false)
 	makePart(g, "GrSpoonArm", Vector3.new(0.36, 3.8, 0.72), CFrame.new(2.55, 8.75, 0) * CFrame.Angles(0, 0, math.rad(14)), LAUNCH_CREAM, Enum.Material.Metal, Enum.PartType.Block, false)
-	-- Chunky golden pull-pin ring on opposite side
-	makePart(g, "GrPinRod", Vector3.new(0.95, 0.24, 0.24), CFrame.new(-1.15, 10.45, 0), LAUNCH_SUN, Enum.Material.Metal, Enum.PartType.Block, false)
-	makePart(g, "GrPinRing", Vector3.new(0.28, 1.85, 1.85), CFrame.new(-2.15, 10.25, 0) * CFrame.Angles(0, math.rad(90), 0), LAUNCH_SUN, Enum.Material.Neon, Enum.PartType.Cylinder, false)
-	makePart(g, "GrPinHole", Vector3.new(0.34, 1.05, 1.05), CFrame.new(-2.15, 10.25, 0) * CFrame.Angles(0, math.rad(90), 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	makePart(g, "GrPinRod", Vector3.new(0.95, 0.24, 0.24), CFrame.new(-1.15, 10.45, 0), accentCol, Enum.Material.Metal, Enum.PartType.Block, false)
+	makePart(g, "GrPinRing", Vector3.new(0.28, 1.85, 1.85), CFrame.new(-2.15, 10.25, 0) * CFrame.Angles(0, math.rad(90), 0), accentCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	makePart(g, "GrPinHole", Vector3.new(0.34, 1.05, 1.05), CFrame.new(-2.15, 10.25, 0) * CFrame.Angles(0, math.rad(90), 0), trimCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
 
 	g.WorldPivot = CFrame.new(0, 0, 0)
 	pcall(function()
 		g:ScaleTo(scale)
 	end)
 	g:PivotTo(baseCF)
+	attachShowcaseSkinAura(shell, primaryCol, accentCol, true)
+
+	if skin then
+		makeFloatingTitle(parent, (baseCF * CFrame.new(0, 14.5 * scale, 0.4)).Position, string.format("%s • %d C", skin.Name, skin.Price or 0), accentCol, 10.8, 2.3)
+	end
 end
 
--- Oversized Cartoon Boom Squad Slugger Bat Monument (used on Champion Podium!)
-local function buildGiantBatPost(parent: Instance, baseCF: CFrame, accentCol: Color3, scale: number, sideSign: number)
+-- Oversized Cartoon Boom Squad Slugger Bat Monument dressed in a REAL in-game weapon skin!
+local function buildGiantBatPost(parent: Instance, baseCF: CFrame, skinId: string, scale: number, sideSign: number)
+	local skin = LobbyConfig.findById(LobbyConfig.WEAPON_SHOP_CATALOG, skinId)
+	local primaryCol = if skin then skin.Primary else Color3.fromRGB(58, 172, 252)
+	local accentCol = if skin then skin.Accent else Color3.fromRGB(224, 248, 255)
+	local trimCol = if skin and skin.Trim then skin.Trim else LAUNCH_SLATE
+
 	local b = Instance.new("Model")
-	b.Name = "GiantBatMonument"
+	b.Name = "GiantBatMonument_" .. skinId
 	b.Parent = parent
-	local coreGlow = if accentCol.R > accentCol.B then Color3.fromRGB(255, 168, 52) else Color3.fromRGB(72, 238, 255)
 
 	-- Stepped launch pedestal + angled socket
-	makePart(b, "BatBase", Vector3.new(4.6, 1.15, 4.6), CFrame.new(0, 0.58, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	makePart(b, "BatBaseTrim", Vector3.new(4.1, 0.34, 4.1), CFrame.new(0, 1.28, 0), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	local glowPad = makePart(b, "BatGlowPad", Vector3.new(0.28, 3.0, 3.0), CFrame.new(0, 1.56, 0) * CFrame.Angles(0, 0, math.rad(90)), coreGlow, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	makePart(b, "BatBase", Vector3.new(4.6, 1.15, 4.6), CFrame.new(0, 0.58, 0), trimCol, Enum.Material.SmoothPlastic)
+	makePart(b, "BatBaseTrim", Vector3.new(4.1, 0.34, 4.1), CFrame.new(0, 1.28, 0), accentCol, Enum.Material.Neon, Enum.PartType.Block, false)
+	local glowPad = makePart(b, "BatGlowPad", Vector3.new(0.28, 3.0, 3.0), CFrame.new(0, 1.56, 0) * CFrame.Angles(0, 0, math.rad(90)), accentCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
 	glowPad.CastShadow = false
 
-	-- Heroic slightly-tilted upright Slugger Bat!
+	-- Heroic slightly-tilted upright Slugger Bat dressed in real skin colors!
 	local batCF = CFrame.new(0, 1.75, 0) * CFrame.Angles(0, 0, math.rad(sideSign * -10))
-	-- Pommel knob & striped grip handle
-	makeEllipsoid(b, "BatKnob", Vector3.new(1.75, 0.9, 1.75), batCF * CFrame.new(0, 0.45, 0), LAUNCH_SUN, Enum.Material.SmoothPlastic, false)
-	makePart(b, "BatGrip", Vector3.new(4.0, 1.15, 1.15), batCF * CFrame.new(0, 2.55, 0) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	makeEllipsoid(b, "BatKnob", Vector3.new(1.75, 0.9, 1.75), batCF * CFrame.new(0, 0.45, 0), accentCol, Enum.Material.Neon, false)
+	makePart(b, "BatGrip", Vector3.new(4.0, 1.15, 1.15), batCF * CFrame.new(0, 2.55, 0) * CFrame.Angles(0, 0, math.rad(90)), trimCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
 	for gi = 0, 2 do
-		makePart(b, "BatTape" .. gi, Vector3.new(0.32, 1.26, 1.26), batCF * CFrame.new(0, 1.45 + gi * 1.05, 0) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+		makePart(b, "BatTape" .. gi, Vector3.new(0.32, 1.26, 1.26), batCF * CFrame.new(0, 1.45 + gi * 1.05, 0) * CFrame.Angles(0, 0, math.rad(90)), accentCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
 	end
-	-- Tapered neck transitioning into thick glossy power barrel!
-	makeEllipsoid(b, "BatTaper", Vector3.new(2.2, 4.2, 2.2), batCF * CFrame.new(0, 5.4, 0), LAUNCH_CREAM, Enum.Material.SmoothPlastic, false)
-	local barrel = makePart(b, "BatBarrel", Vector3.new(7.2, 2.85, 2.85), batCF * CFrame.new(0, 9.6, 0) * CFrame.Angles(0, 0, math.rad(90)), accentCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	makeEllipsoid(b, "BatTaper", Vector3.new(2.2, 4.2, 2.2), batCF * CFrame.new(0, 5.4, 0), trimCol, Enum.Material.SmoothPlastic, false)
+	local barrel = makePart(b, "BatBarrel", Vector3.new(7.2, 2.85, 2.85), batCF * CFrame.new(0, 9.6, 0) * CFrame.Angles(0, 0, math.rad(90)), primaryCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
 	barrel.CastShadow = true
-	makePart(b, "BatStripe", Vector3.new(1.3, 2.98, 2.98), batCF * CFrame.new(0, 8.8, 0) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_CREAM, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
-	makePart(b, "BatBandSun", Vector3.new(0.65, 3.04, 3.04), batCF * CFrame.new(0, 11.4, 0) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
-	local neonBand = makePart(b, "BatNeonBand", Vector3.new(0.45, 3.12, 3.12), batCF * CFrame.new(0, 10.6, 0) * CFrame.Angles(0, 0, math.rad(90)), coreGlow, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	makePart(b, "BatStripe", Vector3.new(1.3, 2.98, 2.98), batCF * CFrame.new(0, 8.8, 0) * CFrame.Angles(0, 0, math.rad(90)), trimCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	makePart(b, "BatBandAccent", Vector3.new(0.65, 3.04, 3.04), batCF * CFrame.new(0, 11.4, 0) * CFrame.Angles(0, 0, math.rad(90)), accentCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	local neonBand = makePart(b, "BatNeonBand", Vector3.new(0.45, 3.12, 3.12), batCF * CFrame.new(0, 10.6, 0) * CFrame.Angles(0, 0, math.rad(90)), accentCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
 	neonBand.CastShadow = false
-	-- Smooth rounded barrel end dome + bright golden cap star dot!
-	makeEllipsoid(b, "BatEndDome", Vector3.new(2.85, 2.2, 2.85), batCF * CFrame.new(0, 13.2, 0), accentCol, Enum.Material.SmoothPlastic, false)
-	local endCap = makeEllipsoid(b, "BatEndCap", Vector3.new(1.2, 0.72, 1.2), batCF * CFrame.new(0, 14.25, 0), LAUNCH_SUN, Enum.Material.Neon, false)
+	makeEllipsoid(b, "BatEndDome", Vector3.new(2.85, 2.2, 2.85), batCF * CFrame.new(0, 13.2, 0), primaryCol, Enum.Material.SmoothPlastic, false)
+	local endCap = makeEllipsoid(b, "BatEndCap", Vector3.new(1.2, 0.72, 1.2), batCF * CFrame.new(0, 14.25, 0), accentCol, Enum.Material.Neon, false)
 	endCap.CastShadow = false
 
 	b.WorldPivot = CFrame.new(0, 0, 0)
@@ -901,6 +974,11 @@ local function buildGiantBatPost(parent: Instance, baseCF: CFrame, accentCol: Co
 		b:ScaleTo(scale)
 	end)
 	b:PivotTo(baseCF)
+	attachShowcaseSkinAura(barrel, primaryCol, accentCol, true)
+
+	if skin then
+		makeFloatingTitle(parent, (baseCF * CFrame.new(sideSign * 2.2, 17.5 * scale, 0.4)).Position, string.format("%s • %d C", skin.Name, skin.Price or 0), accentCol, 10.8, 2.3)
+	end
 end
 
 -- Crisp console header plate mirroring the main Warp Gate's "BOOM SQUAD • PLAY" & SOLO/TEAM monitors!
@@ -1136,39 +1214,204 @@ local function buildMarketStall(parent: Instance, center: Vector3, yawDeg: numbe
 	return stall, baseCF
 end
 
+-- Shared single smooth continuous glowing aura ring (SurfaceGui + UIStroke + rotating UIGradient — zero overlap!)
+local function buildShopAuraRing(parent: Instance, hostName: string, centerCF: CFrame, hostSize: number, gradColors: ColorSequence)
+	local host = makePart(parent, hostName, Vector3.new(hostSize, 0.08, hostSize), centerCF, Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	host.CanQuery = false
+	host.CanTouch = false
+	host.CastShadow = false
+
+	local sg = Instance.new("SurfaceGui")
+	sg.Name = "ShopAuraGui"
+	sg.Face = Enum.NormalId.Top
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	sg.CanvasSize = Vector2.new(512, 512)
+	sg.LightInfluence = 0
+	sg.Brightness = 1.6
+	sg.Parent = host
+
+	local halo = Instance.new("Frame")
+	halo.Name = "AuraHalo"
+	halo.AnchorPoint = Vector2.new(0.5, 0.5)
+	halo.Position = UDim2.fromScale(0.5, 0.5)
+	halo.Size = UDim2.fromOffset(428, 428)
+	halo.BackgroundTransparency = 1
+	halo.Parent = sg
+	UITheme.addCorner(halo, UDim.new(0.5, 0))
+	local hStroke = UITheme.addStroke(halo, Color3.new(1, 1, 1), 32, 0.56)
+	local hGrad = Instance.new("UIGradient")
+	hGrad.Name = "AuraGradHalo"
+	hGrad.Color = gradColors
+	hGrad.Rotation = 0
+	hGrad.Parent = hStroke
+
+	local core = Instance.new("Frame")
+	core.Name = "AuraCore"
+	core.AnchorPoint = Vector2.new(0.5, 0.5)
+	core.Position = UDim2.fromScale(0.5, 0.5)
+	core.Size = UDim2.fromOffset(440, 440)
+	core.BackgroundTransparency = 1
+	core.Parent = sg
+	UITheme.addCorner(core, UDim.new(0.5, 0))
+	local cStroke = UITheme.addStroke(core, Color3.new(1, 1, 1), 12, 0.0)
+	local cGrad = Instance.new("UIGradient")
+	cGrad.Name = "AuraGradCore"
+	cGrad.Color = gradColors
+	cGrad.Rotation = 0
+	cGrad.Parent = cStroke
+	return host
+end
+
+-- Spawns a REAL in-game 3D skinned weapon using WeaponModels.buildGeometry + signature skin aura!
+local function buildRealWeaponDisplay(parent: Instance, targetCF: CFrame, weaponId: string, skinId: string, scale: number, isHero: boolean?): Model
+	local skin = LobbyConfig.findById(LobbyConfig.WEAPON_SHOP_CATALOG, skinId) or LobbyConfig.WEAPON_SHOP_CATALOG[1]
+	local wm = Instance.new("Model")
+	wm.Name = "ShowcaseWeapon_" .. weaponId .. "_" .. skinId
+	local piv = Instance.new("Part")
+	piv.Name = "Pivot"
+	piv.Size = Vector3.new(0.2, 0.2, 0.2)
+	piv.Transparency = 1
+	piv.Anchored = true
+	piv.CanCollide = false
+	piv.CanQuery = false
+	piv.CanTouch = false
+	piv.CFrame = CFrame.new()
+	piv.Parent = wm
+	wm.PrimaryPart = piv
+	wm.Parent = parent
+
+	pcall(function()
+		WeaponModels.buildGeometry(wm, piv, weaponId, skin, true)
+	end)
+	for _, d in wm:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.CastShadow = true
+		end
+	end
+	wm.WorldPivot = CFrame.new()
+	pcall(function()
+		wm:ScaleTo(scale)
+	end)
+	wm:PivotTo(targetCF)
+	attachShowcaseSkinAura(piv, skin.Primary or Color3.fromRGB(255, 212, 68), skin.Accent or Color3.fromRGB(255, 238, 128), isHero == true)
+	return wm
+end
+
+-- War-base stacked khaki sandbag barricade prop
+local function buildSandbagWall(parent: Instance, baseCF: CFrame, cols: number, rows: number)
+	local bagCols = { Color3.fromRGB(168, 148, 108), Color3.fromRGB(152, 134, 96), Color3.fromRGB(182, 162, 118) }
+	for r = 0, rows - 1 do
+		local count = cols - (r % 2)
+		for c = 0, count - 1 do
+			local x = (c - (count - 1) * 0.5) * 2.15
+			local y = 0.45 + r * 0.78
+			local col = bagCols[((r + c) % #bagCols) + 1]
+			makeEllipsoid(parent, "Sandbag_" .. r .. "_" .. c, Vector3.new(2.35, 0.96, 1.35), baseCF * CFrame.new(x, y, 0), col, Enum.Material.Fabric, true)
+		end
+	end
+end
+
 local function populateWeaponStall(stall: Model, baseCF: CFrame)
-	-- Bright orange-yellow serving counter + cheerful shopkeeper wearing Boom helmet!
+	-- Bright tactical armory counter + cheerful Boom soldier shopkeeper!
 	makePart(stall, "Counter", Vector3.new(9.2, 3.2, 2.9), baseCF * CFrame.new(4.2, 2.35, 3.2), Color3.fromRGB(255, 152, 42), Enum.Material.SmoothPlastic)
 	makePart(stall, "CounterStripe", Vector3.new(9.35, 0.55, 3.05), baseCF * CFrame.new(4.2, 1.45, 3.2), Color3.fromRGB(48, 56, 72), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	makePart(stall, "CounterTop", Vector3.new(9.8, 0.45, 3.4), baseCF * CFrame.new(4.2, 4.05, 3.2), Color3.fromRGB(246, 248, 252), Enum.Material.SmoothPlastic)
 	buildBlockyFigure(stall, baseCF * CFrame.new(3.2, 0.75, 0.0), Color3.fromRGB(242, 108, 48), Color3.fromRGB(54, 64, 86), Color3.fromRGB(252, 214, 138), true, "knight")
-	-- Cute cash register + gold coins
+	-- Cute cash register + gold coins + live Grenade skin display on counter!
 	makePart(stall, "RegBase", Vector3.new(1.8, 1.0, 1.4), baseCF * CFrame.new(6.8, 4.72, 3.2), Color3.fromRGB(62, 168, 248), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	makePart(stall, "RegTop", Vector3.new(1.4, 0.9, 0.8), baseCF * CFrame.new(6.8, 5.42, 2.9), Color3.fromRGB(255, 228, 72), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	for i = 0, 2 do
 		makePart(stall, "Coin" .. i, Vector3.new(0.28, 0.85, 0.85), baseCF * CFrame.new(1.8 + i * 0.9, 4.4, 3.5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 214, 52), Enum.Material.Neon, Enum.PartType.Cylinder, false)
 	end
+	buildRealWeaponDisplay(stall, baseCF * CFrame.new(0.2, 5.15, 3.3) * CFrame.Angles(0, math.rad(-25), 0), "Grenade", "w_magma", 0.92, true)
 
-	-- Pegboard rack holding glowing Boom Squad weapons!
-	makePart(stall, "PegBoard", Vector3.new(11.0, 5.8, 0.35), baseCF * CFrame.new(-3.2, 6.2, -4.8), Color3.fromRGB(44, 52, 68), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	makePart(stall, "PegTrim", Vector3.new(11.5, 0.32, 0.42), baseCF * CFrame.new(-3.2, 9.15, -4.8), Color3.fromRGB(255, 198, 48), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	makePart(stall, "WallBazooka1", Vector3.new(5.6, 1.1, 1.1), baseCF * CFrame.new(-4.0, 7.6, -4.3), Color3.fromRGB(92, 168, 68), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
-	makePart(stall, "WallBazookaTip", Vector3.new(1.1, 0.9, 0.9), baseCF * CFrame.new(-1.0, 7.6, -4.3), Color3.fromRGB(255, 92, 48), Enum.Material.Neon, Enum.PartType.Ball, false)
-	makePart(stall, "WallNeonRocket", Vector3.new(5.2, 0.95, 0.95), baseCF * CFrame.new(3.8, 7.4, -4.3), Color3.fromRGB(72, 228, 255), Enum.Material.Neon, Enum.PartType.Cylinder, false)
-	makePart(stall, "WallGrenade1", Vector3.new(1.7, 1.9, 1.7), baseCF * CFrame.new(-5.8, 4.9, -4.2), Color3.fromRGB(196, 112, 255), Enum.Material.Neon, Enum.PartType.Ball, false)
-	makePart(stall, "WallGrenade2", Vector3.new(1.7, 1.9, 1.7), baseCF * CFrame.new(-2.8, 4.9, -4.2), Color3.fromRGB(255, 152, 48), Enum.Material.Neon, Enum.PartType.Ball, false)
+	-- Illuminated Tactical Armory Pegboard Wall showcasing 6 REAL in-game skinned weapons!
+	makePart(stall, "PegBoard", Vector3.new(17.6, 7.6, 0.38), baseCF * CFrame.new(0, 5.75, -4.75), Color3.fromRGB(36, 44, 62), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(stall, "PegTrimTop", Vector3.new(18.0, 0.36, 0.46), baseCF * CFrame.new(0, 9.65, -4.75), Color3.fromRGB(255, 198, 48), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(stall, "PegTrimBot", Vector3.new(18.0, 0.32, 0.46), baseCF * CFrame.new(0, 1.88, -4.75), Color3.fromRGB(255, 118, 42), Enum.Material.Neon, Enum.PartType.Block, false)
+	local ledTop = makePart(stall, "PegLEDTop", Vector3.new(17.2, 0.24, 0.28), baseCF * CFrame.new(0, 9.35, -4.45), Color3.fromRGB(255, 224, 118), Enum.Material.Neon, Enum.PartType.Block, false)
+	ledTop.CastShadow = false
 
-	-- Exterior weapon rack + ammo crates + hazard drum barrel!
-	makePart(stall, "RackBar", Vector3.new(4.8, 0.38, 0.38), baseCF * CFrame.new(-11.4, 3.0, 5.6) * CFrame.Angles(0, math.rad(-32), 0), Color3.fromRGB(255, 168, 42), Enum.Material.SmoothPlastic)
-	makePart(stall, "RackLegL", Vector3.new(0.45, 4.2, 0.45), baseCF * CFrame.new(-13.1, 2.1, 4.5), Color3.fromRGB(52, 62, 82), Enum.Material.SmoothPlastic)
-	makePart(stall, "RackLegR", Vector3.new(0.45, 4.2, 0.45), baseCF * CFrame.new(-9.7, 2.1, 6.7), Color3.fromRGB(52, 62, 82), Enum.Material.SmoothPlastic)
-	makePart(stall, "RackBatCyan", Vector3.new(4.8, 0.72, 0.72), baseCF * CFrame.new(-12.3, 3.0, 5.1) * CFrame.Angles(0, 0, math.rad(78)), Color3.fromRGB(78, 232, 255), Enum.Material.Neon, Enum.PartType.Cylinder, false)
-	makePart(stall, "RackBatFire", Vector3.new(4.8, 0.72, 0.72), baseCF * CFrame.new(-11.3, 3.0, 5.7) * CFrame.Angles(0, 0, math.rad(82)), Color3.fromRGB(255, 128, 42), Enum.Material.Neon, Enum.PartType.Cylinder, false)
-	makePart(stall, "RackBatGold", Vector3.new(4.8, 0.72, 0.72), baseCF * CFrame.new(-10.3, 3.0, 6.3) * CFrame.Angles(0, 0, math.rad(76)), Color3.fromRGB(255, 224, 58), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	-- Upper Armory Row (3 real skinned heavy weapons!)
+	local wallShows = {
+		{ X = -5.6, Y = 7.4, Wep = "Bazooka", Skin = "w_magma", Scale = 0.84, Yaw = 0, Roll = 8 },
+		{ X = 0.0, Y = 7.4, Wep = "HomingRocket", Skin = "w_cyber_set", Scale = 0.84, Yaw = 0, Roll = 8 },
+		{ X = 5.6, Y = 7.4, Wep = "HammerSlam", Skin = "w_champ_gold", Scale = 0.78, Yaw = 12, Roll = -16 },
+		-- Lower Armory Row (3 real skinned special/explosive weapons!)
+		{ X = -5.6, Y = 4.2, Wep = "ClusterBomb", Skin = "w_obsidian", Scale = 0.82, Yaw = 18, Roll = 0 },
+		{ X = 0.0, Y = 4.2, Wep = "ThunderBolt", Skin = "w_frost_grenade", Scale = 0.82, Yaw = 0, Roll = 12 },
+		{ X = 5.6, Y = 4.2, Wep = "RubberDuck", Skin = "w_galaxy", Scale = 0.85, Yaw = -15, Roll = 0 },
+	}
+	for i, ws in wallShows do
+		makePart(stall, "PegMount" .. i, Vector3.new(4.8, 0.22, 0.9), baseCF * CFrame.new(ws.X, ws.Y - 1.25, -4.25), Color3.fromRGB(58, 68, 92), Enum.Material.Metal, Enum.PartType.Block, false)
+		buildRealWeaponDisplay(
+			stall,
+			baseCF * CFrame.new(ws.X, ws.Y, -3.75) * CFrame.Angles(0, math.rad(ws.Yaw), math.rad(ws.Roll)),
+			ws.Wep,
+			ws.Skin,
+			ws.Scale
+		)
+	end
 
-	buildWoodenCrate(stall, baseCF * CFrame.new(-13.4, 1.35, -0.5) * CFrame.Angles(0, math.rad(14), 0), 2.7)
-	buildWoodenCrate(stall, baseCF * CFrame.new(-13.6, 3.6, -0.5) * CFrame.Angles(0, math.rad(-8), 0), 2.1)
-	buildBarrel(stall, (baseCF * CFrame.new(-14.8, 0, 2.4)).Position, 1.0)
+	-- Hero front-left showcase pedestal inside the stall displaying Galaxy Bazooka!
+	makePart(stall, "HeroPedBase", Vector3.new(4.4, 2.2, 3.0), baseCF * CFrame.new(-4.8, 1.82, 2.8), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(stall, "HeroPedGlow", Vector3.new(4.6, 0.26, 3.2), baseCF * CFrame.new(-4.8, 3.02, 2.8), Color3.fromRGB(98, 242, 255), Enum.Material.Neon, Enum.PartType.Block, false)
+	buildRealWeaponDisplay(stall, baseCF * CFrame.new(-4.8, 4.75, 2.8) * CFrame.Angles(math.rad(-8), math.rad(32), math.rad(14)), "Bazooka", "w_galaxy", 0.96, true)
+
+	-- Warm fiery armory lighting + subtle rising golden/orange embers inviting players in!
+	local armoryLightHost = makePart(stall, "ArmoryLightHost", Vector3.new(0.4, 0.4, 0.4), baseCF * CFrame.new(0, 7.6, 0.5), Color3.fromRGB(255, 168, 52), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	armoryLightHost.CanQuery = false
+	local al = Instance.new("PointLight")
+	al.Color = Color3.fromRGB(255, 198, 122)
+	al.Brightness = 2.0
+	al.Range = 26
+	al.Parent = armoryLightHost
+
+	local emberHost = makePart(stall, "ArmoryEmberFX", Vector3.new(16, 2.5, 8), baseCF * CFrame.new(0, 2.4, 3.5), Color3.fromRGB(255, 152, 42), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	emberHost.CanQuery = false
+	local em = Instance.new("ParticleEmitter")
+	em.Name = "ArmoryEmbers"
+	em.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	em.Color = ColorSequence.new(Color3.fromRGB(255, 212, 68), Color3.fromRGB(255, 92, 42))
+	em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(0.3, 0.52), NumberSequenceKeypoint.new(1, 0) })
+	em.LightEmission = 1
+	em.Rate = 18
+	em.Lifetime = NumberRange.new(1.4, 2.4)
+	em.Speed = NumberRange.new(1.4, 3.2)
+	em.EmissionDirection = Enum.NormalId.Top
+	em.SpreadAngle = Vector2.new(28, 28)
+	em.Parent = emberHost
+
+	-- EXTERIOR WAR-ZONE FLANKS (cleanly spaced outside walls & pillars — zero clipping!)
+	-- Left flank: Tactical sandbags + aligned weapon A-rack with upright Bats & Toxic Bazooka + crates & barrels
+	buildSandbagWall(stall, baseCF * CFrame.new(-14.0, 0, 6.4) * CFrame.Angles(0, math.rad(22), 0), 3, 2)
+	local rackCF = baseCF * CFrame.new(-14.6, 0, 2.2) * CFrame.Angles(0, math.rad(-22), 0)
+	makePart(stall, "RackBase", Vector3.new(5.8, 0.45, 2.0), rackCF * CFrame.new(0, 0.22, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(stall, "RackBar", Vector3.new(5.4, 0.36, 0.36), rackCF * CFrame.new(0, 2.85, 0), Color3.fromRGB(255, 168, 42), Enum.Material.SmoothPlastic)
+	makePart(stall, "RackLegL", Vector3.new(0.45, 3.6, 0.45), rackCF * CFrame.new(-2.45, 1.8, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(stall, "RackLegR", Vector3.new(0.45, 3.6, 0.45), rackCF * CFrame.new(2.45, 1.8, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	buildRealWeaponDisplay(stall, rackCF * CFrame.new(-1.65, 3.8, 0.15) * CFrame.Angles(0, 0, math.rad(82)), "Bat", "w_obsidian", 0.92)
+	buildRealWeaponDisplay(stall, rackCF * CFrame.new(0.0, 3.8, 0.15) * CFrame.Angles(0, 0, math.rad(88)), "Bat", "w_frost_grenade", 0.92)
+	-- Stand Toxic Bazooka upright pointing skyward so barrel NEVER pokes into the orange pillar!
+	buildRealWeaponDisplay(stall, rackCF * CFrame.new(1.65, 3.9, 0.25) * CFrame.Angles(math.rad(-10), math.rad(-82), math.rad(76)), "Bazooka", "w_toxic", 0.78, true)
+
+	buildWoodenCrate(stall, baseCF * CFrame.new(-14.6, 1.35, -2.6) * CFrame.Angles(0, math.rad(14), 0), 2.7)
+	buildWoodenCrate(stall, baseCF * CFrame.new(-14.8, 3.6, -2.6) * CFrame.Angles(0, math.rad(-8), 0), 2.1)
+	buildBarrel(stall, (baseCF * CFrame.new(-16.8, 0, -0.4)).Position, 1.0)
+	-- Red explosive war hazard barrel!
+	local expBarrel = makePart(stall, "HazardDrum", Vector3.new(3.0, 2.2, 2.2), baseCF * CFrame.new(-13.2, 1.5, -5.6) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(224, 52, 42), Enum.Material.Metal, Enum.PartType.Cylinder)
+	expBarrel.CastShadow = true
+	makePart(stall, "HazardBand", Vector3.new(0.65, 2.32, 2.32), baseCF * CFrame.new(-13.2, 1.5, -5.6) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+
+	-- Right flank: Sandbag barricade + Standing Artillery Rocket showcase!
+	buildSandbagWall(stall, baseCF * CFrame.new(14.0, 0, 6.4) * CFrame.Angles(0, math.rad(-22), 0), 3, 2)
+	makePart(stall, "ArtilleryPed", Vector3.new(3.6, 1.2, 3.6), baseCF * CFrame.new(14.4, 0.6, 1.2), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(stall, "ArtilleryGlow", Vector3.new(3.8, 0.24, 3.8), baseCF * CFrame.new(14.4, 1.28, 1.2), Color3.fromRGB(255, 118, 42), Enum.Material.Neon, Enum.PartType.Block, false)
+	buildRealWeaponDisplay(stall, baseCF * CFrame.new(14.4, 3.6, 1.2) * CFrame.Angles(math.rad(-12), math.rad(-36), math.rad(72)), "HomingRocket", "w_magma", 1.15, true)
 end
 
 local function populateSkinStall(stall: Model, baseCF: CFrame)
@@ -1208,7 +1451,30 @@ local function buildChangingRoom(parent: Instance, center: Vector3, yawDeg: numb
 	buildHazardStrip(m, baseCF * CFrame.new(0, 0.80, 4.75), 5, 2.5, 1.5, 1.0)
 
 	makePart(m, "BackWall", Vector3.new(12.2, 10.0, 0.9), baseCF * CFrame.new(0, 5.75, -4.4), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	makePart(m, "BackAccent", Vector3.new(10.6, 8.2, 0.25), baseCF * CFrame.new(0, 5.75, -3.88), podCream, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(m, "BackAccent", Vector3.new(10.6, 8.2, 0.25), baseCF * CFrame.new(0, 5.75, -3.88), Color3.fromRGB(246, 236, 255), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	-- Bright VIP studio light bars framing the interior backdrop!
+	for _, bx in { -4.6, 4.6 } do
+		local bar = makePart(m, "StudioBar" .. bx, Vector3.new(0.28, 7.2, 0.26), baseCF * CFrame.new(bx, 5.7, -3.68), if bx < 0 then Color3.fromRGB(255, 138, 212) else podMint, Enum.Material.Neon, Enum.PartType.Block, false)
+		bar.CastShadow = false
+	end
+	-- Interior VIP dressing curtain tucked neatly on the left side + glowing runway carpet inside!
+	makePart(m, "CurtainL", Vector3.new(2.2, 8.4, 0.48), baseCF * CFrame.new(-3.8, 5.2, 2.6), Color3.fromRGB(224, 108, 198), Enum.Material.Fabric, Enum.PartType.Block, false)
+	makePart(m, "RunwayStrip", Vector3.new(4.2, 0.12, 7.6), baseCF * CFrame.new(0, 0.78, 0.2), Color3.fromRGB(255, 184, 224), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	-- Center interior VIP showcase mannequin wearing Knight Hero outfit!
+	makePart(m, "InPed", Vector3.new(2.8, 0.85, 2.8), baseCF * CFrame.new(0, 1.18, -1.6), Color3.fromRGB(255, 218, 242), Enum.Material.SmoothPlastic)
+	makePart(m, "InPedGlow", Vector3.new(3.0, 0.20, 3.0), baseCF * CFrame.new(0, 1.66, -1.6), podMint, Enum.Material.Neon, Enum.PartType.Block, false)
+	buildBlockyFigure(m, baseCF * CFrame.new(0, 1.78, -1.6), Color3.fromRGB(255, 206, 62), Color3.fromRGB(68, 82, 118), Color3.fromRGB(252, 224, 192), true, "crown")
+
+	-- Twin exterior glamorous fashion pedestals flanking the entrance (clean clearance from wall!)
+	local extOutfits = {
+		{ X = -9.4, Z = 2.8, Ped = Color3.fromRGB(255, 186, 224), Glow = Color3.fromRGB(255, 118, 198), Shirt = Color3.fromRGB(244, 92, 138), Pants = Color3.fromRGB(78, 42, 68), Hat = "crown" },
+		{ X = -9.2, Z = -2.2, Ped = Color3.fromRGB(196, 234, 255), Glow = podMint, Shirt = Color3.fromRGB(132, 82, 242), Pants = Color3.fromRGB(58, 42, 108), Hat = "wizard" },
+	}
+	for i, eo in extOutfits do
+		makePart(m, "ExtPed" .. i, Vector3.new(3.2, 1.15, 3.2), baseCF * CFrame.new(eo.X, 0.58, eo.Z), eo.Ped, Enum.Material.SmoothPlastic)
+		makePart(m, "ExtPedGlow" .. i, Vector3.new(3.45, 0.24, 3.45), baseCF * CFrame.new(eo.X, 1.24, eo.Z), eo.Glow, Enum.Material.Neon, Enum.PartType.Block, false)
+		buildBlockyFigure(m, baseCF * CFrame.new(eo.X, 1.38, eo.Z) * CFrame.Angles(0, math.rad(16), 0), eo.Shirt, eo.Pants, Color3.fromRGB(252, 244, 236), true, eo.Hat)
+	end
 	for _, s in { -1, 1 } do
 		makePart(m, "Wall" .. s, Vector3.new(0.95, 10.0, 9.0), baseCF * CFrame.new(s * 5.8, 5.75, -0.2), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
 		makePart(m, "DoorFrame" .. s, Vector3.new(1.6, 9.9, 1.45), baseCF * CFrame.new(s * 5.6, 5.7, 4.4), podPurple, Enum.Material.SmoothPlastic)
@@ -1223,32 +1489,59 @@ local function buildChangingRoom(parent: Instance, center: Vector3, yawDeg: numb
 	makePart(m, "RoofBot", Vector3.new(14.6, 0.58, 12.0), baseCF * CFrame.new(0, 10.6, 0.0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
 	makePart(m, "RoofCap", Vector3.new(14.6, 0.62, 12.0), baseCF * CFrame.new(0, 13.2, 0.0), LAUNCH_SUN, Enum.Material.SmoothPlastic)
 	buildLaunchHeaderPlate(m, baseCF * CFrame.new(0, 11.9, 5.8), Vector3.new(9.8, 1.85, 0.42), "ห้องแต่งตัว", podMint)
-	buildLaunchBeacon(m, baseCF * CFrame.new(0, 13.5, 0.4), podMint, 0.96)
+	for _, s in { -1, 1 } do
+		buildLaunchBeacon(m, baseCF * CFrame.new(s * 5.2, 13.5, 1.2), if s == -1 then Color3.fromRGB(255, 128, 212) else podMint, 0.72)
+	end
+	local topStar = makePart(m, "VIPStarGem", Vector3.new(2.2, 2.2, 2.2), baseCF * CFrame.new(0, 15.2, 0.2) * CFrame.Angles(math.rad(35), math.rad(45), math.rad(25)), Color3.fromRGB(255, 132, 214), Enum.Material.Neon, Enum.PartType.Block, false)
+	topStar.CastShadow = false
 	buildStringBulbRow(m, baseCF, 10.8, 10.0, 5.5, LAUNCH_SUN, podMint)
 
-	-- Cheerful pastel striped welcome mat out front
-	local matCols = { Color3.fromRGB(255, 184, 214), Color3.fromRGB(250, 248, 255), Color3.fromRGB(142, 234, 220), Color3.fromRGB(250, 248, 255), Color3.fromRGB(214, 186, 255) }
-	for i, c in matCols do
-		makePart(m, "Mat" .. i, Vector3.new(6.8, 0.12, 1.25), baseCF * CFrame.new(0, 0.08, 5.8 + (i - 1) * 1.25), c, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	end
+	-- Soft glamorous pink/cyan studio lighting + rising pastel sparkles inside the pod!
+	local studLightHost = makePart(m, "StudioLightHost", Vector3.new(0.4, 0.4, 0.4), baseCF * CFrame.new(0, 7.6, 1.0), Color3.fromRGB(255, 188, 232), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	studLightHost.CanQuery = false
+	local sl = Instance.new("PointLight")
+	sl.Color = Color3.fromRGB(255, 208, 242)
+	sl.Brightness = 1.9
+	sl.Range = 24
+	sl.Parent = studLightHost
 
-	-- Cute stool + Hollywood-bulb standing mirror outside right!
+	local glamEm = Instance.new("ParticleEmitter")
+	glamEm.Name = "WardrobeSparkles"
+	glamEm.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	glamEm.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 148, 224)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 242, 168)),
+		ColorSequenceKeypoint.new(1, podMint),
+	})
+	glamEm.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(0.3, 0.56), NumberSequenceKeypoint.new(1, 0) })
+	glamEm.LightEmission = 1
+	glamEm.Rate = 18
+	glamEm.Lifetime = NumberRange.new(1.3, 2.2)
+	glamEm.Speed = NumberRange.new(1.2, 2.8)
+	glamEm.EmissionDirection = Enum.NormalId.Top
+	glamEm.SpreadAngle = Vector2.new(30, 30)
+	glamEm.Parent = studLightHost
+
+	-- Cute stool + grounded Hollywood-bulb standing mirror outside right!
 	makePart(m, "VanityStool", Vector3.new(1.8, 1.5, 1.8), baseCF * CFrame.new(-3.0, 1.5, -1.2), Color3.fromRGB(255, 152, 198), Enum.Material.SmoothPlastic)
-	local mirrorCF = baseCF * CFrame.new(8.6, 4.6, 3.4) * CFrame.Angles(math.rad(-8), math.rad(-26), 0)
-	makePart(m, "MirrorFrame", Vector3.new(4.2, 8.0, 0.55), mirrorCF, podCream, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	makePart(m, "MirrorGlass", Vector3.new(3.2, 7.0, 0.25), mirrorCF * CFrame.new(0, 0, 0.2), Color3.fromRGB(196, 236, 255), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	local mirrorCF = baseCF * CFrame.new(9.6, 0, 2.6) * CFrame.Angles(0, math.rad(-22), 0)
+	makePart(m, "MirrorStand", Vector3.new(4.8, 0.65, 2.6), mirrorCF * CFrame.new(0, 0.32, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(m, "MirrorStandGlow", Vector3.new(5.0, 0.20, 2.8), mirrorCF * CFrame.new(0, 0.72, 0), Color3.fromRGB(255, 138, 212), Enum.Material.Neon, Enum.PartType.Block, false)
+	local mBodyCF = mirrorCF * CFrame.new(0, 4.75, 0) * CFrame.Angles(math.rad(-6), 0, 0)
+	makePart(m, "MirrorFrame", Vector3.new(4.2, 7.8, 0.55), mBodyCF, podCream, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(m, "MirrorGlass", Vector3.new(3.2, 6.8, 0.25), mBodyCF * CFrame.new(0, 0, 0.2), Color3.fromRGB(196, 236, 255), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	for _, bx in { -1.85, 1.85 } do
-		for _, by in { -2.8, 0, 2.8 } do
-			makeEllipsoid(m, "MBulb", Vector3.new(0.45, 0.45, 0.45), mirrorCF * CFrame.new(bx, by, 0.34), Color3.fromRGB(255, 246, 178), Enum.Material.Neon, false)
+		for _, by in { -2.6, 0, 2.6 } do
+			makeEllipsoid(m, "MBulb", Vector3.new(0.45, 0.45, 0.45), mBodyCF * CFrame.new(bx, by, 0.34), Color3.fromRGB(255, 246, 178), Enum.Material.Neon, false)
 		end
 	end
 
-	makeFloatingTitle(m, (baseCF * CFrame.new(0, 18.0, 1.2)).Position, "ห้องแต่งตัว VIP", Color3.fromRGB(255, 228, 62), 16.5, 4.4)
+	makeFloatingTitle(m, (baseCF * CFrame.new(0, 18.8, 1.2)).Position, "ห้องแต่งตัว VIP", Color3.fromRGB(255, 228, 62), 16.5, 4.4)
 
-	local pad = buildAuraPad(m, "WardrobePad", baseCF * CFrame.new(0, 0.08, 9.2), 3.8, Color3.fromRGB(196, 124, 255))
+	local pad = buildAuraPad(m, "WardrobePad", baseCF * CFrame.new(0, 0.08, 10.6), 3.8, Color3.fromRGB(196, 124, 255))
 	zonePads.Wardrobe = pad
 
-	local anchor = makePart(m, "WardrobePrompt", Vector3.new(1, 1, 1), baseCF * CFrame.new(0, 3.2, 9.2), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	local anchor = makePart(m, "WardrobePrompt", Vector3.new(1, 1, 1), baseCF * CFrame.new(0, 3.2, 10.6), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
 	attachZonePrompt(anchor, "Wardrobe", "ห้องแต่งตัว VIP", "กด [E] เพื่อแต่งตัว")
 
 	-- Scale VIP Wardrobe ~35% larger and seat flush onto the meadow!
@@ -1260,11 +1553,151 @@ local function buildChangingRoom(parent: Instance, center: Vector3, yawDeg: numb
 	if math.abs(dy) > 0.01 then
 		m:PivotTo(m:GetPivot() + Vector3.new(0, dy, 0))
 	end
-	paintFlatGroundCircle(pad.Position, 9.0)
+	paintFlatGroundCircle((baseCF * CFrame.new(0, 0, 2.0)).Position, 24.5)
+	-- Smooth single flowing Glam Runway Aura Ring surrounding enlarged Wardrobe + mannequins + mirror + [E] pad!
+	buildShopAuraRing(
+		m,
+		"WardrobeAuraRing",
+		baseCF * CFrame.new(0, 0.14, 2.0),
+		43.0,
+		ColorSequence.new({
+			ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 118, 198)),
+			ColorSequenceKeypoint.new(0.25, Color3.fromRGB(178, 102, 255)),
+			ColorSequenceKeypoint.new(0.50, Color3.fromRGB(68, 224, 255)),
+			ColorSequenceKeypoint.new(0.75, Color3.fromRGB(108, 246, 198)),
+			ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 118, 198)),
+		})
+	)
 end
 
 -- ==========================================================
--- Cartoon Rocket-Launch Arena Portal Gate (BOOM SQUAD • PLAY)
+-- Showcase Legendary Weapon Skin Torpedo Towers (Top 2 Most Expensive Skins in LobbyConfig!)
+-- ==========================================================
+local function buildGalaxySkinTorpedo(parent: Instance, baseCF: CFrame)
+	-- #2 Most Expensive: w_galaxy ("ดาราจักรไร้สิ้นสุด" • 1,150 C / 499 R$)
+	local voidCol = Color3.fromRGB(48, 32, 98)
+	local cyanCol = Color3.fromRGB(98, 242, 255)
+	local violetCol = Color3.fromRGB(142, 76, 255)
+	local slate = Color3.fromRGB(28, 24, 52)
+
+	makePart(parent, "GxBase", Vector3.new(5.4, 1.15, 5.4), baseCF * CFrame.new(0, 0.58, 0), slate, Enum.Material.SmoothPlastic)
+	makePart(parent, "GxBaseTrim", Vector3.new(4.9, 0.34, 4.9), baseCF * CFrame.new(0, 1.28, 0), cyanCol, Enum.Material.Neon, Enum.PartType.Block, false)
+	makeEllipsoid(parent, "GxTailTaper", Vector3.new(4.1, 4.2, 4.1), baseCF * CFrame.new(0, 3.8, 0), slate, Enum.Material.SmoothPlastic, false)
+
+	local body = makePart(parent, "GxBody", Vector3.new(10.8, 4.2, 4.2), baseCF * CFrame.new(0, 9.2, 0) * CFrame.Angles(0, 0, math.rad(90)), voidCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	body.CastShadow = true
+	makePart(parent, "GxBandCyan", Vector3.new(1.1, 4.42, 4.42), baseCF * CFrame.new(0, 12.2, 0) * CFrame.Angles(0, 0, math.rad(90)), cyanCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	makePart(parent, "GxBandViolet", Vector3.new(1.0, 4.42, 4.42), baseCF * CFrame.new(0, 6.0, 0) * CFrame.Angles(0, 0, math.rad(90)), violetCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	local led = makePart(parent, "GxStripLED", Vector3.new(0.45, 4.2, 0.28), baseCF * CFrame.new(0, 9.1, 2.12), cyanCol, Enum.Material.Neon, Enum.PartType.Block, false)
+	led.CastShadow = false
+
+	-- Signature Galaxy Warhead + Orbiting Planetary Rings (8 segments) + Twin Floating Moons!
+	makeEllipsoid(parent, "GxWarhead", Vector3.new(4.2, 5.2, 4.2), baseCF * CFrame.new(0, 14.5, 0), violetCol, Enum.Material.SmoothPlastic, false)
+	local starTip = makeEllipsoid(parent, "GxTip", Vector3.new(1.6, 1.8, 1.6), baseCF * CFrame.new(0, 17.2, 0), cyanCol, Enum.Material.Neon, false)
+	starTip.CastShadow = false
+
+	local ringTilt = baseCF * CFrame.new(0, 9.8, 0) * CFrame.Angles(math.rad(18), 0, math.rad(-20))
+	for si = 0, 7 do
+		local ang = (si / 8) * math.pi * 2
+		local rSeg = makePart(parent, "GxRing" .. si, Vector3.new(2.7, 0.28, 0.42), ringTilt * CFrame.new(math.cos(ang) * 3.55, 0, math.sin(ang) * 3.55) * CFrame.Angles(0, -ang + math.pi * 0.5, 0), if si % 2 == 0 then cyanCol else violetCol, Enum.Material.Neon, Enum.PartType.Block, false, 0.14)
+		rSeg.CastShadow = false
+	end
+	for _, s in { -1, 1 } do
+		local moon = makeEllipsoid(parent, "GxMoon" .. s, Vector3.new(1.15, 1.15, 1.15), baseCF * CFrame.new(s * 3.85, 13.8 + s * 0.8, 1.1), if s == -1 then cyanCol else Color3.fromRGB(224, 200, 255), Enum.Material.Neon, false)
+		moon.CastShadow = false
+	end
+	-- Stabilizer fins
+	for fi = 0, 3 do
+		local ang = math.rad(45 + fi * 90)
+		local finCF = baseCF * CFrame.Angles(0, ang, 0) * CFrame.new(0, 3.9, 2.4) * CFrame.Angles(math.rad(-14), 0, 0)
+		makePart(parent, "GxFin" .. fi, Vector3.new(0.55, 4.0, 2.2), finCF, voidCol, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+		makePart(parent, "GxFinTrim" .. fi, Vector3.new(0.62, 0.45, 2.35), finCF * CFrame.new(0, 1.75, 0), cyanCol, Enum.Material.Neon, Enum.PartType.Block, false)
+	end
+	-- Subtle starlight sparkles rising off the Galaxy skin showcase
+	local gxEm = Instance.new("ParticleEmitter")
+	gxEm.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	gxEm.Color = ColorSequence.new(cyanCol, violetCol)
+	gxEm.Size = NumberSequence.new(0.42, 0.05)
+	gxEm.LightEmission = 1
+	gxEm.Rate = 10
+	gxEm.Lifetime = NumberRange.new(1.0, 1.8)
+	gxEm.Speed = NumberRange.new(1.0, 2.2)
+	gxEm.SpreadAngle = Vector2.new(180, 180)
+	gxEm.Parent = starTip
+
+	-- Subtle cosmic aura lighting & mist complementing Galaxy starlight sparkles!
+	attachShowcaseSkinAura(body, voidCol, cyanCol, true)
+
+	makeFloatingTitle(parent, (baseCF * CFrame.new(-2.8, 24.0, 0.8)).Position, "★ ดาราจักร • 1,150 C", cyanCol, 12.2, 2.7)
+end
+
+local function buildChampionSkinTorpedo(parent: Instance, baseCF: CFrame)
+	-- #1 Most Expensive: w_champ_gold ("ตำนานแชมป์โลก" • 1,400 C / 599 R$)
+	local goldCol = Color3.fromRGB(255, 196, 42)
+	local goldLight = Color3.fromRGB(255, 232, 108)
+	local rubyCol = Color3.fromRGB(255, 76, 62)
+	local slate = Color3.fromRGB(54, 38, 22)
+
+	makePart(parent, "ChBase", Vector3.new(5.4, 1.15, 5.4), baseCF * CFrame.new(0, 0.58, 0), slate, Enum.Material.SmoothPlastic)
+	makePart(parent, "ChBaseTrim", Vector3.new(4.9, 0.34, 4.9), baseCF * CFrame.new(0, 1.28, 0), goldLight, Enum.Material.Neon, Enum.PartType.Block, false)
+	makeEllipsoid(parent, "ChTailTaper", Vector3.new(4.1, 4.2, 4.1), baseCF * CFrame.new(0, 3.8, 0), slate, Enum.Material.SmoothPlastic, false)
+
+	local body = makePart(parent, "ChBody", Vector3.new(10.8, 4.2, 4.2), baseCF * CFrame.new(0, 9.2, 0) * CFrame.Angles(0, 0, math.rad(90)), goldCol, Enum.Material.Metal, Enum.PartType.Cylinder)
+	body.CastShadow = true
+	makePart(parent, "ChBandRubyHi", Vector3.new(1.1, 4.42, 4.42), baseCF * CFrame.new(0, 12.2, 0) * CFrame.Angles(0, 0, math.rad(90)), rubyCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	makePart(parent, "ChBandGoldMid", Vector3.new(1.5, 4.38, 4.38), baseCF * CFrame.new(0, 9.0, 0) * CFrame.Angles(0, 0, math.rad(90)), goldLight, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	makePart(parent, "ChBandRubyLo", Vector3.new(0.95, 4.42, 4.42), baseCF * CFrame.new(0, 5.6, 0) * CFrame.Angles(0, 0, math.rad(90)), rubyCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	local led = makePart(parent, "ChStripLED", Vector3.new(0.45, 4.2, 0.28), baseCF * CFrame.new(0, 9.1, 2.12), rubyCol, Enum.Material.Neon, Enum.PartType.Block, false)
+	led.CastShadow = false
+
+	-- Signature Golden Angel Wings + Twin Ruby Side Gems + Crown Halo!
+	for _, s in { -1, 1 } do
+		for wi = 0, 2 do
+			local wLen = 3.8 - wi * 0.7
+			local wY = 11.4 - wi * 1.45
+			local wAng = math.rad(s * (26 - wi * 10))
+			makePart(parent, "ChWing" .. s .. wi, Vector3.new(wLen, 0.85, 0.42), baseCF * CFrame.new(s * (2.6 + wLen * 0.34), wY, -0.3) * CFrame.Angles(0, 0, wAng), if wi == 0 then goldLight else goldCol, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+		end
+		local gem = makeEllipsoid(parent, "ChRuby" .. s, Vector3.new(1.0, 1.3, 0.9), baseCF * CFrame.new(s * 2.55, 13.4, 1.1), rubyCol, Enum.Material.Neon, false)
+		gem.CastShadow = false
+	end
+
+	makeEllipsoid(parent, "ChWarhead", Vector3.new(4.2, 5.2, 4.2), baseCF * CFrame.new(0, 14.5, 0), goldCol, Enum.Material.Metal, false)
+	local crownTip = makeEllipsoid(parent, "ChCrownRuby", Vector3.new(1.5, 1.6, 1.5), baseCF * CFrame.new(0, 17.2, 0), rubyCol, Enum.Material.Neon, false)
+	crownTip.CastShadow = false
+	-- Sacred floating golden halo ring around crown!
+	for hi = 0, 7 do
+		local ang = (hi / 8) * math.pi * 2
+		local hSeg = makePart(parent, "ChHalo" .. hi, Vector3.new(1.65, 0.24, 0.32), baseCF * CFrame.new(math.cos(ang) * 2.15, 17.45, math.sin(ang) * 2.15) * CFrame.Angles(0, -ang + math.pi * 0.5, 0), goldLight, Enum.Material.Neon, Enum.PartType.Block, false)
+		hSeg.CastShadow = false
+	end
+	-- Stabilizer fins
+	for fi = 0, 3 do
+		local ang = math.rad(45 + fi * 90)
+		local finCF = baseCF * CFrame.Angles(0, ang, 0) * CFrame.new(0, 3.9, 2.4) * CFrame.Angles(math.rad(-14), 0, 0)
+		makePart(parent, "ChFin" .. fi, Vector3.new(0.55, 4.0, 2.2), finCF, goldCol, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+		makePart(parent, "ChFinTrim" .. fi, Vector3.new(0.62, 0.45, 2.35), finCF * CFrame.new(0, 1.75, 0), rubyCol, Enum.Material.Neon, Enum.PartType.Block, false)
+	end
+	-- Subtle golden sparkle aura rising off Champion Legacy showcase!
+	local chEm = Instance.new("ParticleEmitter")
+	chEm.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	chEm.Color = ColorSequence.new(goldLight, rubyCol)
+	chEm.Size = NumberSequence.new(0.45, 0.05)
+	chEm.LightEmission = 1
+	chEm.Rate = 12
+	chEm.Lifetime = NumberRange.new(1.0, 1.8)
+	chEm.Speed = NumberRange.new(1.0, 2.4)
+	chEm.SpreadAngle = Vector2.new(180, 180)
+	chEm.Parent = crownTip
+
+	-- Sacred royal golden & ruby aura matching the #1 most expensive skin!
+	attachShowcaseSkinAura(body, goldCol, rubyCol, true)
+
+	makeFloatingTitle(parent, (baseCF * CFrame.new(2.8, 24.0, 0.8)).Position, "★ แชมป์โลก • 1,400 C", goldLight, 12.2, 2.7)
+end
+
+-- ==========================================================
+-- Fiery Orange Main Arena Portal Gate (BOOM SQUAD • PLAY)
 -- ==========================================================
 local function buildArenaWarpGate(parent: Instance, center: Vector3)
 	local gate = Instance.new("Model")
@@ -1272,11 +1705,11 @@ local function buildArenaWarpGate(parent: Instance, center: Vector3)
 	gate.Parent = parent
 
 	local slate = Color3.fromRGB(52, 64, 92)
-	local sky = Color3.fromRGB(58, 172, 252)
-	local coral = Color3.fromRGB(246, 92, 78)
-	local sun = Color3.fromRGB(255, 212, 58)
+	local orange = Color3.fromRGB(246, 118, 34)
+	local amber = Color3.fromRGB(255, 186, 58)
+	local sun = Color3.fromRGB(255, 224, 72)
 
-	-- Clear 3D grass generously around BIGGER Warp Gate launchpad, torpedo towers & mode console aprons!
+	-- Clear 3D grass generously around BIGGER Warp Gate launchpad, skin showcase torpedoes & mode console aprons!
 	paintFlatGroundOBB(CFrame.new(center + Vector3.new(0, 0, 1.5)), 31.5, 16.5)
 	paintFlatGroundOBB(CFrame.new(center + Vector3.new(-24.0, 0, 10.4)) * CFrame.Angles(0, math.rad(12), 0), 11.5, 9.0)
 	paintFlatGroundOBB(CFrame.new(center + Vector3.new(24.0, 0, 10.4)) * CFrame.Angles(0, math.rad(-12), 0), 11.5, 9.0)
@@ -1288,39 +1721,37 @@ local function buildArenaWarpGate(parent: Instance, center: Vector3)
 		makePart(gate, "Haz" .. i, Vector3.new(2.2, 0.14, 1.8), CFrame.new(center + Vector3.new(i * 4.2, 0.70, 5.8)), if i % 2 == 0 then sun else slate, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	end
 
-	-- Flanking chunky Cartoon Mini-Rocket Towers!
+	-- Flanking TOP 2 MOST EXPENSIVE WEAPON SKINS (w_galaxy & w_champ_gold) showcased as giant torpedoes!
+	buildGalaxySkinTorpedo(gate, CFrame.new(center + Vector3.new(-15.2, 0, -2.0)))
+	buildChampionSkinTorpedo(gate, CFrame.new(center + Vector3.new(15.2, 0, -2.0)))
+
 	for _, s in { -1, 1 } do
-		buildCartoonRocketTower(gate, CFrame.new(center + Vector3.new(s * 14.8, 0, -2.0)), if s == -1 then sky else coral)
-		-- Curved-feel bright gantry struts linking rocket towers to top launch arch
-		makePart(gate, "Strut" .. s, Vector3.new(2.6, 17.6, 3.2), CFrame.new(center + Vector3.new(s * 10.6, 9.8, -3.2)), sky, Enum.Material.SmoothPlastic)
+		makePart(gate, "Strut" .. s, Vector3.new(2.6, 17.6, 3.2), CFrame.new(center + Vector3.new(s * 10.6, 9.8, -3.2)), orange, Enum.Material.SmoothPlastic)
 		makePart(gate, "StrutTrim" .. s, Vector3.new(3.0, 1.1, 3.6), CFrame.new(center + Vector3.new(s * 10.6, 14.6, -3.2)), sun, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	end
 
-	-- Chunky bright sky-blue & yellow top gantry beam + cute bomb emblem!
-	makePart(gate, "HeaderBeam", Vector3.new(26.8, 5.2, 4.4), CFrame.new(center + Vector3.new(0, 19.6, -3.0)), sky, Enum.Material.SmoothPlastic)
+	-- Chunky fiery orange & yellow top gantry beam + cute bomb emblem!
+	makePart(gate, "HeaderBeam", Vector3.new(26.8, 5.2, 4.4), CFrame.new(center + Vector3.new(0, 19.6, -3.0)), orange, Enum.Material.SmoothPlastic)
 	makePart(gate, "HeaderStripe", Vector3.new(27.8, 0.85, 4.9), CFrame.new(center + Vector3.new(0, 22.3, -3.0)), sun, Enum.Material.SmoothPlastic)
 	makePart(gate, "HeaderBot", Vector3.new(27.4, 0.7, 4.7), CFrame.new(center + Vector3.new(0, 16.9, -3.0)), slate, Enum.Material.SmoothPlastic)
 	buildRoyalSign(gate, CFrame.new(center + Vector3.new(0, 19.6, -0.5)), Vector3.new(21.4, 3.6, 0.6), "BOOM SQUAD • PLAY", nil, sun)
 	buildCartoonBombTopper(gate, CFrame.new(center + Vector3.new(0, 22.6, -3.0)), 0.92)
-	makeFloatingTitle(gate, center + Vector3.new(0, 31.4, -1.6), "เข้าสนามรบ • PLAY", Color3.fromRGB(255, 228, 62), 22, 5.2)
+	makeFloatingTitle(gate, center + Vector3.new(0, 31.4, -1.6), "เข้าสนามรบ • PLAY", Color3.fromRGB(255, 214, 92), 22, 5.2)
 
-	-- Rectangular doorway portal backdrop + keep ALL smooth 3D fantasy vortex Beams, pearls & particles inside!
+	-- Rectangular fiery-amber doorway backdrop + translucent blazing orange curtain + 6 glowing Beam ribbons!
 	local pCenter = center + Vector3.new(0, 9.0, -3.2)
 	local pCenterCF = CFrame.new(pCenter)
 
-	-- 1) Rectangular deep midnight-indigo doorway backdrop (fills frame edge-to-edge!)
-	local deepBack = makePart(gate, "PortalDeepBack", Vector3.new(18.6, 15.8, 0.35), CFrame.new(center + Vector3.new(0, 9.0, -3.75)), Color3.fromRGB(10, 22, 78), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 0.04)
+	local deepBack = makePart(gate, "PortalDeepBack", Vector3.new(18.6, 15.8, 0.35), CFrame.new(center + Vector3.new(0, 9.0, -3.75)), Color3.fromRGB(64, 18, 6), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 0.04)
 	deepBack.CastShadow = false
 
-	-- 2) Rectangular translucent ocean-blue energy curtain (lets curved Beams & stardust shine through!)
-	local innerLens = makePart(gate, "PortalGlow", Vector3.new(18.6, 15.8, 0.45), pCenterCF, Color3.fromRGB(32, 148, 255), Enum.Material.Neon, Enum.PartType.Block, false, 0.56)
+	local innerLens = makePart(gate, "PortalGlow", Vector3.new(18.6, 15.8, 0.45), pCenterCF, Color3.fromRGB(255, 118, 28), Enum.Material.Neon, Enum.PartType.Block, false, 0.56)
 	innerLens.CastShadow = false
 
 	local portalFXFolder = Instance.new("Folder")
 	portalFXFolder.Name = "FantasyPortalFX"
 	portalFXFolder.Parent = gate
 
-	-- 4) Six silky-smooth CURVED 3D glowing Beam ribbons spiraling inward (zero sharp edges!)
 	local ribbonModel = Instance.new("Model")
 	ribbonModel.Name = "PortalRibbons"
 	ribbonModel:SetAttribute("CX", pCenter.X)
@@ -1334,9 +1765,9 @@ local function buildArenaWarpGate(parent: Instance, center: Vector3)
 	rHost.CastShadow = false
 
 	local ribbonCols = {
-		{ Color3.fromRGB(72, 238, 255), Color3.fromRGB(168, 112, 255) },
-		{ Color3.fromRGB(118, 252, 224), Color3.fromRGB(52, 168, 255) },
-		{ Color3.fromRGB(255, 226, 118), Color3.fromRGB(196, 118, 255) },
+		{ Color3.fromRGB(255, 244, 178), Color3.fromRGB(255, 112, 24) },
+		{ Color3.fromRGB(255, 198, 62), Color3.fromRGB(246, 68, 42) },
+		{ Color3.fromRGB(255, 252, 224), Color3.fromRGB(255, 148, 36) },
 	}
 	for ri = 0, 5 do
 		local ang = (ri / 6) * math.pi * 2
@@ -1366,28 +1797,28 @@ local function buildArenaWarpGate(parent: Instance, center: Vector3)
 		beam.Color = ColorSequence.new(colPair[1], colPair[2])
 		beam.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0.95),
-			NumberSequenceKeypoint.new(0.25, 0.12),
-			NumberSequenceKeypoint.new(0.75, 0.18),
-			NumberSequenceKeypoint.new(1, 0.92),
+			NumberSequenceKeypoint.new(0.25, 0.08),
+			NumberSequenceKeypoint.new(0.75, 0.14),
+			NumberSequenceKeypoint.new(1, 0.90),
 		})
 		beam.Parent = rHost
 	end
 	ribbonModel.WorldPivot = rHost.CFrame
 
 	local portalLight = Instance.new("PointLight")
-	portalLight.Color = Color3.fromRGB(88, 212, 255)
+	portalLight.Color = Color3.fromRGB(255, 156, 56)
 	portalLight.Brightness = 2.0
-	portalLight.Range = 24
+	portalLight.Range = 26
 	portalLight.Parent = innerLens
 
-	-- Layer A: Cosmic cyan -> violet -> golden starlight sparkles drifting outward!
+	-- Layer A: Blazing white-gold -> orange ember sparkles (speeds up & intensifies on hover / proximity!)
 	local swirl = Instance.new("ParticleEmitter")
 	swirl.Name = "CosmicSparkles"
 	swirl.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	swirl.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(132, 246, 255)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(196, 132, 255)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 232, 132)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 250, 214)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 178, 52)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(246, 78, 24)),
 	})
 	swirl.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.08),
@@ -1397,47 +1828,47 @@ local function buildArenaWarpGate(parent: Instance, center: Vector3)
 	})
 	swirl.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.18, 0.08),
-		NumberSequenceKeypoint.new(0.85, 0.25),
+		NumberSequenceKeypoint.new(0.18, 0.06),
+		NumberSequenceKeypoint.new(0.85, 0.22),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	swirl.LightEmission = 1
 	swirl.Rate = 34
 	swirl.Lifetime = NumberRange.new(1.5, 2.6)
-	swirl.Speed = NumberRange.new(1.4, 3.6)
+	swirl.Speed = NumberRange.new(1.6, 3.6)
 	swirl.SpreadAngle = Vector2.new(180, 180)
 	swirl.Parent = innerLens
 
-	-- Layer B: Soft ethereal blue-violet portal mist swirling gently inside the arch!
+	-- Layer B: Soft glowing amber-orange portal mist swirling inside the doorway!
 	local mist = Instance.new("ParticleEmitter")
 	mist.Name = "PortalMist"
 	mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	mist.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(58, 212, 255)),
-		ColorSequenceKeypoint.new(0.6, Color3.fromRGB(142, 102, 248)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(32, 108, 232)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 232, 168)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 138, 36)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(218, 56, 18)),
 	})
 	mist.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.8),
-		NumberSequenceKeypoint.new(0.5, 4.2),
-		NumberSequenceKeypoint.new(1, 5.6),
+		NumberSequenceKeypoint.new(0, 1.6),
+		NumberSequenceKeypoint.new(0.5, 3.8),
+		NumberSequenceKeypoint.new(1, 5.2),
 	})
 	mist.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.3, 0.78),
+		NumberSequenceKeypoint.new(0.3, 0.72),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	mist.LightEmission = 0.85
-	mist.Rate = 10
-	mist.Lifetime = NumberRange.new(1.8, 2.8)
-	mist.Speed = NumberRange.new(0.8, 2.0)
+	mist.LightEmission = 0.9
+	mist.Rate = 12
+	mist.Lifetime = NumberRange.new(1.7, 2.7)
+	mist.Speed = NumberRange.new(0.8, 2.2)
 	mist.SpreadAngle = Vector2.new(180, 180)
 	mist.Parent = innerLens
 
 	-- Flanking Missile-Launch Arcade Mode Consoles matching the main portal's exact palette & style!
 	local modeSpecs = {
 		{ Id = "solo", ZoneId = "PlaySolo", SignOff = Vector3.new(-20.4, 0, 8.8), SignYaw = 12, Color = Color3.fromRGB(68, 178, 255), Tag = "SOLO", Title = "แบบเดี่ยว", Sub = "2/4/8 • ในคิว 0 คน" },
-		{ Id = "team", ZoneId = "PlayTeam", SignOff = Vector3.new(20.4, 0, 8.8), SignYaw = -12, Color = Color3.fromRGB(255, 128, 48), Tag = "TEAM", Title = "แบบกลุ่ม", Sub = "2v2/3v3/4v4 • ในคิว 0 คน" },
+		{ Id = "team", ZoneId = "PlayTeam", SignOff = Vector3.new(20.4, 0, 8.8), SignYaw = -12, Color = Color3.fromRGB(46, 214, 138), Tag = "TEAM", Title = "แบบกลุ่ม", Sub = "2v2/3v3/4v4 • ในคิว 0 คน" },
 	}
 	for _, spec in modeSpecs do
 		local sCF = CFrame.new(center + spec.SignOff) * CFrame.Angles(0, math.rad(spec.SignYaw), 0)
@@ -1460,7 +1891,7 @@ local function buildArenaWarpGate(parent: Instance, center: Vector3)
 	if math.abs(dy) > 0.01 then
 		gate:PivotTo(gate:GetPivot() + Vector3.new(0, dy, 0))
 	end
-	-- Keep spinning Beam ribbon pivot synced dead-center AND clear grass under the scaled Aura Rings!
+	-- Keep spinning Beam ribbon pivot synced dead-center AFTER ScaleTo(1.18)!
 	local scaledRibbon = portalFXFolder:FindFirstChild("PortalRibbons")
 	local scaledHost = scaledRibbon and scaledRibbon:FindFirstChild("RibbonHost") :: BasePart?
 	if scaledRibbon and scaledHost then
@@ -1478,7 +1909,7 @@ local function buildArenaWarpGate(parent: Instance, center: Vector3)
 end
 
 -- ==========================================================
--- Emerald Practice Solo Warp Gate (Right beside Main Warp Gate!)
+-- Electric Blue Practice Solo Warp Gate (Right beside Main Warp Gate!)
 -- ==========================================================
 local function buildPracticeWarpGate(parent: Instance, center: Vector3, yawDeg: number)
 	local gate = Instance.new("Model")
@@ -1486,9 +1917,9 @@ local function buildPracticeWarpGate(parent: Instance, center: Vector3, yawDeg: 
 	gate.Parent = parent
 	local baseCF = CFrame.new(center) * CFrame.Angles(0, math.rad(yawDeg), 0)
 
-	local slate = Color3.fromRGB(46, 62, 74)
-	local mint = Color3.fromRGB(48, 214, 152)
-	local lime = Color3.fromRGB(168, 252, 118)
+	local slate = Color3.fromRGB(48, 60, 88)
+	local sky = Color3.fromRGB(58, 172, 252)
+	local ice = Color3.fromRGB(118, 234, 255)
 	local sun = Color3.fromRGB(255, 224, 72)
 
 	-- Clear 3D grass generously around Practice gate, deck & front Aura Ring
@@ -1496,72 +1927,185 @@ local function buildPracticeWarpGate(parent: Instance, center: Vector3, yawDeg: 
 
 	-- Clean compact torpedo-launch arcade deck matching the main Arena Warp Gate!
 	makePart(gate, "PracDeck", Vector3.new(18.6, 0.65, 10.6), baseCF * CFrame.new(0, 0.32, 0), slate, Enum.Material.SmoothPlastic)
-	makePart(gate, "PracTrim", Vector3.new(19.2, 0.24, 11.2), baseCF * CFrame.new(0, 0.68, 0), mint, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(gate, "PracTrim", Vector3.new(19.2, 0.24, 11.2), baseCF * CFrame.new(0, 0.68, 0), sky, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	buildHazardStrip(gate, baseCF * CFrame.new(0, 0.72, 4.4), 5, 3.2, 1.8, 1.2)
 
-	-- Flanking mini emerald Torpedo Towers + gantry struts mirroring the main portal!
+-- Compact real-skin showcase torpedo used on Practice Gate (mirrors main gate's legendary showcases!)
+local function buildSkinMiniTorpedo(parent: Instance, baseCF: CFrame, skinId: string, scale: number)
+	local skin = LobbyConfig.findById(LobbyConfig.WEAPON_SHOP_CATALOG, skinId)
+	local primaryCol = if skin then skin.Primary else Color3.fromRGB(58, 172, 252)
+	local accentCol = if skin then skin.Accent else Color3.fromRGB(224, 248, 255)
+	local trimCol = if skin and skin.Trim then skin.Trim else LAUNCH_SLATE
+
+	local mini = Instance.new("Model")
+	mini.Name = "SkinMiniTorpedo_" .. skinId
+	mini.Parent = parent
+
+	makePart(mini, "SMBase", Vector3.new(5.4, 1.15, 5.4), CFrame.new(0, 0.58, 0), trimCol, Enum.Material.SmoothPlastic)
+	makePart(mini, "SMBaseTrim", Vector3.new(4.9, 0.34, 4.9), CFrame.new(0, 1.28, 0), accentCol, Enum.Material.Neon, Enum.PartType.Block, false)
+	makeEllipsoid(mini, "SMTailTaper", Vector3.new(4.1, 4.2, 4.1), CFrame.new(0, 3.8, 0), trimCol, Enum.Material.SmoothPlastic, false)
+	local body = makePart(mini, "SMBody", Vector3.new(10.8, 4.2, 4.2), CFrame.new(0, 9.2, 0) * CFrame.Angles(0, 0, math.rad(90)), primaryCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	body.CastShadow = true
+	makePart(mini, "SMBandHi", Vector3.new(1.1, 4.42, 4.42), CFrame.new(0, 12.2, 0) * CFrame.Angles(0, 0, math.rad(90)), accentCol, Enum.Material.Neon, Enum.PartType.Cylinder, false)
+	makePart(mini, "SMBandLo", Vector3.new(0.95, 4.42, 4.42), CFrame.new(0, 5.8, 0) * CFrame.Angles(0, 0, math.rad(90)), trimCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	local led = makePart(mini, "SMStripLED", Vector3.new(0.45, 4.0, 0.28), CFrame.new(0, 9.1, 2.12), accentCol, Enum.Material.Neon, Enum.PartType.Block, false)
+	led.CastShadow = false
+	makeEllipsoid(mini, "SMWarhead", Vector3.new(4.2, 5.2, 4.2), CFrame.new(0, 14.5, 0), trimCol, Enum.Material.SmoothPlastic, false)
+	local tip = makeEllipsoid(mini, "SMTip", Vector3.new(1.45, 1.55, 1.45), CFrame.new(0, 17.2, 0), accentCol, Enum.Material.Neon, false)
+	tip.CastShadow = false
+	for fi = 0, 3 do
+		local ang = math.rad(45 + fi * 90)
+		local finCF = CFrame.Angles(0, ang, 0) * CFrame.new(0, 3.9, 2.4) * CFrame.Angles(math.rad(-14), 0, 0)
+		makePart(mini, "SMFin" .. fi, Vector3.new(0.55, 4.0, 2.2), finCF, primaryCol, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+		makePart(mini, "SMFinTrim" .. fi, Vector3.new(0.62, 0.45, 2.35), finCF * CFrame.new(0, 1.75, 0), accentCol, Enum.Material.Neon, Enum.PartType.Block, false)
+	end
+
+	mini.WorldPivot = CFrame.new(0, 0, 0)
+	pcall(function()
+		mini:ScaleTo(scale)
+	end)
+	mini:PivotTo(baseCF)
+	attachShowcaseSkinAura(body, primaryCol, accentCol, true)
+
+	if skin then
+		makeFloatingTitle(parent, (baseCF * CFrame.new(0, 20.8 * scale, 0.5)).Position, string.format("%s • %d C", skin.Name, skin.Price or 0), accentCol, 10.6, 2.2)
+	end
+end
+
+-- Flanking mini Sakura & Biohazard Skin Torpedo Towers + gantry struts!
 	for _, s in { -1, 1 } do
-		buildMiniTorpedoPost(gate, baseCF * CFrame.new(s * 10.6, 0, -1.2), if s == -1 then mint else Color3.fromRGB(138, 232, 82), 0.76)
-		makePart(gate, "PPost" .. s, Vector3.new(2.0, 13.6, 2.4), baseCF * CFrame.new(s * 6.8, 7.4, -1.2), mint, Enum.Material.SmoothPlastic)
+		buildSkinMiniTorpedo(gate, baseCF * CFrame.new(s * 10.6, 0, -1.2), if s == -1 then "w_sakura" else "w_toxic", 0.76)
+		makePart(gate, "PPost" .. s, Vector3.new(2.0, 13.6, 2.4), baseCF * CFrame.new(s * 6.8, 7.4, -1.2), sky, Enum.Material.SmoothPlastic)
 		makePart(gate, "PCollar" .. s, Vector3.new(2.35, 0.9, 2.75), baseCF * CFrame.new(s * 6.8, 10.8, -1.2), sun, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-		local rail = makePart(gate, "PRail" .. s, Vector3.new(0.32, 10.2, 0.32), baseCF * CFrame.new(s * 8.0, 6.8, -0.2), lime, Enum.Material.Neon, Enum.PartType.Block, false)
+		local rail = makePart(gate, "PRail" .. s, Vector3.new(0.32, 10.2, 0.32), baseCF * CFrame.new(s * 8.0, 6.8, -0.2), ice, Enum.Material.Neon, Enum.PartType.Block, false)
 		rail.CastShadow = false
 	end
-	makePart(gate, "PHeader", Vector3.new(17.8, 3.8, 3.2), baseCF * CFrame.new(0, 14.8, -1.2), mint, Enum.Material.SmoothPlastic)
+	makePart(gate, "PHeader", Vector3.new(17.8, 3.8, 3.2), baseCF * CFrame.new(0, 14.8, -1.2), sky, Enum.Material.SmoothPlastic)
 	makePart(gate, "PHeaderBot", Vector3.new(18.4, 0.58, 3.6), baseCF * CFrame.new(0, 12.8, -1.2), slate, Enum.Material.SmoothPlastic)
 	makePart(gate, "PHeaderTop", Vector3.new(18.6, 0.62, 3.6), baseCF * CFrame.new(0, 16.9, -1.2), sun, Enum.Material.SmoothPlastic)
-	buildLaunchHeaderPlate(gate, baseCF * CFrame.new(0, 14.8, 0.55), Vector3.new(13.6, 2.55, 0.45), "ฝึกซ้อม • SOLO", mint)
-	buildLaunchBeacon(gate, baseCF * CFrame.new(0, 17.2, -1.2), lime, 0.92)
+	buildLaunchHeaderPlate(gate, baseCF * CFrame.new(0, 14.8, 0.55), Vector3.new(13.6, 2.55, 0.45), "ฝึกซ้อม • SOLO", sky)
+	buildLaunchBeacon(gate, baseCF * CFrame.new(0, 17.2, -1.2), ice, 0.92)
 
-	-- Rectangular deep emerald-teal doorway + translucent mint glow + 4 curved green-gold Beam spirals!
+	-- Deep midnight-indigo doorway backdrop + ocean-blue curtain + 6 animated cyan/white Beam ribbons + mist!
 	local pCF = baseCF * CFrame.new(0, 6.9, -1.2)
-	makePart(gate, "PracDeepBack", Vector3.new(11.6, 11.8, 0.35), baseCF * CFrame.new(0, 6.9, -1.55), Color3.fromRGB(10, 56, 46), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 0.04)
-	local pGlow = makePart(gate, "PracGlow", Vector3.new(11.6, 11.8, 0.45), pCF, Color3.fromRGB(48, 224, 152), Enum.Material.Neon, Enum.PartType.Block, false, 0.52)
+	local deepBack = makePart(gate, "PracDeepBack", Vector3.new(11.6, 11.8, 0.35), baseCF * CFrame.new(0, 6.9, -1.55), Color3.fromRGB(10, 22, 78), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 0.04)
+	deepBack.CastShadow = false
+	local pGlow = makePart(gate, "PracGlow", Vector3.new(11.6, 11.8, 0.45), pCF, Color3.fromRGB(32, 148, 255), Enum.Material.Neon, Enum.PartType.Block, false, 0.56)
 	pGlow.CastShadow = false
 
-	local rHost = makePart(gate, "PracRibbonHost", Vector3.new(0.4, 0.4, 0.4), pCF * CFrame.new(0, 0, 0.25), mint, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	local pLight = Instance.new("PointLight")
+	pLight.Color = Color3.fromRGB(88, 212, 255)
+	pLight.Brightness = 2.0
+	pLight.Range = 22
+	pLight.Parent = pGlow
+
+	local pracRibbonModel = Instance.new("Model")
+	pracRibbonModel.Name = "PracRibbons"
+	pracRibbonModel.Parent = gate
+
+	local rHostCF = pCF * CFrame.new(0, 0, 0.25)
+	local rHost = makePart(pracRibbonModel, "PracRibbonHost", Vector3.new(0.4, 0.4, 0.4), rHostCF, sky, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
 	rHost.CanQuery = false
-	for ri = 0, 3 do
-		local ang = (ri / 4) * math.pi * 2
+	rHost.CastShadow = false
+
+	local pracRibbonCols = {
+		{ Color3.fromRGB(238, 250, 255), Color3.fromRGB(58, 172, 252) },
+		{ Color3.fromRGB(118, 242, 255), Color3.fromRGB(142, 108, 252) },
+		{ Color3.fromRGB(245, 252, 255), Color3.fromRGB(52, 148, 255) },
+	}
+	for ri = 0, 5 do
+		local ang = (ri / 6) * math.pi * 2
+		local nextAng = ang + math.pi * 0.62
 		local a0 = Instance.new("Attachment")
-		a0.Position = Vector3.new(math.cos(ang) * 4.8, math.sin(ang) * 4.8, -0.2)
+		a0.Position = Vector3.new(math.cos(ang) * 5.0, math.sin(ang) * 4.8, -0.25)
 		a0.Parent = rHost
 		local a1 = Instance.new("Attachment")
-		a1.Position = Vector3.new(math.cos(ang + math.pi * 0.65) * 1.2, math.sin(ang + math.pi * 0.65) * 1.2, 0.5)
+		a1.Position = Vector3.new(math.cos(nextAng) * 1.3, math.sin(nextAng) * 1.2, 0.55)
 		a1.Parent = rHost
+		local pair = pracRibbonCols[(ri % #pracRibbonCols) + 1]
 		local beam = Instance.new("Beam")
 		beam.Attachment0 = a0
 		beam.Attachment1 = a1
-		beam.Segments = 20
-		beam.CurveSize0 = 3.2
-		beam.CurveSize1 = -2.4
-		beam.Width0 = 0.2
-		beam.Width1 = 1.25
+		beam.Segments = 24
+		beam.CurveSize0 = 4.2
+		beam.CurveSize1 = -2.8
+		beam.Width0 = 0.25
+		beam.Width1 = 1.6
 		beam.FaceCamera = true
 		beam.LightEmission = 1
 		beam.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		beam.TextureSpeed = 2.0
-		beam.Color = ColorSequence.new(lime, mint)
-		beam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.95), NumberSequenceKeypoint.new(0.3, 0.15), NumberSequenceKeypoint.new(0.8, 0.2), NumberSequenceKeypoint.new(1, 0.92) })
+		beam.TextureSpeed = 2.0 + (ri % 3) * 0.45
+		beam.TextureLength = 2.0
+		beam.Color = ColorSequence.new(pair[1], pair[2])
+		beam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.94),
+			NumberSequenceKeypoint.new(0.25, 0.08),
+			NumberSequenceKeypoint.new(0.75, 0.14),
+			NumberSequenceKeypoint.new(1, 0.90),
+		})
 		beam.Parent = rHost
 	end
+	pracRibbonModel.WorldPivot = rHostCF
 
+	-- Layer A: Crisp white -> electric blue starlight sparkles!
 	local em = Instance.new("ParticleEmitter")
+	em.Name = "PracSparkles"
 	em.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	em.Color = ColorSequence.new(lime, mint)
-	em.Size = NumberSequence.new(0.55, 0.05)
+	em.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(245, 252, 255)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(108, 224, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(48, 138, 255)),
+	})
+	em.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.08),
+		NumberSequenceKeypoint.new(0.3, 0.72),
+		NumberSequenceKeypoint.new(0.8, 0.34),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	em.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.18, 0.06),
+		NumberSequenceKeypoint.new(0.85, 0.22),
+		NumberSequenceKeypoint.new(1, 1),
+	})
 	em.LightEmission = 1
-	em.Rate = 20
-	em.Lifetime = NumberRange.new(1.2, 2.0)
-	em.Speed = NumberRange.new(1.2, 2.8)
+	em.Rate = 34
+	em.Lifetime = NumberRange.new(1.4, 2.4)
+	em.Speed = NumberRange.new(1.6, 3.6)
 	em.SpreadAngle = Vector2.new(180, 180)
 	em.Parent = pGlow
 
-	makeFloatingTitle(gate, (baseCF * CFrame.new(0, 21.6, 0.4)).Position, "ห้องฝึกซ้อม (SOLO)", Color3.fromRGB(132, 255, 178), 16.5, 4.4)
-	local pad = buildAuraPad(gate, "PracticePad", baseCF * CFrame.new(0, 0.08, 7.6), 4.0, Color3.fromRGB(68, 232, 162))
+	-- Layer B: Soft ethereal sky-blue/white portal mist swirling inside the doorway!
+	local pmist = Instance.new("ParticleEmitter")
+	pmist.Name = "PracMist"
+	pmist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	pmist.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(235, 248, 255)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(92, 206, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(36, 128, 252)),
+	})
+	pmist.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1.4),
+		NumberSequenceKeypoint.new(0.5, 3.2),
+		NumberSequenceKeypoint.new(1, 4.6),
+	})
+	pmist.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, 0.72),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	pmist.LightEmission = 0.9
+	pmist.Rate = 12
+	pmist.Lifetime = NumberRange.new(1.6, 2.5)
+	pmist.Speed = NumberRange.new(0.8, 2.2)
+	pmist.SpreadAngle = Vector2.new(180, 180)
+	pmist.Parent = pGlow
+
+	makeFloatingTitle(gate, (baseCF * CFrame.new(0, 21.6, 0.4)).Position, "ห้องฝึกซ้อม (SOLO)", Color3.fromRGB(255, 224, 62), 16.5, 4.4)
+	local pad = buildAuraPad(gate, "PracticePad", baseCF * CFrame.new(0, 0.08, 7.6), 4.0, Color3.fromRGB(68, 178, 255))
 	zonePads.PracticeSolo = pad
 
-	local anchor = makePart(gate, "PracticePromptAnchor", Vector3.new(1, 1, 1), baseCF * CFrame.new(0, 3.2, 7.6), mint, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	local anchor = makePart(gate, "PracticePromptAnchor", Vector3.new(1, 1, 1), baseCF * CFrame.new(0, 3.2, 7.6), sky, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
 	attachZonePrompt(anchor, "PracticeSolo", "ห้องฝึกซ้อม (SOLO)", "กด [E] เพื่อลงสนามซ้อมทันที")
 end
 
@@ -1576,123 +2120,472 @@ local function buildLuckyWheel(parent: Instance, center: Vector3, yawDeg: number
 
 	local pink = Color3.fromRGB(246, 86, 148)
 	local cyan = Color3.fromRGB(68, 224, 255)
+	local goldBright = Color3.fromRGB(255, 226, 88)
+	local wheelScale = 1.32
 	local wheelY = 9.4
 	local wheelR = 7.0
 	local wheelCenterCF = baseCF * CFrame.new(0, wheelY, -0.4)
 
-	-- Clear 3D grass generously under Wheel stand, base & front Aura Ring!
-	paintFlatGroundOBB(baseCF * CFrame.new(0, 0, 2.8), 16.5, 15.0)
+	-- Clear 3D grass generously under the ENLARGED Wheel stand, smooth rainbow aura ring & front Aura Pad!
+	paintFlatGroundCircle((baseCF * CFrame.new(0, 0, 0.5)).Position, 20.5)
+
+	-- Wrap structural deck + A-frame stand + spinning wheel so ScaleTo(1.32) enlarges everything seamlessly!
+	local structModel = Instance.new("Model")
+	structModel.Name = "WheelStructure"
+	structModel.Parent = model
 
 	-- Stepped slate-navy launchpad deck matching the main Arena Warp Gate + hazard tiles!
-	makePart(model, "WDeck", Vector3.new(18.8, 0.72, 10.6), baseCF * CFrame.new(0, 0.36, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	makePart(model, "WTrim", Vector3.new(19.4, 0.24, 11.2), baseCF * CFrame.new(0, 0.76, 0), pink, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	buildHazardStrip(model, baseCF * CFrame.new(0, 0.80, 4.4), 5, 3.2, 1.8, 1.2)
+	makePart(structModel, "WDeck", Vector3.new(18.8, 0.72, 10.6), baseCF * CFrame.new(0, 0.36, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(structModel, "WTrim", Vector3.new(19.4, 0.24, 11.2), baseCF * CFrame.new(0, 0.76, 0), pink, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	buildHazardStrip(structModel, baseCF * CFrame.new(0, 0.80, 4.4), 5, 3.2, 1.8, 1.2)
 
 	-- Twin armored A-frame launch legs cradling the wheel axle!
 	for _, s in { -1, 1 } do
-		makePart(model, "WLegF" .. s, Vector3.new(1.8, 10.4, 1.9), baseCF * CFrame.new(s * 7.8, 5.4, 0.8) * CFrame.Angles(math.rad(-14), 0, math.rad(s * 8)), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-		makePart(model, "WLegB" .. s, Vector3.new(1.8, 10.4, 1.9), baseCF * CFrame.new(s * 7.8, 5.4, -2.0) * CFrame.Angles(math.rad(14), 0, math.rad(s * 8)), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-		makePart(model, "WCollar" .. s, Vector3.new(2.4, 0.85, 2.6), baseCF * CFrame.new(s * 7.2, 9.4, -0.4), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-		local rail = makePart(model, "WRail" .. s, Vector3.new(0.32, 7.6, 0.32), baseCF * CFrame.new(s * 8.6, 4.6, 1.2), cyan, Enum.Material.Neon, Enum.PartType.Block, false)
+		makePart(structModel, "WLegF" .. s, Vector3.new(1.8, 10.4, 1.9), baseCF * CFrame.new(s * 7.8, 5.4, 0.8) * CFrame.Angles(math.rad(-14), 0, math.rad(s * 8)), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+		makePart(structModel, "WLegB" .. s, Vector3.new(1.8, 10.4, 1.9), baseCF * CFrame.new(s * 7.8, 5.4, -2.0) * CFrame.Angles(math.rad(14), 0, math.rad(s * 8)), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+		makePart(structModel, "WCollar" .. s, Vector3.new(2.4, 0.85, 2.6), baseCF * CFrame.new(s * 7.2, 9.4, -0.4), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+		local rail = makePart(structModel, "WRail" .. s, Vector3.new(0.32, 7.6, 0.32), baseCF * CFrame.new(s * 8.6, 4.6, 1.2), cyan, Enum.Material.Neon, Enum.PartType.Block, false)
 		rail.CastShadow = false
-		buildLaunchBeacon(model, baseCF * CFrame.new(s * 7.8, 1.0, 3.6), if s == -1 then cyan else pink, 0.72)
+		buildLaunchBeacon(structModel, baseCF * CFrame.new(s * 7.8, 1.0, 3.6), if s == -1 then cyan else pink, 0.72)
 	end
 	-- Top crossbar bracket holding the winning pointer arrow at 12 o'clock!
-	makePart(model, "WTopArch", Vector3.new(6.8, 1.15, 2.4), baseCF * CFrame.new(0, wheelY + wheelR + 1.05, -0.4), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
-	makePart(model, "WTopStripe", Vector3.new(7.2, 0.32, 2.7), baseCF * CFrame.new(0, wheelY + wheelR + 1.68, -0.4), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	buildLaunchBeacon(model, baseCF * CFrame.new(0, wheelY + wheelR + 1.85, -0.4), LAUNCH_SUN, 0.82)
+	makePart(structModel, "WTopArch", Vector3.new(6.8, 1.15, 2.4), baseCF * CFrame.new(0, wheelY + wheelR + 1.05, -0.4), LAUNCH_SLATE, Enum.Material.SmoothPlastic)
+	makePart(structModel, "WTopStripe", Vector3.new(7.2, 0.32, 2.7), baseCF * CFrame.new(0, wheelY + wheelR + 1.68, -0.4), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	buildLaunchBeacon(structModel, baseCF * CFrame.new(0, wheelY + wheelR + 1.85, -0.4), LAUNCH_SUN, 0.82)
 
-	-- Crisp red/gold downward pointer arrow marking 12 o'clock winning slice!
-	makePart(model, "PointerBase", Vector3.new(1.8, 1.2, 0.9), baseCF * CFrame.new(0, wheelY + wheelR + 0.45, 0.85), Color3.fromRGB(246, 58, 68), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
-	makePart(model, "PointerTip", Vector3.new(1.35, 1.35, 0.88), baseCF * CFrame.new(0, wheelY + wheelR - 0.12, 0.85) * CFrame.Angles(0, 0, math.rad(45)), LAUNCH_SUN, Enum.Material.Neon, Enum.PartType.Block, false)
+	-- Top 12 o'clock golden teardrop pointer badge with mini cartoon bomb emblem!
+	local ptrCF = baseCF * CFrame.new(0, wheelY + wheelR + 0.55, 0.92)
+	makePart(structModel, "PointerTip", Vector3.new(1.65, 1.65, 0.55), ptrCF * CFrame.new(0, -0.78, 0) * CFrame.Angles(0, 0, math.rad(45)), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(structModel, "PointerTipBorder", Vector3.new(1.88, 1.88, 0.44), ptrCF * CFrame.new(0, -0.78, -0.02) * CFrame.Angles(0, 0, math.rad(45)), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	makePart(structModel, "PointerOuter", Vector3.new(0.58, 2.35, 2.35), ptrCF * CFrame.new(0, 0.15, 0.04) * CFrame.Angles(0, math.rad(90), 0), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	makePart(structModel, "PointerInner", Vector3.new(0.66, 1.72, 1.72), ptrCF * CFrame.new(0, 0.15, 0.06) * CFrame.Angles(0, math.rad(90), 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	makeEllipsoid(structModel, "PointerBomb", Vector3.new(0.82, 0.82, 0.82), ptrCF * CFrame.new(-0.08, 0.04, 0.36), Color3.fromRGB(248, 224, 132), Enum.Material.SmoothPlastic, false)
+	local pSpark = makeEllipsoid(structModel, "PointerSpark", Vector3.new(0.36, 0.36, 0.36), ptrCF * CFrame.new(0.34, 0.54, 0.40), Color3.fromRGB(255, 128, 42), Enum.Material.Neon, false)
+	pSpark.CastShadow = false
 
-	-- Giant rotating Wheel Model (NO PrimaryPart! WorldPivot dead-center so client spins it smoothly around axle!)
+	-- Giant rotating Wheel Model (NO PrimaryPart! WorldPivot dead-center so client spins cleanly around axle!)
 	local spinModel = Instance.new("Model")
 	spinModel.Name = "SpinningWheel"
 	spinModel.Parent = model
 
-	local rim = makePart(spinModel, "WheelRim", Vector3.new(1.25, wheelR * 2 + 0.9, wheelR * 2 + 0.9), wheelCenterCF * CFrame.Angles(0, math.rad(90), 0), LAUNCH_SUN, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	local rim = makePart(spinModel, "WheelRim", Vector3.new(1.22, wheelR * 2 + 1.15, wheelR * 2 + 1.15), wheelCenterCF * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(218, 164, 42), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
 	rim.CastShadow = true
-	local disc = makePart(spinModel, "WheelDisc", Vector3.new(1.42, wheelR * 2, wheelR * 2), wheelCenterCF * CFrame.Angles(0, math.rad(90), 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	local disc = makePart(spinModel, "WheelDisc", Vector3.new(1.38, wheelR * 2, wheelR * 2), wheelCenterCF * CFrame.Angles(0, math.rad(90), 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
 	disc.CastShadow = false
 
+	-- Build 8 TRUE seamless 3D radial pie wedges keeping ALL original LobbyConfig colors!
 	local prizes = LobbyConfig.WHEEL_PRIZES
 	local count = #prizes
-	-- 8 alternating radial divider spokes + 16 glowing carnival rim bulbs!
-	for i = 0, count - 1 do
-		local ang = (i / count) * math.pi * 2
-		local spoke = makePart(spinModel, "Spoke" .. i, Vector3.new(0.24, wheelR * 2 - 0.1, 1.56), wheelCenterCF * CFrame.Angles(0, 0, ang), LAUNCH_CREAM, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+	local stepDeg = 360 / count
+	local halfStepRad = math.rad(stepDeg * 0.5)
+	local triR = wheelR - 0.12 -- 6.88 (chords tucked cleanly under outer golden bezel ring!)
+	local szLen = triR * math.cos(halfStepRad)
+	local syWid = triR * math.sin(halfStepRad)
+	local wedgeThick = 1.48 -- Extends ±0.74 past WheelDisc (±0.69) on BOTH front & back! Zero z-fighting!
+
+	for i, prize in prizes do
+		local sliceAng = math.rad((i - 1) * stepDeg)
+		local rotCF = wheelCenterCF * CFrame.Angles(0, 0, -sliceAng)
+
+		-- Right half (+0°..+22.5°)
+		local wR = Instance.new("WedgePart")
+		wR.Name = "SliceR_" .. i
+		wR.Size = Vector3.new(wedgeThick, syWid, szLen)
+		wR.Color = prize.Color
+		wR.Material = Enum.Material.SmoothPlastic
+		wR.Anchored = true
+		wR.CanCollide = false
+		wR.CastShadow = false
+		wR.CFrame = rotCF * CFrame.fromMatrix(Vector3.new(syWid * 0.5, szLen * 0.5, 0), Vector3.new(0, 0, 1), Vector3.new(1, 0, 0), Vector3.new(0, 1, 0))
+		wR.Parent = spinModel
+
+		-- Left half (-22.5°..0°)
+		local wL = Instance.new("WedgePart")
+		wL.Name = "SliceL_" .. i
+		wL.Size = Vector3.new(wedgeThick, syWid, szLen)
+		wL.Color = prize.Color
+		wL.Material = Enum.Material.SmoothPlastic
+		wL.Anchored = true
+		wL.CanCollide = false
+		wL.CastShadow = false
+		wL.CFrame = rotCF * CFrame.fromMatrix(Vector3.new(-syWid * 0.5, szLen * 0.5, 0), Vector3.new(0, 0, -1), Vector3.new(-1, 0, 0), Vector3.new(0, 1, 0))
+		wL.Parent = spinModel
+
+		-- Raised golden divider spoke + outer rivet studs on front & back!
+		local spokeAng = math.rad((i - 1) * stepDeg + stepDeg * 0.5)
+		local spokeCF = wheelCenterCF * CFrame.Angles(0, 0, -spokeAng)
+		local spoke = makePart(spinModel, "Spoke_" .. i, Vector3.new(0.28, triR - 0.1, 1.62), spokeCF * CFrame.new(0, (triR - 0.1) * 0.5, 0), Color3.fromRGB(246, 206, 86), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 		spoke.CastShadow = false
-	end
-	for bi = 0, 15 do
-		local ang = (bi / 16) * math.pi * 2
-		local bx = math.cos(ang) * (wheelR + 0.25)
-		local by = math.sin(ang) * (wheelR + 0.25)
-		local bulb = makeEllipsoid(spinModel, "Bulb" .. bi, Vector3.new(0.62, 0.62, 0.62), wheelCenterCF * CFrame.new(bx, by, 0.72), if bi % 2 == 0 then LAUNCH_SUN else cyan, Enum.Material.Neon, false)
-		bulb.CastShadow = false
-	end
-	-- Chunky center SPIN hub button
-	local hubRing = makePart(spinModel, "HubRing", Vector3.new(1.75, 3.0, 3.0), wheelCenterCF * CFrame.Angles(0, math.rad(90), 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
-	hubRing.CastShadow = false
-	local hubBtn = makePart(spinModel, "HubBtn", Vector3.new(1.92, 2.25, 2.25), wheelCenterCF * CFrame.Angles(0, math.rad(90), 0), pink, Enum.Material.Neon, Enum.PartType.Cylinder, false)
-	hubBtn.CastShadow = false
+		for _, zSign in { -1, 1 } do
+			local rivet = makeEllipsoid(spinModel, "Rivet_" .. i .. "_" .. zSign, Vector3.new(0.50, 0.50, 0.36), spokeCF * CFrame.new(0, wheelR - 0.85, zSign * 0.84), Color3.fromRGB(255, 232, 128), Enum.Material.Metal, false)
+			rivet.CastShadow = false
+		end
 
-	-- Crisp 8-slice colorful SurfaceGui wheel face on BOTH front & back circular ends!
-	for _, face in { Enum.NormalId.Right, Enum.NormalId.Left } do
-		local sg = Instance.new("SurfaceGui")
-		sg.Face = face
-		sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-		sg.CanvasSize = Vector2.new(512, 512)
-		sg.LightInfluence = 0.08
-		sg.Parent = disc
+		-- Clean radial floating SurfaceGui reward icon + text on BOTH front (+Z) & back (-Z)!
+		for _, side in { { Z = 0.82, Face = Enum.NormalId.Back }, { Z = -0.82, Face = Enum.NormalId.Front } } do
+			local lblHost = makePart(spinModel, "SliceLbl_" .. i .. "_" .. tostring(side.Z), Vector3.new(3.0, 3.0, 0.08), rotCF * CFrame.new(0, wheelR * 0.58, side.Z), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+			lblHost.CanQuery = false
+			lblHost.CastShadow = false
 
-		local circle = Instance.new("Frame")
-		circle.AnchorPoint = Vector2.new(0.5, 0.5)
-		circle.Position = UDim2.fromScale(0.5, 0.5)
-		circle.Size = UDim2.fromOffset(496, 496)
-		circle.BackgroundColor3 = LAUNCH_SLATE
-		circle.BorderSizePixel = 0
-		circle.ClipsDescendants = true
-		circle.Parent = sg
-		UITheme.addCorner(circle, UDim.new(0.5, 0))
+			local sg = Instance.new("SurfaceGui")
+			sg.Face = side.Face
+			sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+			sg.CanvasSize = Vector2.new(180, 180)
+			sg.LightInfluence = 0.06
+			sg.Parent = lblHost
 
-		for i, prize in prizes do
-			local angDeg = (i - 1) * (360 / count)
-			local rad = math.rad(angDeg - 90)
-			local patch = Instance.new("Frame")
-			patch.AnchorPoint = Vector2.new(0.5, 0.5)
-			patch.Position = UDim2.fromScale(0.5 + math.cos(rad) * 0.30, 0.5 + math.sin(rad) * 0.30)
-			patch.Size = UDim2.fromOffset(146, 118)
-			patch.Rotation = angDeg
-			patch.BackgroundColor3 = prize.Color
-			patch.BorderSizePixel = 0
-			patch.Parent = circle
-			UITheme.addCorner(patch, UDim.new(0, 18))
-			UITheme.addStroke(patch, LAUNCH_CREAM, 4, 0.1)
+			if (prize.Coins or 0) > 0 then
+				-- Crisp gold coin stack emblem!
+				local iconHost = Instance.new("Frame")
+				iconHost.AnchorPoint = Vector2.new(0.5, 0)
+				iconHost.Position = UDim2.fromScale(0.5, 0.06)
+				iconHost.Size = UDim2.fromOffset(72, 62)
+				iconHost.BackgroundTransparency = 1
+				iconHost.Parent = sg
+
+				local cSpecs = {
+					{ 0.34, 0.66, 42, Color3.fromRGB(224, 154, 22) },
+					{ 0.64, 0.56, 42, Color3.fromRGB(246, 188, 42) },
+					{ 0.46, 0.34, 44, Color3.fromRGB(255, 228, 92) },
+				}
+				for _, cs in cSpecs do
+					local coin = Instance.new("Frame")
+					coin.AnchorPoint = Vector2.new(0.5, 0.5)
+					coin.Position = UDim2.fromScale(cs[1], cs[2])
+					coin.Size = UDim2.fromOffset(cs[3], cs[3])
+					coin.BackgroundColor3 = cs[4]
+					coin.BorderSizePixel = 0
+					coin.Parent = iconHost
+					UITheme.addCorner(coin, UDim.new(0.5, 0))
+					UITheme.addStroke(coin, Color3.fromRGB(92, 54, 8), 3, 0.1)
+				end
+				local cSym = Instance.new("TextLabel")
+				cSym.AnchorPoint = Vector2.new(0.5, 0.5)
+				cSym.Position = UDim2.fromScale(0.46, 0.34)
+				cSym.Size = UDim2.fromOffset(30, 30)
+				cSym.BackgroundTransparency = 1
+				cSym.Font = UITheme.Fonts.Display
+				cSym.TextScaled = true
+				cSym.TextColor3 = Color3.fromRGB(118, 66, 8)
+				cSym.Text = "C"
+				cSym.Parent = iconHost
+			else
+				-- Crisp gold RP shield badge!
+				local badge = Instance.new("Frame")
+				badge.AnchorPoint = Vector2.new(0.5, 0)
+				badge.Position = UDim2.fromScale(0.5, 0.10)
+				badge.Size = UDim2.fromOffset(72, 54)
+				badge.BackgroundColor3 = Color3.fromRGB(255, 226, 98)
+				badge.BorderSizePixel = 0
+				badge.Parent = sg
+				UITheme.addCorner(badge, UDim.new(0, 12))
+				UITheme.addStroke(badge, Color3.fromRGB(92, 56, 10), 4, 0.08)
+
+				local rpTxt = Instance.new("TextLabel")
+				rpTxt.Size = UDim2.fromScale(1, 1)
+				rpTxt.BackgroundTransparency = 1
+				rpTxt.Font = UITheme.Fonts.Display
+				rpTxt.TextScaled = true
+				rpTxt.TextColor3 = Color3.fromRGB(58, 36, 8)
+				rpTxt.Text = "RP"
+				rpTxt.Parent = badge
+			end
 
 			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.fromScale(0.92, 0.58)
-			lbl.AnchorPoint = Vector2.new(0.5, 0.5)
-			lbl.Position = UDim2.fromScale(0.5, 0.5)
+			lbl.AnchorPoint = Vector2.new(0.5, 0)
+			lbl.Position = UDim2.fromScale(0.5, 0.48)
+			lbl.Size = UDim2.new(0.96, 0, 0, 62)
 			lbl.BackgroundTransparency = 1
 			lbl.Font = UITheme.Fonts.Display
 			lbl.TextScaled = true
 			lbl.TextColor3 = LAUNCH_CREAM
-			lbl.TextStrokeColor3 = Color3.fromRGB(20, 18, 26)
+			lbl.TextStrokeColor3 = Color3.fromRGB(16, 18, 28)
 			lbl.TextStrokeTransparency = 0
 			lbl.Text = prize.Label
-			lbl.Parent = patch
+			lbl.Parent = sg
 		end
 	end
 
-	-- Save center axle WorldPivot so LobbyClient spins effortlessly around its true center!
-	spinModel.WorldPivot = wheelCenterCF
+	-- Outer golden stepped bezel ring hiding every wedge chord corner seamlessly (24 smooth segments!)
+	local bezelSegs = 24
+	local bezelR = wheelR - 0.30 -- Covers 6.20..7.20 radially (hides chord midpoint at 6.36 completely!)
+	local bezelChord = (2 * bezelR * math.sin(math.pi / bezelSegs)) + 0.24
+	for si = 0, bezelSegs - 1 do
+		local ang = (si / bezelSegs) * math.pi * 2
+		local segCF = wheelCenterCF * CFrame.Angles(0, 0, -ang) * CFrame.new(0, bezelR, 0)
+		local seg = makePart(spinModel, "BezelGold_" .. si, Vector3.new(bezelChord, 1.02, 1.72), segCF, Color3.fromRGB(244, 198, 68), Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+		seg.CastShadow = false
+		local trim = makePart(spinModel, "BezelDark_" .. si, Vector3.new(bezelChord + 0.04, 0.24, 1.76), segCF * CFrame.new(0, -0.44, 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
+		trim.CastShadow = false
+	end
 
-	makeFloatingTitle(model, (baseCF * CFrame.new(0, 21.8, 0.6)).Position, "วงล้อนำโชค", Color3.fromRGB(255, 224, 52), 16.5, 4.4)
-	local pad = buildAuraPad(model, "LuckyWheelPad", baseCF * CFrame.new(0, 0.08, 7.6), 4.0, pink)
+	-- 24 glowing golden marquee carnival bulbs mounted around the golden outer bezel rim!
+	for bi = 0, 23 do
+		local ang = (bi / 24) * math.pi * 2
+		local isMajor = (bi % 6 == 0)
+		local bSize = if isMajor then 0.68 else 0.44
+		local bx = math.sin(ang) * (wheelR - 0.14)
+		local by = math.cos(ang) * (wheelR - 0.14)
+		local bulbCol = if isMajor then Color3.fromRGB(255, 248, 196) elseif bi % 2 == 0 then Color3.fromRGB(255, 224, 96) else Color3.fromRGB(255, 186, 56)
+		for _, zSign in { -1, 1 } do
+			local bulb = makeEllipsoid(spinModel, "Bulb_" .. bi .. "_" .. zSign, Vector3.new(bSize, bSize, 0.34), wheelCenterCF * CFrame.new(bx, by, zSign * 0.90), bulbCol, Enum.Material.Neon, false)
+			bulb.CastShadow = false
+		end
+	end
+
+	-- Double-rimmed Golden Center SPIN / หมุน Medallion Hub!
+	local hubRing = makePart(spinModel, "HubRing", Vector3.new(1.78, 3.6, 3.6), wheelCenterCF * CFrame.Angles(0, math.rad(90), 0), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	hubRing.CastShadow = false
+	local hubGold = makePart(spinModel, "HubGold", Vector3.new(1.94, 3.1, 3.1), wheelCenterCF * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 218, 86), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	hubGold.CastShadow = false
+	local hubInner = makePart(spinModel, "HubInner", Vector3.new(2.02, 2.5, 2.5), wheelCenterCF * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(246, 192, 54), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, false)
+	hubInner.CastShadow = false
+
+	for _, face in { Enum.NormalId.Right, Enum.NormalId.Left } do
+		local hsg = Instance.new("SurfaceGui")
+		hsg.Face = face
+		hsg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+		hsg.CanvasSize = Vector2.new(200, 200)
+		hsg.LightInfluence = 0.05
+		hsg.Parent = hubInner
+
+		local hMain = Instance.new("TextLabel")
+		hMain.AnchorPoint = Vector2.new(0.5, 0.5)
+		hMain.Position = UDim2.fromScale(0.5, 0.42)
+		hMain.Size = UDim2.fromScale(0.84, 0.38)
+		hMain.BackgroundTransparency = 1
+		hMain.Font = UITheme.Fonts.Display
+		hMain.TextScaled = true
+		hMain.TextColor3 = Color3.fromRGB(58, 34, 8)
+		hMain.Text = "SPIN"
+		hMain.Parent = hsg
+
+		local hSub = Instance.new("TextLabel")
+		hSub.AnchorPoint = Vector2.new(0.5, 0.5)
+		hSub.Position = UDim2.fromScale(0.5, 0.72)
+		hSub.Size = UDim2.fromScale(0.76, 0.24)
+		hSub.BackgroundTransparency = 1
+		hSub.Font = UITheme.Fonts.Body
+		hSub.TextScaled = true
+		hSub.TextColor3 = Color3.fromRGB(78, 46, 12)
+		hSub.Text = "หมุน"
+		hSub.Parent = hsg
+	end
+
+	-- Save center axle WorldPivot, then enlarge BOTH stand & wheel cleanly by 1.32x seated flush on ground!
+	spinModel.WorldPivot = wheelCenterCF
+	structModel.WorldPivot = baseCF
+	pcall(function()
+		structModel:ScaleTo(wheelScale)
+		spinModel:ScaleTo(wheelScale)
+	end)
+	local scaledWheelCenter = baseCF * CFrame.new(0, wheelY * wheelScale, -0.4 * wheelScale)
+	spinModel:PivotTo(scaledWheelCenter)
+	spinModel.WorldPivot = scaledWheelCenter
+
+	-- Grand multi-layer Lucky Wheel Aura (Stage neon halo + Sunburst light rays + Stardust/Spark/Glow FX!)
+	local auraGroup = Instance.new("Model")
+	auraGroup.Name = "LuckyWheelAuraFX"
+	auraGroup.Parent = model
+
+	-- 1) SINGLE smooth continuous flowing rainbow aura ring wrapping cleanly around BOTH deck & [E] pad (zero overlap!)
+	local rainbowHost = makePart(auraGroup, "RainbowAuraRingHost", Vector3.new(36.0, 0.08, 36.0), baseCF * CFrame.new(0, 0.14, 0.5), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	rainbowHost.CanQuery = false
+	rainbowHost.CanTouch = false
+	rainbowHost.CastShadow = false
+
+	local rsg = Instance.new("SurfaceGui")
+	rsg.Name = "RainbowAuraGui"
+	rsg.Face = Enum.NormalId.Top
+	rsg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	rsg.CanvasSize = Vector2.new(512, 512)
+	rsg.LightInfluence = 0
+	rsg.Brightness = 1.65
+	rsg.Parent = rainbowHost
+
+	local rainbowColors = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 68, 92)),
+		ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 168, 42)),
+		ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 238, 62)),
+		ColorSequenceKeypoint.new(0.50, Color3.fromRGB(68, 242, 138)),
+		ColorSequenceKeypoint.new(0.67, Color3.fromRGB(58, 198, 255)),
+		ColorSequenceKeypoint.new(0.83, Color3.fromRGB(186, 98, 255)),
+		ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 68, 92)),
+	})
+
+	-- Soft wide outer rainbow glow halo
+	local haloRing = Instance.new("Frame")
+	haloRing.Name = "RainbowHalo"
+	haloRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	haloRing.Position = UDim2.fromScale(0.5, 0.5)
+	haloRing.Size = UDim2.fromOffset(428, 428)
+	haloRing.BackgroundTransparency = 1
+	haloRing.Parent = rsg
+	UITheme.addCorner(haloRing, UDim.new(0.5, 0))
+	local haloStroke = UITheme.addStroke(haloRing, Color3.new(1, 1, 1), 32, 0.58)
+	local haloGrad = Instance.new("UIGradient")
+	haloGrad.Name = "RainbowGradHalo"
+	haloGrad.Color = rainbowColors
+	haloGrad.Rotation = 0
+	haloGrad.Parent = haloStroke
+
+	-- Crisp vivid flowing rainbow core ring
+	local coreRing = Instance.new("Frame")
+	coreRing.Name = "RainbowCore"
+	coreRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	coreRing.Position = UDim2.fromScale(0.5, 0.5)
+	coreRing.Size = UDim2.fromOffset(440, 440)
+	coreRing.BackgroundTransparency = 1
+	coreRing.Parent = rsg
+	UITheme.addCorner(coreRing, UDim.new(0.5, 0))
+	local coreStroke = UITheme.addStroke(coreRing, Color3.new(1, 1, 1), 12, 0.0)
+	local coreGrad = Instance.new("UIGradient")
+	coreGrad.Name = "RainbowGradCore"
+	coreGrad.Color = rainbowColors
+	coreGrad.Rotation = 0
+	coreGrad.Parent = coreStroke
+
+	-- 2) Dramatic golden-pink-cyan sunburst light rays radiating softly behind the wheel!
+	local sunburstMdl = Instance.new("Model")
+	sunburstMdl.Name = "WheelSunburst"
+	sunburstMdl.Parent = auraGroup
+	local rayHostCF = scaledWheelCenter * CFrame.new(0, 0, -2.0)
+	local rayHost = makePart(sunburstMdl, "RayHost", Vector3.new(0.5, 0.5, 0.5), rayHostCF, goldBright, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	rayHost.CanQuery = false
+	rayHost.CastShadow = false
+
+	local rayCols = {
+		{ goldBright, Color3.fromRGB(255, 196, 62) },
+		{ pink, Color3.fromRGB(255, 224, 142) },
+		{ cyan, Color3.fromRGB(255, 246, 200) },
+	}
+	local rayLen = 14.8
+	for ri = 0, 7 do
+		local ang = (ri / 8) * math.pi * 2
+		local a0 = Instance.new("Attachment")
+		a0.Position = Vector3.new(math.cos(ang) * 1.4, math.sin(ang) * 1.4, 0)
+		a0.Parent = rayHost
+		local a1 = Instance.new("Attachment")
+		a1.Position = Vector3.new(math.cos(ang) * rayLen, math.sin(ang) * rayLen, 0)
+		a1.Parent = rayHost
+		local pair = rayCols[(ri % #rayCols) + 1]
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = a0
+		beam.Attachment1 = a1
+		beam.Width0 = 1.6
+		beam.Width1 = 5.4
+		beam.FaceCamera = true
+		beam.LightEmission = 1
+		beam.Color = ColorSequence.new(pair[1], pair[2])
+		beam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.42),
+			NumberSequenceKeypoint.new(0.55, 0.68),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		beam.Parent = rayHost
+	end
+	sunburstMdl.WorldPivot = rayHostCF
+
+	-- 3) Warm dual PointLights making the enlarged wheel shine like a true Lobby centerpiece!
+	local mainLight = Instance.new("PointLight")
+	mainLight.Name = "WheelGlowLight"
+	mainLight.Color = Color3.fromRGB(255, 222, 128)
+	mainLight.Brightness = 1.85
+	mainLight.Range = 28
+	mainLight.Parent = rayHost
+
+	local deckLightHost = makePart(auraGroup, "DeckGlowHost", Vector3.new(0.4, 0.4, 0.4), baseCF * CFrame.new(0, 1.6, 5.2), pink, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	deckLightHost.CanQuery = false
+	local deckLight = Instance.new("PointLight")
+	deckLight.Color = pink
+	deckLight.Brightness = 1.05
+	deckLight.Range = 18
+	deckLight.Parent = deckLightHost
+
+	-- 4) Rich Multi-Layer Particle Emitters (Golden Stardust + Carnival Sparks + Soft Aura Glow)!
+	local emitterHost = makePart(auraGroup, "WheelParticleHost", Vector3.new(18, 18, 2.5), scaledWheelCenter * CFrame.new(0, 0, -0.6), goldBright, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	emitterHost.CanQuery = false
+	emitterHost.CastShadow = false
+
+	-- Layer A: Rising golden stardust enveloping the wheel
+	local stardust = Instance.new("ParticleEmitter")
+	stardust.Name = "WheelStardust"
+	stardust.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	stardust.Color = ColorSequence.new(goldBright, Color3.fromRGB(255, 255, 240))
+	stardust.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.14),
+		NumberSequenceKeypoint.new(0.3, 0.85),
+		NumberSequenceKeypoint.new(0.8, 0.48),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	stardust.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.18, 0.05),
+		NumberSequenceKeypoint.new(0.82, 0.22),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	stardust.LightEmission = 1
+	stardust.Rate = 28
+	stardust.Lifetime = NumberRange.new(1.6, 2.6)
+	stardust.Speed = NumberRange.new(2.0, 4.4)
+	stardust.EmissionDirection = Enum.NormalId.Top
+	stardust.SpreadAngle = Vector2.new(38, 38)
+	stardust.Parent = emitterHost
+
+	-- Layer B: Colorful carnival burst sparks (pink / cyan / gold)
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Name = "WheelCarnivalSparks"
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, pink),
+		ColorSequenceKeypoint.new(0.5, goldBright),
+		ColorSequenceKeypoint.new(1, cyan),
+	})
+	sparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.08),
+		NumberSequenceKeypoint.new(0.28, 0.95),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparks.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.18, 0.12),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	sparks.LightEmission = 1
+	sparks.Rate = 22
+	sparks.Lifetime = NumberRange.new(1.0, 1.8)
+	sparks.Speed = NumberRange.new(2.4, 5.2)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Parent = emitterHost
+
+	-- Layer C: Soft radiant golden-pink aura mist behind the rim
+	local auraMist = Instance.new("ParticleEmitter")
+	auraMist.Name = "WheelAuraMist"
+	auraMist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	auraMist.Color = ColorSequence.new(goldBright, pink)
+	auraMist.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 2.2),
+		NumberSequenceKeypoint.new(0.5, 4.8),
+		NumberSequenceKeypoint.new(1, 6.8),
+	})
+	auraMist.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.32, 0.78),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	auraMist.LightEmission = 0.95
+	auraMist.Rate = 8
+	auraMist.Lifetime = NumberRange.new(1.6, 2.5)
+	auraMist.Speed = NumberRange.new(1.0, 2.2)
+	auraMist.SpreadAngle = Vector2.new(180, 180)
+	auraMist.Parent = emitterHost
+
+	-- Grand enlarged floating title & cleanly spaced front Aura Pad (sits inside the flowing rainbow ring with zero overlap!)
+	makeFloatingTitle(model, (baseCF * CFrame.new(0, 28.4, 0.6)).Position, "วงล้อนำโชค", Color3.fromRGB(255, 224, 52), 20.5, 5.2)
+	local pad = buildAuraPad(model, "LuckyWheelPad", baseCF * CFrame.new(0, 0.08, 11.0), 3.8, pink)
 	zonePads.LuckyWheel = pad
 
-	local anchor = makePart(model, "LuckyWheelPromptAnchor", Vector3.new(1, 1, 1), baseCF * CFrame.new(0, 3.2, 7.6), pink, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	local anchor = makePart(model, "LuckyWheelPromptAnchor", Vector3.new(1, 1, 1), baseCF * CFrame.new(0, 3.4, 11.0), pink, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
 	attachZonePrompt(anchor, "LuckyWheel", "วงล้อนำโชค", "กด [E] เพื่อหมุนวงล้อ")
 end
 
@@ -1720,7 +2613,7 @@ local function buildJumboLeaderboard(parent: Instance, center: Vector3, yawDeg: 
 		makePart(m, "TrussLeg" .. s, Vector3.new(2.2, 18.8, 2.4), baseCF * CFrame.new(s * 11.4, 9.6, -0.4), slate, Enum.Material.SmoothPlastic)
 		makePart(m, "TrussCollar" .. s, Vector3.new(2.6, 0.9, 2.8), baseCF * CFrame.new(s * 11.4, 15.6, -0.4), sun, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 		makePart(m, "TrussBrace" .. s, Vector3.new(1.4, 8.6, 1.4), baseCF * CFrame.new(s * 11.4, 4.2, -3.2) * CFrame.Angles(math.rad(-26), 0, 0), sky, Enum.Material.SmoothPlastic)
-		buildGiantGrenadePost(m, baseCF * CFrame.new(s * 16.8, 0, 0.4), if s == -1 then sky else Color3.fromRGB(246, 92, 78), 0.95)
+		buildGiantGrenadePost(m, baseCF * CFrame.new(s * 16.8, 0, 0.4), if s == -1 then "w_cyber_set" else "w_magma", 0.95)
 		local rail = makePart(m, "TVRail" .. s, Vector3.new(0.42, 16.0, 0.42), baseCF * CFrame.new(s * 13.85, 13.0, 0.95), Color3.fromRGB(72, 238, 255), Enum.Material.Neon, Enum.PartType.Block, false)
 		rail.CastShadow = false
 	end
@@ -2159,7 +3052,7 @@ local function isTreeSpotClear(localPos: Vector2, extraPad: number, placed: { Ve
 		{ Pos = Vector2.new(zPlay.X - 24, zPlay.Z + 10.5), R = 20 },      -- Solo sign & aura pad
 		{ Pos = Vector2.new(zPlay.X + 24, zPlay.Z + 10.5), R = 20 },      -- Team sign & aura pad
 		{ Pos = Vector2.new(zPrac.X, zPrac.Z), R = 24 },                  -- Practice Solo Warp Gate
-		{ Pos = Vector2.new(zWheel.X, zWheel.Z), R = 24 },                -- Lucky Spin Wheel (Left of Gate)
+		{ Pos = Vector2.new(zWheel.X, zWheel.Z), R = 28 },                -- Enlarged Lucky Spin Wheel (Left of Gate)
 		{ Pos = Vector2.new(zWeap.X, zWeap.Z), R = 32 },                  -- Enlarged Weapon Shop (Left)
 		{ Pos = Vector2.new(zWard.X, zWard.Z), R = 28 },                  -- Enlarged VIP Wardrobe (Left)
 		{ Pos = Vector2.new(zLead.X, zLead.Z), R = 26 },                  -- Leaderboard (Right)
@@ -2286,6 +3179,94 @@ local function attachApplesToTree(model: Model, rng: (number, number) -> number)
 	return placed
 end
 
+-- Compute true rotated world-space Y bounds for a BasePart (handles tilted/rotated MeshParts accurately!)
+local function getPartWorldYBounds(p: BasePart): (number, number)
+	local cf = p.CFrame
+	local hx, hy, hz = p.Size.X * 0.5, p.Size.Y * 0.5, p.Size.Z * 0.5
+	local minY, maxY = math.huge, -math.huge
+	for _, sx in { -1, 1 } do
+		for _, sy in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				local wy = cf:PointToWorldSpace(Vector3.new(sx * hx, sy * hy, sz * hz)).Y
+				if wy < minY then minY = wy end
+				if wy > maxY then maxY = wy end
+			end
+		end
+	end
+	return minY, maxY
+end
+
+-- Filter out broken Toolbox tree templates (bare trunks, trunk poking above canopy, fallen/sideways foliage!)
+local function isTreeTemplateHealthy(tpl: Instance): (boolean, string)
+	if tpl:IsA("BasePart") then
+		return true, "single-part"
+	end
+	local trunkParts: { BasePart } = {}
+	local leafParts: { BasePart } = {}
+	local minY, maxY = math.huge, -math.huge
+	local trunkMinY, trunkMaxY = math.huge, -math.huge
+	local leafMinY, leafMaxY = math.huge, -math.huge
+	for _, d in tpl:GetDescendants() do
+		if d:IsA("BasePart") and d.Transparency < 0.9 then
+			local pMinY, pMaxY = getPartWorldYBounds(d)
+			if pMinY < minY then minY = pMinY end
+			if pMaxY > maxY then maxY = pMaxY end
+			local lname = string.lower(d.Name)
+			local c = d.Color
+			local isTrunkName = string.find(lname, "trunk") or string.find(lname, "wood") or string.find(lname, "bark") or string.find(lname, "log") or string.find(lname, "stem") or string.find(lname, "branch")
+			local isLeafName = string.find(lname, "leaf") or string.find(lname, "leaves") or string.find(lname, "foliage") or string.find(lname, "canopy") or string.find(lname, "bush") or string.find(lname, "crown")
+			local isBrown = (c.R > c.G * 1.15 and c.B < c.G * 0.90) or isTrunkName ~= nil
+			local isGreen = (c.G > c.R * 1.04 and c.G > c.B * 1.04) or isLeafName ~= nil
+			if isBrown and not isGreen then
+				table.insert(trunkParts, d)
+				if pMinY < trunkMinY then trunkMinY = pMinY end
+				if pMaxY > trunkMaxY then trunkMaxY = pMaxY end
+			elseif isGreen then
+				table.insert(leafParts, d)
+				if pMinY < leafMinY then leafMinY = pMinY end
+				if pMaxY > leafMaxY then leafMaxY = pMaxY end
+			end
+		end
+	end
+	local h = maxY - minY
+	if h < 0.5 or #trunkParts == 0 then
+		return true, string.format("ok (trunks=%d, leaves=%d)", #trunkParts, #leafParts)
+	end
+	if #leafParts == 0 then
+		return false, "no foliage parts"
+	end
+
+	local tSum = Vector3.zero
+	for _, p in trunkParts do tSum += p.Position end
+	local tCenter = tSum / #trunkParts
+
+	local lSum = Vector3.zero
+	for _, p in leafParts do lSum += p.Position end
+	local lCenter = lSum / #leafParts
+
+	local horizDist = Vector2.new(lCenter.X - tCenter.X, lCenter.Z - tCenter.Z).Magnitude
+	local leafMidNorm = (lCenter.Y - minY) / h
+	local leafLowNorm = (leafMinY - minY) / h
+	local trunkTopNorm = (trunkMaxY - minY) / h
+	local leafTopNorm = (leafMaxY - minY) / h
+	local offNorm = horizDist / h
+
+	local stats = string.format("h=%.1f trunkTop=%.2f leaf=[%.2f..%.2f,mid=%.2f] off=%.2f", h, trunkTopNorm, leafLowNorm, leafTopNorm, leafMidNorm, offNorm)
+	if trunkMaxY > leafMaxY + h * 0.04 then
+		return false, "bare trunk pokes above leaves | " .. stats
+	end
+	if leafMinY < minY + h * 0.14 then
+		return false, "leaves slumped near ground | " .. stats
+	end
+	if lCenter.Y < minY + h * 0.50 then
+		return false, "foliage center too low | " .. stats
+	end
+	if horizDist > h * 0.30 then
+		return false, "foliage shifted sideways | " .. stats
+	end
+	return true, "ok | " .. stats
+end
+
 local function cloneAndPlaceTree(template: Instance, targetPos: Vector3, desiredHeight: number, yawRad: number, parent: Instance): Model?
 	local cloneObj = template:Clone()
 	local model: Model
@@ -2301,10 +3282,12 @@ local function cloneAndPlaceTree(template: Instance, targetPos: Vector3, desired
 		return
 	end
 
-	-- Safety: disable stray scripts & anchor all parts so Toolbox trees stay solid and safe
+	-- Safety: disable stray scripts, remove broken Toolbox welds & anchor all parts!
 	for _, desc in model:GetDescendants() do
 		if desc:IsA("Script") or desc:IsA("LocalScript") then
 			desc.Disabled = true
+		elseif desc:IsA("JointInstance") or desc:IsA("WeldConstraint") then
+			desc:Destroy()
 		elseif desc:IsA("BasePart") then
 			desc.Anchored = true
 		end
@@ -2388,6 +3371,21 @@ local function arrangeTemplateTrees(parent: Instance, baseOrigin: Vector3)
 	if #templates == 0 then
 		warn(string.format("[BoomSquad] Found folder '%s' but it has 0 Model/BasePart tree templates inside!", tplFolder:GetFullName()))
 		return 0
+	end
+	local healthyTemplates: { Instance } = {}
+	for _, tpl in templates do
+		local ok, reason = isTreeTemplateHealthy(tpl)
+		if ok then
+			table.insert(healthyTemplates, tpl)
+			print(string.format("[BoomSquad] Tree template OK: '%s' (%s)", tpl.Name, reason))
+		else
+			warn(string.format("[BoomSquad] Skipped broken tree template '%s': %s", tpl.Name, reason))
+		end
+	end
+	if #healthyTemplates > 0 then
+		templates = healthyTemplates
+	else
+		warn("[BoomSquad] WARNING: Every tree template failed health check — keeping originals so map isn't empty.")
 	end
 	local templateNames = {}
 	for _, tpl in templates do
@@ -2489,9 +3487,9 @@ local function buildChampionPodium(parent: Instance, center: Vector3, yawDeg: nu
 		makePart(m, "StageHaz" .. hi, Vector3.new(2.0, 0.16, 1.3), baseCF * CFrame.new(px, 0.90, pz) * CFrame.Angles(0, -ang + math.pi * 0.5, 0), if hi % 2 == 0 then LAUNCH_SUN else LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Block, false)
 	end
 
-	-- Twin Giant Boom Squad Slugger Bats flanking the Champion Stage (sky-blue & coral-red!)
+	-- Twin Giant Boom Squad Slugger Bats dressed in real skins flanking the Champion Stage!
 	for _, s in { -1, 1 } do
-		buildGiantBatPost(m, baseCF * CFrame.new(s * 16.4, 0, 0.2), if s == -1 then Color3.fromRGB(58, 172, 252) else Color3.fromRGB(246, 92, 78), 0.95, s)
+		buildGiantBatPost(m, baseCF * CFrame.new(s * 16.4, 0, 0.2), if s == -1 then "w_frost_grenade" else "w_obsidian", 0.95, s)
 	end
 
 	-- Floating golden simulator title
@@ -2794,6 +3792,153 @@ local function updatePodiumStatues(entries: { any })
 	end
 end
 
+-- ==========================================================
+-- Center Plaza Holographic Rotating Skin Bundle Showcase Pedestal!
+-- (Client spawns & spins the real 4-weapon WeaponModels bundle + cycles featured skins + [E] SkinShowcaseModal!)
+-- ==========================================================
+local function buildCenterSkinShowcase(parent: Instance, center: Vector3)
+	local m = Instance.new("Model")
+	m.Name = "CenterSkinShowcase"
+	m.Parent = parent
+	local baseCF = CFrame.new(center)
+
+	local initAccent = Color3.fromRGB(98, 242, 255) -- w_galaxy signature cyan
+	local initPrimary = Color3.fromRGB(142, 76, 255)
+
+	-- Clear 3D grass generously around the center showcase platform
+	paintFlatGroundCircle(center, 15.5)
+
+	-- Sleek low-profile circular beveled hologram pedestal matching the reference mockup!
+	local outerRim = makePart(m, "HoloOuterRim", Vector3.new(0.68, 17.6, 17.6), baseCF * CFrame.new(0, 0.34, 0) * CFrame.Angles(0, 0, math.rad(90)), LAUNCH_SLATE, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, true)
+	outerRim.CastShadow = true
+	makePart(m, "HoloMidStep", Vector3.new(0.62, 14.8, 14.8), baseCF * CFrame.new(0, 0.82, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(54, 66, 94), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, true)
+	local neonTrim = makePart(m, "HoloBaseNeon", Vector3.new(0.20, 17.95, 17.95), baseCF * CFrame.new(0, 0.16, 0) * CFrame.Angles(0, 0, math.rad(90)), initAccent, Enum.Material.Neon, Enum.PartType.Cylinder, false, 0.12)
+	neonTrim.CastShadow = false
+
+	-- 4 chunky diagonal bumper anchors around the pedestal base (exact mockup silhouette!)
+	for ai = 0, 3 do
+		local ang = math.rad(45 + ai * 90)
+		local anchorCF = baseCF * CFrame.Angles(0, ang, 0) * CFrame.new(0, 0.56, 8.2)
+		makePart(m, "HoloAnchor" .. ai, Vector3.new(2.2, 1.15, 1.9), anchorCF, Color3.fromRGB(36, 44, 64), Enum.Material.SmoothPlastic, Enum.PartType.Block, true)
+	end
+
+	-- Crisp concentric glowing hologram projection rings on top (SurfaceGui = zero z-fighting!)
+	local topHost = makePart(m, "HoloPadHost", Vector3.new(14.8, 0.08, 14.8), baseCF * CFrame.new(0, 1.16, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	topHost.CanQuery = false
+	topHost.CastShadow = false
+	local hsg = Instance.new("SurfaceGui")
+	hsg.Name = "HoloRingsGui"
+	hsg.Face = Enum.NormalId.Top
+	hsg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	hsg.CanvasSize = Vector2.new(512, 512)
+	hsg.LightInfluence = 0
+	hsg.Brightness = 1.85
+	hsg.Parent = topHost
+
+	local ringOuter = Instance.new("Frame")
+	ringOuter.Name = "RingOuter"
+	ringOuter.AnchorPoint = Vector2.new(0.5, 0.5)
+	ringOuter.Position = UDim2.fromScale(0.5, 0.5)
+	ringOuter.Size = UDim2.fromOffset(420, 420)
+	ringOuter.BackgroundTransparency = 1
+	ringOuter.Parent = hsg
+	UITheme.addCorner(ringOuter, UDim.new(0.5, 0))
+	local rOutStroke = UITheme.addStroke(ringOuter, initAccent, 26, 0.0)
+	rOutStroke.Name = "RingStroke"
+
+	local ringInner = Instance.new("Frame")
+	ringInner.Name = "RingInner"
+	ringInner.AnchorPoint = Vector2.new(0.5, 0.5)
+	ringInner.Position = UDim2.fromScale(0.5, 0.5)
+	ringInner.Size = UDim2.fromOffset(248, 248)
+	ringInner.BackgroundColor3 = initAccent
+	ringInner.BackgroundTransparency = 0.35
+	ringInner.BorderSizePixel = 0
+	ringInner.Parent = hsg
+	UITheme.addCorner(ringInner, UDim.new(0.5, 0))
+	local rInStroke = UITheme.addStroke(ringInner, Color3.new(1, 1, 1), 16, 0.1)
+	rInStroke.Name = "RingStroke"
+
+	-- Soft translucent rising hologram light beam cone wrapping the floating skins!
+	local beamWall = makePart(m, "HoloBeamWall", Vector3.new(7.4, 13.6, 13.6), baseCF * CFrame.new(0, 4.9, 0) * CFrame.Angles(0, 0, math.rad(90)), initAccent, Enum.Material.Neon, Enum.PartType.Cylinder, false, 0.90)
+	beamWall.CanQuery = false
+	beamWall.CastShadow = false
+
+	-- Glowing soft upward hologram stardust + central PointLight
+	local fxHost = makePart(m, "HoloFXHost", Vector3.new(10.5, 0.4, 10.5), baseCF * CFrame.new(0, 1.35, 0), initAccent, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	fxHost.CanQuery = false
+	fxHost.CastShadow = false
+
+	local pl = Instance.new("PointLight")
+	pl.Name = "HoloLight"
+	pl.Color = initAccent
+	pl.Brightness = 1.9
+	pl.Range = 22
+	pl.Parent = fxHost
+
+	local em = Instance.new("ParticleEmitter")
+	em.Name = "HoloSparkles"
+	em.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	em.Color = ColorSequence.new(initAccent, initPrimary)
+	em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(0.3, 0.44), NumberSequenceKeypoint.new(1, 0) })
+	em.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	em.LightEmission = 1
+	em.Rate = 18
+	em.Lifetime = NumberRange.new(1.4, 2.3)
+	em.Speed = NumberRange.new(2.2, 4.2)
+	em.EmissionDirection = Enum.NormalId.Top
+	em.SpreadAngle = Vector2.new(10, 10)
+	em.Parent = fxHost
+
+	-- Clean floating bundle title hovering above the spinning weapons!
+	local titleAnchor = makePart(m, "HoloTitleAnchor", Vector3.new(0.4, 0.4, 0.4), baseCF * CFrame.new(0, 11.4, 0), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	titleAnchor.CanQuery = false
+	titleAnchor.CastShadow = false
+	local bgui = Instance.new("BillboardGui")
+	bgui.Name = "HoloTitleGui"
+	bgui.Size = UDim2.fromScale(15.5, 3.8)
+	bgui.AlwaysOnTop = false
+	bgui.MaxDistance = 220
+	bgui.LightInfluence = 0
+	bgui.Parent = titleAnchor
+	local topTag = Instance.new("TextLabel")
+	topTag.Name = "PackSub"
+	topTag.Size = UDim2.fromScale(1, 0.38)
+	topTag.BackgroundTransparency = 1
+	topTag.Font = UITheme.Fonts.Body
+	topTag.TextScaled = true
+	topTag.TextColor3 = initAccent
+	topTag.TextStrokeColor3 = Color3.fromRGB(16, 12, 24)
+	topTag.TextStrokeTransparency = 0
+	topTag.Text = "แพ็กแนะนำ • กด [E] ดู 3D"
+	topTag.Parent = bgui
+	local mainTag = Instance.new("TextLabel")
+	mainTag.Name = "PackTitle"
+	mainTag.Position = UDim2.fromScale(0, 0.36)
+	mainTag.Size = UDim2.fromScale(1, 0.64)
+	mainTag.BackgroundTransparency = 1
+	mainTag.Font = UITheme.Fonts.Display
+	mainTag.TextScaled = true
+	mainTag.TextColor3 = Color3.fromRGB(255, 232, 138)
+	mainTag.TextStrokeColor3 = Color3.fromRGB(20, 12, 8)
+	mainTag.TextStrokeTransparency = 0
+	mainTag.Text = "ดาราจักรไร้สิ้นสุด • 1,150 C"
+	mainTag.Parent = bgui
+
+	-- Interactive [E] prompt right on the pedestal (client opens SkinShowcaseModal for active rotating pack!)
+	local promptHost = makePart(m, "CenterShowcasePromptAnchor", Vector3.new(1, 1, 1), baseCF * CFrame.new(0, 3.2, 0), initAccent, Enum.Material.SmoothPlastic, Enum.PartType.Block, false, 1)
+	promptHost.CanQuery = false
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "CenterSkinShowcasePrompt"
+	prompt.ObjectText = "แพ็กสกินแนะนำ"
+	prompt.ActionText = "กด [E] ดูสกิน 3D / ซื้อ"
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.MaxActivationDistance = 15
+	prompt.HoldDuration = 0
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = promptHost
+end
+
 function LobbyBuilder.build()
 	-- Rescue any LobbyTemplates folder if user accidentally nested it inside LobbyMap before wiping old copies
 	for _, wsChild in workspace:GetChildren() do
@@ -2855,6 +4000,9 @@ function LobbyBuilder.build()
 	-- Center (North): Main Match Arena Warp Gate (enlarged ~18%!)
 	buildArenaWarpGate(folder, baseOrigin + LobbyConfig.ZONES.Play.Offset)
 
+	-- Dead-Center Plaza: Holographic Rotating Skin Bundle Showcase Pedestal!
+	buildCenterSkinShowcase(folder, baseOrigin + Vector3.new(0, 0, -10))
+
 	-- Right beside Main Gate (shifted further right): Emerald Practice Solo Warp Gate!
 	buildPracticeWarpGate(folder, baseOrigin + LobbyConfig.ZONES.Practice.Offset, -36)
 
@@ -2883,10 +4031,21 @@ function LobbyBuilder.build()
 	if math.abs(wDy) > 0.01 then
 		weaponStall:PivotTo(weaponStall:GetPivot() + Vector3.new(0, wDy, 0))
 	end
-	paintFlatGroundOBB(weaponCF * CFrame.new(-2.6, 0, 3.6), 27.5, 20.5)
-	if zonePads.WeaponShop then
-		paintFlatGroundCircle(zonePads.WeaponShop.Position, 9.2)
-	end
+	paintFlatGroundCircle((weaponCF * CFrame.new(-1.0, 0, 2.8)).Position, 30.5)
+	-- Smooth single flowing fiery Armory War Aura Ring surrounding enlarged Weapon Shop + sandbags + weapons + [E] pad!
+	buildShopAuraRing(
+		weaponStall,
+		"WeaponShopAuraRing",
+		weaponCF * CFrame.new(-1.0, 0.14, 2.8),
+		54.0,
+		ColorSequence.new({
+			ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 62, 42)),
+			ColorSequenceKeypoint.new(0.28, Color3.fromRGB(255, 136, 36)),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 224, 62)),
+			ColorSequenceKeypoint.new(0.80, Color3.fromRGB(255, 98, 42)),
+			ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 62, 42)),
+		})
+	)
 
 	buildChangingRoom(folder, baseOrigin + LobbyConfig.ZONES.Wardrobe.Offset, 108)
 
