@@ -3381,103 +3381,43 @@ local function dropFallenApples(treeWorldPos: Vector3, fallenFolder: Folder, rng
 	return dropped
 end
 
--- Built-in stylized sunlit meadow fallback trees (used ONLY when Workspace.LobbyTemplates is missing or empty!)
-local function buildFallbackTreeTemplates(): { Model }
-	local templates: { Model } = {}
-	local barkDark = Color3.fromRGB(108, 72, 44)
-	local barkWarm = Color3.fromRGB(128, 86, 52)
-
-	-- 1) Rounded Sunlit Oak (multi-puff warm green crown + flared base + branch stubs)
-	local oak = Instance.new("Model")
-	oak.Name = "FallbackOakTree"
-	makePart(oak, "TrunkBase", Vector3.new(2.2, 2.8, 2.8), CFrame.new(0, 1.1, 0) * CFrame.Angles(0, 0, math.rad(90)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, true)
-	local oakTrunk = makePart(oak, "TrunkMain", Vector3.new(8.2, 1.9, 1.9), CFrame.new(0, 4.4, 0) * CFrame.Angles(0, 0, math.rad(90)), barkWarm, Enum.Material.Wood, Enum.PartType.Cylinder, true)
-	oak.PrimaryPart = oakTrunk
-	makePart(oak, "TrunkBranchL", Vector3.new(3.6, 0.95, 0.95), CFrame.new(-1.3, 6.8, 0.3) * CFrame.Angles(0, 0, math.rad(132)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, false)
-	makePart(oak, "TrunkBranchR", Vector3.new(3.2, 0.9, 0.9), CFrame.new(1.2, 7.2, -0.4) * CFrame.Angles(0, math.rad(25), math.rad(48)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, false)
-	makeEllipsoid(oak, "CanopyCore", Vector3.new(9.2, 7.2, 9.0), CFrame.new(0, 11.2, 0), Color3.fromRGB(72, 174, 58), Enum.Material.SmoothPlastic, false)
-	makeEllipsoid(oak, "CanopyLeft", Vector3.new(6.8, 5.8, 6.6), CFrame.new(-3.2, 9.8, 1.4), Color3.fromRGB(62, 158, 52), Enum.Material.SmoothPlastic, false)
-	makeEllipsoid(oak, "CanopyRight", Vector3.new(7.0, 5.8, 6.8), CFrame.new(3.1, 10.2, -1.2), Color3.fromRGB(84, 188, 66), Enum.Material.SmoothPlastic, false)
-	makeEllipsoid(oak, "CanopyBack", Vector3.new(6.4, 5.4, 6.2), CFrame.new(-0.8, 10.0, -3.0), Color3.fromRGB(58, 148, 50), Enum.Material.SmoothPlastic, false)
-	makeEllipsoid(oak, "CanopyCrown", Vector3.new(6.6, 4.8, 6.4), CFrame.new(0.6, 13.6, 0.8), Color3.fromRGB(108, 206, 78), Enum.Material.SmoothPlastic, false)
-	table.insert(templates, oak)
-
-	-- 2) Bright Honey-Lime Meadow Tree (broad cheerful layered canopy)
-	local lime = Instance.new("Model")
-	lime.Name = "FallbackMeadowTree"
-	makePart(lime, "TrunkBase", Vector3.new(2.0, 2.5, 2.5), CFrame.new(0, 1.0, 0) * CFrame.Angles(0, 0, math.rad(90)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, true)
-	local limeTrunk = makePart(lime, "TrunkMain", Vector3.new(7.6, 1.65, 1.65), CFrame.new(0.15, 4.2, 0) * CFrame.Angles(0, 0, math.rad(86)), barkWarm, Enum.Material.Wood, Enum.PartType.Cylinder, true)
-	lime.PrimaryPart = limeTrunk
-	makePart(lime, "TrunkBranch", Vector3.new(3.0, 0.85, 0.85), CFrame.new(1.1, 6.5, 0.6) * CFrame.Angles(0, math.rad(-20), math.rad(52)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, false)
-	makeEllipsoid(lime, "CanopyMain", Vector3.new(8.8, 6.4, 8.4), CFrame.new(0.3, 10.4, 0), Color3.fromRGB(92, 194, 68), Enum.Material.SmoothPlastic, false)
-	makeEllipsoid(lime, "CanopyFront", Vector3.new(6.2, 5.0, 5.8), CFrame.new(-2.4, 9.6, 2.2), Color3.fromRGB(116, 212, 82), Enum.Material.SmoothPlastic, false)
-	makeEllipsoid(lime, "CanopySide", Vector3.new(6.0, 5.2, 5.8), CFrame.new(3.0, 9.8, -1.6), Color3.fromRGB(76, 178, 58), Enum.Material.SmoothPlastic, false)
-	makeEllipsoid(lime, "CanopyTop", Vector3.new(6.0, 4.4, 5.6), CFrame.new(-0.2, 12.8, -0.4), Color3.fromRGB(132, 222, 92), Enum.Material.SmoothPlastic, false)
-	table.insert(templates, lime)
-
-	-- 3) Stylized Cartoon Spruce/Pine (4 overlapping tapered foliage tiers)
-	local pine = Instance.new("Model")
-	pine.Name = "FallbackPineTree"
-	makePart(pine, "TrunkBase", Vector3.new(2.0, 2.4, 2.4), CFrame.new(0, 1.0, 0) * CFrame.Angles(0, 0, math.rad(90)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, true)
-	local pineTrunk = makePart(pine, "TrunkMain", Vector3.new(9.0, 1.65, 1.65), CFrame.new(0, 4.6, 0) * CFrame.Angles(0, 0, math.rad(90)), barkDark, Enum.Material.Wood, Enum.PartType.Cylinder, true)
-	pine.PrimaryPart = pineTrunk
-	local tiers = {
-		{ Y = 6.8, W = 9.4, H = 4.2, Col = Color3.fromRGB(40, 134, 62), Yaw = 0 },
-		{ Y = 9.4, W = 7.6, H = 4.0, Col = Color3.fromRGB(52, 154, 70), Yaw = 28 },
-		{ Y = 11.8, W = 5.6, H = 3.8, Col = Color3.fromRGB(68, 176, 80), Yaw = 56 },
-		{ Y = 14.0, W = 3.6, H = 3.4, Col = Color3.fromRGB(88, 196, 92), Yaw = 14 },
-	}
-	for ti, tr in tiers do
-		makeEllipsoid(pine, "CanopyTier" .. ti, Vector3.new(tr.W, tr.H, tr.W * 0.94), CFrame.new(0, tr.Y, 0) * CFrame.Angles(0, math.rad(tr.Yaw), 0), tr.Col, Enum.Material.SmoothPlastic, false)
-	end
-	makeEllipsoid(pine, "CanopyTip", Vector3.new(1.8, 2.4, 1.8), CFrame.new(0, 16.0, 0), Color3.fromRGB(108, 212, 102), Enum.Material.SmoothPlastic, false)
-	table.insert(templates, pine)
-
-	return templates
-end
-
 local function arrangeTemplateTrees(parent: Instance, baseOrigin: Vector3)
-	local templates: { Instance } = {}
-	local usingFallback = false
 	local tplFolder = getLobbyTemplatesFolder()
-
-	if tplFolder then
-		collectTemplatesRecursive(tplFolder, templates)
-		if #templates > 0 then
-			local healthyTemplates: { Instance } = {}
-			for _, tpl in templates do
-				local ok, reason = isTreeTemplateHealthy(tpl)
-				if ok then
-					table.insert(healthyTemplates, tpl)
-					print(string.format("[BoomSquad] Tree template OK: '%s' (%s)", tpl.Name, reason))
-				else
-					warn(string.format("[BoomSquad] Skipped broken tree template '%s': %s", tpl.Name, reason))
-				end
-			end
-			if #healthyTemplates > 0 then
-				templates = healthyTemplates
-			else
-				warn("[BoomSquad] WARNING: Every tree template failed health check — keeping originals so map isn't empty.")
-			end
-			local templateNames = {}
-			for _, tpl in templates do
-				table.insert(templateNames, tpl.Name)
-			end
-			print(string.format("[BoomSquad] Found %d tree template(s) in %s: %s", #templates, tplFolder:GetFullName(), table.concat(templateNames, ", ")))
-
-			-- During live Play mode, tuck the template folder into ServerStorage so originals don't sit on the map
-			if RunService:IsRunning() and tplFolder.Parent ~= ServerStorage then
-				tplFolder.Parent = ServerStorage
-			end
-		end
+	if not tplFolder then
+		warn("[BoomSquad] LobbyTemplates folder NOT found in Workspace (or ServerStorage/ReplicatedStorage). Put tree Models inside ServerStorage.LobbyTemplates (or Workspace.LobbyTemplates)!")
+		return 0
 	end
 
+	local templates: { Instance } = {}
+	collectTemplatesRecursive(tplFolder, templates)
 	if #templates == 0 then
-		usingFallback = true
-		for _, fb in buildFallbackTreeTemplates() do
-			table.insert(templates, fb)
+		warn(string.format("[BoomSquad] Found folder '%s' but it has 0 Model/BasePart tree templates inside!", tplFolder:GetFullName()))
+		return 0
+	end
+	local healthyTemplates: { Instance } = {}
+	for _, tpl in templates do
+		local ok, reason = isTreeTemplateHealthy(tpl)
+		if ok then
+			table.insert(healthyTemplates, tpl)
+			print(string.format("[BoomSquad] Tree template OK: '%s' (%s)", tpl.Name, reason))
+		else
+			warn(string.format("[BoomSquad] Skipped broken tree template '%s': %s", tpl.Name, reason))
 		end
-		print(string.format("[BoomSquad] LobbyTemplates not found/empty — using %d built-in stylized meadow fallback trees", #templates))
+	end
+	if #healthyTemplates > 0 then
+		templates = healthyTemplates
+	else
+		warn("[BoomSquad] WARNING: Every tree template failed health check — keeping originals so map isn't empty.")
+	end
+	local templateNames = {}
+	for _, tpl in templates do
+		table.insert(templateNames, tpl.Name)
+	end
+	print(string.format("[BoomSquad] Found %d tree template(s) in %s: %s", #templates, tplFolder:GetFullName(), table.concat(templateNames, ", ")))
+
+	-- During live Play mode, tuck the template folder into ServerStorage so originals don't sit on the map
+	if RunService:IsRunning() and tplFolder.Parent ~= ServerStorage then
+		tplFolder.Parent = ServerStorage
 	end
 
 	local treeGroup = Instance.new("Folder")
@@ -3537,11 +3477,6 @@ local function arrangeTemplateTrees(parent: Instance, baseOrigin: Vector3)
 					totalFallen += dropFallenApples(worldPos, fallenFolder, rng)
 				end
 			end
-		end
-	end
-	if usingFallback then
-		for _, fb in templates do
-			fb:Destroy()
 		end
 	end
 	if totalApples > 0 then
