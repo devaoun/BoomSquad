@@ -200,66 +200,130 @@ function SkinShowcaseModal.create(opts: InitOptions)
 	scDragHint.Parent = scStageWrap
 	UITheme.addCorner(scDragHint, UITheme.Radii.Pill)
 
-	-- Scrollable ALL-30 Weapon Selector Bar (shown in weapon inspect mode!)
-	local scWeaponScroll = Instance.new("ScrollingFrame")
-	scWeaponScroll.Name = "AllWeaponsScroll"
-	scWeaponScroll.AnchorPoint = Vector2.new(0.5, 1)
-	scWeaponScroll.Position = UDim2.new(0.5, 0, 1, -6)
-	scWeaponScroll.Size = UDim2.new(1, -14, 0, 34)
-	scWeaponScroll.BackgroundColor3 = Color3.fromRGB(12, 16, 28)
-	scWeaponScroll.BackgroundTransparency = 0.2
-	scWeaponScroll.BorderSizePixel = 0
-	scWeaponScroll.ScrollBarThickness = 4
-	scWeaponScroll.ScrollingDirection = Enum.ScrollingDirection.X
-	scWeaponScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
-	scWeaponScroll.CanvasSize = UDim2.fromOffset(0, 0)
-	scWeaponScroll.Visible = false
-	scWeaponScroll.ZIndex = 63
-	scWeaponScroll.Parent = scStageWrap
-	UITheme.addCorner(scWeaponScroll, UDim.new(0, 6))
+	-- Grouped F1-F6 Weapon Picker (2 crisp rows matching ArsenalPanel: 6 color-coded group tabs + 5 items!)
+	local scWeaponPicker = Instance.new("Frame")
+	scWeaponPicker.Name = "GroupedWeaponPicker"
+	scWeaponPicker.AnchorPoint = Vector2.new(0.5, 1)
+	scWeaponPicker.Position = UDim2.new(0.5, 0, 1, -6)
+	scWeaponPicker.Size = UDim2.new(1, -12, 0, 62)
+	scWeaponPicker.BackgroundColor3 = Color3.fromRGB(12, 16, 28)
+	scWeaponPicker.BackgroundTransparency = 0.12
+	scWeaponPicker.BorderSizePixel = 0
+	scWeaponPicker.Visible = false
+	scWeaponPicker.ZIndex = 63
+	scWeaponPicker.Parent = scStageWrap
+	UITheme.addCorner(scWeaponPicker, UDim.new(0, 8))
+	UITheme.addStroke(scWeaponPicker, Color3.fromRGB(64, 78, 108), 1.2, 0.35)
 
-	local scChipPad = Instance.new("UIPadding")
-	scChipPad.PaddingLeft = UDim.new(0, 6)
-	scChipPad.PaddingRight = UDim.new(0, 6)
-	scChipPad.PaddingTop = UDim.new(0, 4)
-	scChipPad.Parent = scWeaponScroll
+	local scGroupRow = Instance.new("Frame")
+	scGroupRow.Name = "GroupTabsRow"
+	scGroupRow.Position = UDim2.fromOffset(5, 5)
+	scGroupRow.Size = UDim2.new(1, -10, 0, 24)
+	scGroupRow.BackgroundTransparency = 1
+	scGroupRow.ZIndex = 64
+	scGroupRow.Parent = scWeaponPicker
 
-	local scChipLayout = Instance.new("UIListLayout")
-	scChipLayout.FillDirection = Enum.FillDirection.Horizontal
-	scChipLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	scChipLayout.Padding = UDim.new(0, 5)
-	scChipLayout.Parent = scWeaponScroll
+	local scGroupLayout = Instance.new("UIListLayout")
+	scGroupLayout.FillDirection = Enum.FillDirection.Horizontal
+	scGroupLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	scGroupLayout.Padding = UDim.new(0, 4)
+	scGroupLayout.Parent = scGroupRow
+
+	local scItemsRow = Instance.new("Frame")
+	scItemsRow.Name = "GroupItemsRow"
+	scItemsRow.Position = UDim2.fromOffset(5, 33)
+	scItemsRow.Size = UDim2.new(1, -10, 0, 24)
+	scItemsRow.BackgroundTransparency = 1
+	scItemsRow.ZIndex = 64
+	scItemsRow.Parent = scWeaponPicker
+
+	local scItemsLayout = Instance.new("UIListLayout")
+	scItemsLayout.FillDirection = Enum.FillDirection.Horizontal
+	scItemsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	scItemsLayout.Padding = UDim.new(0, 4)
+	scItemsLayout.Parent = scItemsRow
+
+	local groupColors: { [string]: Color3 } = {
+		F1 = Color3.fromRGB(238, 118, 42),
+		F2 = Color3.fromRGB(76, 178, 72),
+		F3 = Color3.fromRGB(224, 162, 42),
+		F4 = Color3.fromRGB(232, 92, 152),
+		F5 = Color3.fromRGB(224, 68, 56),
+		F6 = Color3.fromRGB(58, 178, 214),
+	}
 
 	local scInspectWeapon = "Bazooka"
-	local scWeaponChipBtns: { [string]: TextButton } = {}
-	local wOrder = 0
+	local scInspectGroup = "F1"
+	local scGroupTabBtns: { [string]: TextButton } = {}
+	local activeTierColor = Color3.fromRGB(250, 214, 88)
 	local runScene: () -> ()
-	for _, cat in UITheme.ArsenalCategories do
-		for _, item in cat.Items do
-			wOrder += 1
-			local cb = Instance.new("TextButton")
-			cb.Name = "Chip_" .. item.Id
-			cb.LayoutOrder = wOrder
-			cb.Size = UDim2.fromOffset(0, 24)
-			cb.AutomaticSize = Enum.AutomaticSize.X
-			cb.BackgroundColor3 = Color3.fromRGB(28, 36, 54)
-			cb.Font = UITheme.Fonts.Display
-			cb.TextSize = 12
-			cb.TextColor3 = UITheme.Colors.TextPrimary
-			cb.Text = item.Label
-			cb.ZIndex = 64
-			cb.Parent = scWeaponScroll
-			UITheme.addCorner(cb, UDim.new(0, 6))
-			local pad = Instance.new("UIPadding")
-			pad.PaddingLeft = UDim.new(0, 10)
-			pad.PaddingRight = UDim.new(0, 10)
-			pad.Parent = cb
-			scWeaponChipBtns[item.Id] = cb
-			cb.Activated:Connect(function()
+
+	local function refreshGroupedPicker()
+		local selCat = nil
+		for _, cat in UITheme.ArsenalCategories do
+			local gCol = groupColors[cat.Key] or activeTierColor
+			local gb = scGroupTabBtns[cat.Key]
+			local isActive = (cat.Key == scInspectGroup)
+			if gb then
+				gb.BackgroundColor3 = if isActive then gCol else Color3.fromRGB(26, 33, 48)
+				gb.TextColor3 = if isActive then Color3.fromRGB(16, 20, 28) else gCol:Lerp(Color3.new(1, 1, 1), 0.35)
+			end
+			if isActive then
+				selCat = cat
+			end
+		end
+
+		for _, c in scItemsRow:GetChildren() do
+			if c:IsA("GuiObject") then c:Destroy() end
+		end
+		if not selCat then return end
+		local gCol = groupColors[selCat.Key] or activeTierColor
+		local count = math.max(1, #selCat.Items)
+		for idx, item in selCat.Items do
+			local isSel = (item.Id == scInspectWeapon)
+			local ib = Instance.new("TextButton")
+			ib.Name = "Weapon_" .. item.Id
+			ib.LayoutOrder = idx
+			ib.Size = UDim2.new(1 / count, -4, 1, 0)
+			ib.BackgroundColor3 = if isSel then activeTierColor else Color3.fromRGB(28, 36, 54)
+			ib.Font = UITheme.Fonts.Display
+			ib.TextSize = 11
+			ib.TextTruncate = Enum.TextTruncate.AtEnd
+			ib.TextColor3 = if isSel then Color3.fromRGB(16, 20, 28) else UITheme.Colors.TextPrimary
+			ib.Text = item.Label
+			ib.ZIndex = 65
+			ib.Parent = scItemsRow
+			UITheme.addCorner(ib, UDim.new(0, 5))
+			UITheme.addStroke(ib, if isSel then activeTierColor else gCol, if isSel then 1.6 else 1.0, if isSel then 0.05 else 0.55)
+			ib.Activated:Connect(function()
 				scInspectWeapon = item.Id
 				if runScene then runScene() end
 			end)
 		end
+	end
+
+	local catCount = math.max(1, #UITheme.ArsenalCategories)
+	for catIdx, cat in UITheme.ArsenalCategories do
+		local gCol = groupColors[cat.Key] or activeTierColor
+		local gb = Instance.new("TextButton")
+		gb.Name = "GroupTab_" .. cat.Key
+		gb.LayoutOrder = catIdx
+		gb.Size = UDim2.new(1 / catCount, -4, 1, 0)
+		gb.BackgroundColor3 = Color3.fromRGB(26, 33, 48)
+		gb.Font = UITheme.Fonts.Display
+		gb.TextSize = 11
+		gb.TextTruncate = Enum.TextTruncate.AtEnd
+		gb.TextColor3 = gCol:Lerp(Color3.new(1, 1, 1), 0.35)
+		gb.Text = cat.Key .. " " .. cat.Title
+		gb.ZIndex = 65
+		gb.Parent = scGroupRow
+		UITheme.addCorner(gb, UDim.new(0, 5))
+		UITheme.addStroke(gb, gCol, 1.0, 0.45)
+		scGroupTabBtns[cat.Key] = gb
+		gb.Activated:Connect(function()
+			scInspectGroup = cat.Key
+			refreshGroupedPicker()
+		end)
 	end
 
 	-- Bottom Stage Controls
@@ -447,7 +511,7 @@ function SkinShowcaseModal.create(opts: InitOptions)
 	-- Orbit camera state (ZERO auto-spin — updates ONLY while dragging or zooming!)
 	local showcaseOpen = false
 	local showcaseMode = "finisher"
-	local showcaseItemId = "w_champ_gold"
+	local showcaseItemId = "xmas_northstar"
 	local showcaseRunToken = 0
 
 	local orbitTarget = Vector3.new(0, 4.0, 0)
@@ -570,6 +634,34 @@ function SkinShowcaseModal.create(opts: InitOptions)
 		local myTok = showcaseRunToken
 		clearWorld()
 
+		-- Gate 3D Showcase behind asset readiness with crisp shimmer skeleton overlay!
+		local LoadingSkeleton = require(Shared:WaitForChild("LoadingSkeleton"))
+		if not LoadingSkeleton.areAssetsReady() then
+			local oldSk = scViewport:FindFirstChild("TileSkeletonOverlay")
+			if oldSk then oldSk:Destroy() end
+			local skOv = LoadingSkeleton.addTileOverlay(scViewport, 10)
+			scDescBox.Text = "กำลังโหลดโมเดล 3D และลวดลายสกิน..."
+			local c1, c2
+			local function check()
+				if showcaseRunToken ~= myTok or not showcaseOpen then
+					if c1 then c1:Disconnect() end
+					if c2 then c2:Disconnect() end
+					return
+				end
+				if LoadingSkeleton.areAssetsReady() then
+					if c1 then c1:Disconnect() end
+					if c2 then c2:Disconnect() end
+					LoadingSkeleton.clearTileOverlay(skOv)
+					runScene()
+				end
+			end
+			c1 = ReplicatedStorage:GetAttributeChangedSignal("WeaponMeshesReady"):Connect(check)
+			c2 = ReplicatedStorage:GetAttributeChangedSignal("SkinMeshesReady"):Connect(check)
+			return
+		end
+		local oldSk = scViewport:FindFirstChild("TileSkeletonOverlay")
+		if oldSk then oldSk:Destroy() end
+
 		local list = getCatalogForMode(showcaseMode)
 		local item = LobbyConfig.findById(list, showcaseItemId) or list[1]
 		showcaseItemId = item.Id
@@ -591,11 +683,11 @@ function SkinShowcaseModal.create(opts: InitOptions)
 			mb.BackgroundColor3 = if mId == showcaseMode then tier.Color else Color3.fromRGB(28, 36, 54)
 			mb.TextColor3 = if mId == showcaseMode then Color3.fromRGB(16, 20, 30) else UITheme.Colors.TextPrimary
 		end
-		scWeaponScroll.Visible = (showcaseMode == "weapon")
-		scDragHint.Position = UDim2.new(0.5, 0, 1, if showcaseMode == "weapon" then -44 else -8)
-		for wId, cb in scWeaponChipBtns do
-			cb.BackgroundColor3 = if wId == scInspectWeapon then tier.Color else Color3.fromRGB(28, 36, 54)
-			cb.TextColor3 = if wId == scInspectWeapon then Color3.fromRGB(16, 20, 30) else UITheme.Colors.TextPrimary
+		activeTierColor = tier.Color
+		scWeaponPicker.Visible = (showcaseMode == "weapon")
+		scDragHint.Position = UDim2.new(0.5, 0, 1, if showcaseMode == "weapon" then -74 else -8)
+		if showcaseMode == "weapon" then
+			refreshGroupedPicker()
 		end
 
 		for _, c in scLevelHolder:GetChildren() do
@@ -689,25 +781,18 @@ function SkinShowcaseModal.create(opts: InitOptions)
 				if not showcaseOpen or showcaseRunToken ~= myTok then return end
 				FinisherEffects.playWeaponFinisher(scWorld, Vector3.new(0, 0.65, 0), item.Id, {
 					scale = 0.72,
+					victimModel = dummy,
 					isCancelled = function() return (not showcaseOpen) or (showcaseRunToken ~= myTok) end,
 					onImpact = function(flashCol)
 						scViewport.LightColor = flashCol
-						task.delay(0.18, function()
+						task.delay(0.22, function()
 							if showcaseRunToken == myTok then
 								scViewport.LightColor = Color3.fromRGB(255, 248, 232)
 							end
 						end)
 					end,
 				})
-				for _, dPart in dummy:GetChildren() do
-					if dPart:IsA("BasePart") then
-						TweenService:Create(dPart, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-							Position = dPart.Position + Vector3.new((math.random() - 0.5) * 4, 10, 0),
-							Transparency = 1,
-						}):Play()
-					end
-				end
-				task.delay(1.35, function()
+				task.delay(3.4, function()
 					if not showcaseOpen or showcaseRunToken ~= myTok then return end
 					if dummy.Parent then dummy:Destroy() end
 					local gId = tostring(player:GetAttribute("EquippedGravestoneSkin") or "grave_classic")
@@ -764,10 +849,10 @@ function SkinShowcaseModal.create(opts: InitOptions)
 		else
 			local meta = WeaponModels.PreviewMeta[scInspectWeapon] or WeaponModels.PreviewMeta.Bazooka
 			scCamera.FieldOfView = 32
-			orbitTarget = Vector3.new(0, 3.2, 0)
+			orbitTarget = Vector3.new(0, 2.5, 0)
 			orbitYaw = math.rad(-26)
 			orbitPitch = math.rad(14)
-			orbitDist = math.max(9.5, meta.dist + 4.8)
+			orbitDist = math.max(10.5, meta.dist + 5.6)
 			applyOrbitCamera()
 			scStageBanner.Text = "ส่องอาวุธ 3D · " .. item.Name
 			scStageBanner.TextColor3 = tier.Color
@@ -798,7 +883,7 @@ function SkinShowcaseModal.create(opts: InitOptions)
 		elseif mode == "gravestone" then
 			showcaseItemId = tostring(player:GetAttribute("EquippedGravestoneSkin") or "grave_classic")
 		else
-			showcaseItemId = tostring(player:GetAttribute("EquippedWeaponSkin") or "w_champ_gold")
+			showcaseItemId = tostring(player:GetAttribute("EquippedWeaponSkin") or "xmas_northstar")
 		end
 		if not showcaseOpen then
 			showcaseOpen = true

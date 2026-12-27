@@ -5,6 +5,13 @@
     "Workspace": {
       "$properties": {
         "FilteringEnabled": true
+      },
+      "Terrain": {
+        "$className": "Terrain",
+        "$properties": {
+          "Decoration": true,
+          "GrassLength": 0.7
+        }
       }
     },
     "ReplicatedStorage": {

@@ -32,6 +32,7 @@ end
 local fireRemote = ensureRemote(Config.REMOTE_FIRE)
 local selectWeaponRemote = ensureRemote(Config.REMOTE_SELECT_WEAPON)
 local resetRemote = ensureRemote(Config.REMOTE_RESET)
+local setWindRemote = ensureRemote(Config.REMOTE_SET_WIND)
 local explosionFXRemote = ensureRemote(Config.REMOTE_EXPLOSION_FX)
 local feedbackFXRemote = ensureRemote(Config.REMOTE_FEEDBACK_FX)
 local rocketStateRemote = ensureRemote(Config.REMOTE_ROCKET_STATE)
@@ -89,7 +90,7 @@ spawnRayParams.FilterType = Enum.RaycastFilterType.Include
 spawnRayParams.FilterDescendantsInstances = { TerrainService.getIslandFolder() }
 spawnRayParams.IgnoreWater = true
 
-local spawnXs = { -48, 48, -28, 28, 0 }
+local spawnXs = { -44, 44, -84, 84, 14 }
 local nextSpawnIndex = 1
 
 local function getSpawnPosition(): Vector3
@@ -574,4 +575,32 @@ resetRemote.OnServerEvent:Connect(function(_player)
 			end)
 		end
 	end
+end)
+
+-- Practice room manual wind control (server-validated integer level -4..+4 or "random")
+local lastWindSetByUser: { [number]: number } = {}
+setWindRemote.OnServerEvent:Connect(function(player, targetLevel)
+	if not Config.WIND.ALLOW_PRACTICE_CONTROL or not Config.WIND.ENABLED then
+		return
+	end
+	local now = os.clock()
+	if now - (lastWindSetByUser[player.UserId] or 0) < 0.06 then
+		return
+	end
+	lastWindSetByUser[player.UserId] = now
+
+	if targetLevel == "random" then
+		local lvl = math.random(-4, 4)
+		local sign = if lvl < 0 then -1 elseif lvl > 0 then 1 else 0
+		local mag = Config.WIND.LEVEL_ACCELS[math.abs(lvl)] or 0
+		ReplicatedStorage:SetAttribute("Wind", sign * mag)
+		return
+	end
+	if typeof(targetLevel) ~= "number" or targetLevel ~= targetLevel then
+		return
+	end
+	local lvl = math.clamp(math.floor(targetLevel + 0.5), -4, 4)
+	local sign = if lvl < 0 then -1 elseif lvl > 0 then 1 else 0
+	local mag = Config.WIND.LEVEL_ACCELS[math.abs(lvl)] or 0
+	ReplicatedStorage:SetAttribute("Wind", sign * mag)
 end)

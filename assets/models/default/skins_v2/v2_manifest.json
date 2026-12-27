@@ -1,0 +1,98 @@
+{
+  "deep_kraken": {
+    "Kraken_Bazooka": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\deep_kraken\\Kraken_Bazooka.glb",
+    "Kraken_Grenade": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\deep_kraken\\Kraken_Grenade.glb",
+    "Kraken_Bat": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\deep_kraken\\Kraken_Bat.glb",
+    "Kraken_AirDrop": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\deep_kraken\\Kraken_AirDrop.glb",
+    "Kraken_Rocket": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\deep_kraken\\Kraken_Rocket.glb",
+    "Kraken_Accent": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\deep_kraken\\Kraken_Accent.glb",
+    "Kraken_Grave": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\deep_kraken\\Kraken_Grave.glb",
+    "Kraken_Fin_Tentacle": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\deep_kraken\\Kraken_Fin_Tentacle.glb",
+    "Kraken_Fin_Anchor": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\deep_kraken\\Kraken_Fin_Anchor.glb",
+    "Kraken_Fin_Chest": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\deep_kraken\\Kraken_Fin_Chest.glb"
+  },
+  "candy_pop": {
+    "Candy_Bazooka": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\candy_pop\\Candy_Bazooka.glb",
+    "Candy_Grenade": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\candy_pop\\Candy_Grenade.glb",
+    "Candy_Bat": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\candy_pop\\Candy_Bat.glb",
+    "Candy_AirDrop": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\candy_pop\\Candy_AirDrop.glb",
+    "Candy_Rocket": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\candy_pop\\Candy_Rocket.glb",
+    "Candy_Accent": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\candy_pop\\Candy_Accent.glb",
+    "Candy_Grave": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\candy_pop\\Candy_Grave.glb",
+    "Candy_Fin_CupcakeBase": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\candy_pop\\Candy_Fin_CupcakeBase.glb",
+    "Candy_Fin_CupcakeTop": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\candy_pop\\Candy_Fin_CupcakeTop.glb",
+    "Candy_Fin_Whisk": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\candy_pop\\Candy_Fin_Whisk.glb"
+  },
+  "dino_fossil": {
+    "Dino_Bazooka": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\dino_fossil\\Dino_Bazooka.glb",
+    "Dino_Grenade": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\dino_fossil\\Dino_Grenade.glb",
+    "Dino_Bat": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\dino_fossil\\Dino_Bat.glb",
+    "Dino_AirDrop": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\dino_fossil\\Dino_AirDrop.glb",
+    "Dino_Rocket": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\dino_fossil\\Dino_Rocket.glb",
+    "Dino_Accent": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\dino_fossil\\Dino_Accent.glb",
+    "Dino_Grave": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\dino_fossil\\Dino_Grave.glb",
+    "Dino_Fin_Skull": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\dino_fossil\\Dino_Fin_Skull.glb",
+    "Dino_Fin_Ribcage": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\dino_fossil\\Dino_Fin_Ribcage.glb",
+    "Dino_Fin_Meteor": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\dino_fossil\\Dino_Fin_Meteor.glb"
+  },
+  "kitsune_shrine": {
+    "Kitsune_Bazooka": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\kitsune_shrine\\Kitsune_Bazooka.glb",
+    "Kitsune_Grenade": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\kitsune_shrine\\Kitsune_Grenade.glb",
+    "Kitsune_Bat": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\kitsune_shrine\\Kitsune_Bat.glb",
+    "Kitsune_AirDrop": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\kitsune_shrine\\Kitsune_AirDrop.glb",
+    "Kitsune_Rocket": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\kitsune_shrine\\Kitsune_Rocket.glb",
+    "Kitsune_Accent": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\kitsune_shrine\\Kitsune_Accent.glb",
+    "Kitsune_Grave": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\kitsune_shrine\\Kitsune_Grave.glb",
+    "Kitsune_Fin_Torii": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\kitsune_shrine\\Kitsune_Fin_Torii.glb",
+    "Kitsune_Fin_Mask": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\kitsune_shrine\\Kitsune_Fin_Mask.glb",
+    "Kitsune_Fin_Lantern": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\kitsune_shrine\\Kitsune_Fin_Lantern.glb"
+  },
+  "steam_clockwork": {
+    "Steam_Bazooka": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\steam_clockwork\\Steam_Bazooka.glb",
+    "Steam_Grenade": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\steam_clockwork\\Steam_Grenade.glb",
+    "Steam_Bat": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\steam_clockwork\\Steam_Bat.glb",
+    "Steam_AirDrop": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\steam_clockwork\\Steam_AirDrop.glb",
+    "Steam_Rocket": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\steam_clockwork\\Steam_Rocket.glb",
+    "Steam_Accent": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\steam_clockwork\\Steam_Accent.glb",
+    "Steam_Grave": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\steam_clockwork\\Steam_Grave.glb",
+    "Steam_Fin_ClockFace": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\steam_clockwork\\Steam_Fin_ClockFace.glb",
+    "Steam_Fin_Bell": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\steam_clockwork\\Steam_Fin_Bell.glb",
+    "Steam_Fin_Gear": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\steam_clockwork\\Steam_Fin_Gear.glb"
+  },
+  "cyber_arcade": {
+    "Arcade_Bazooka": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cyber_arcade\\Arcade_Bazooka.glb",
+    "Arcade_Grenade": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cyber_arcade\\Arcade_Grenade.glb",
+    "Arcade_Bat": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cyber_arcade\\Arcade_Bat.glb",
+    "Arcade_AirDrop": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cyber_arcade\\Arcade_AirDrop.glb",
+    "Arcade_Rocket": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cyber_arcade\\Arcade_Rocket.glb",
+    "Arcade_Accent": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cyber_arcade\\Arcade_Accent.glb",
+    "Arcade_Grave": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cyber_arcade\\Arcade_Grave.glb",
+    "Arcade_Fin_Cabinet": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cyber_arcade\\Arcade_Fin_Cabinet.glb",
+    "Arcade_Fin_Coin": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cyber_arcade\\Arcade_Fin_Coin.glb",
+    "Arcade_Fin_Voxel": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cyber_arcade\\Arcade_Fin_Voxel.glb"
+  },
+  "pharaoh_dune": {
+    "Pharaoh_Bazooka": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\pharaoh_dune\\Pharaoh_Bazooka.glb",
+    "Pharaoh_Grenade": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\pharaoh_dune\\Pharaoh_Grenade.glb",
+    "Pharaoh_Bat": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\pharaoh_dune\\Pharaoh_Bat.glb",
+    "Pharaoh_AirDrop": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\pharaoh_dune\\Pharaoh_AirDrop.glb",
+    "Pharaoh_Rocket": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\pharaoh_dune\\Pharaoh_Rocket.glb",
+    "Pharaoh_Accent": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\pharaoh_dune\\Pharaoh_Accent.glb",
+    "Pharaoh_Grave": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\pharaoh_dune\\Pharaoh_Grave.glb",
+    "Pharaoh_Fin_Pyramid": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\pharaoh_dune\\Pharaoh_Fin_Pyramid.glb",
+    "Pharaoh_Fin_Sarcophagus": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\pharaoh_dune\\Pharaoh_Fin_Sarcophagus.glb",
+    "Pharaoh_Fin_Scarab": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\pharaoh_dune\\Pharaoh_Fin_Scarab.glb"
+  },
+  "cosmic_mecha": {
+    "Cosmic_Bazooka": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cosmic_mecha\\Cosmic_Bazooka.glb",
+    "Cosmic_Grenade": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cosmic_mecha\\Cosmic_Grenade.glb",
+    "Cosmic_Bat": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cosmic_mecha\\Cosmic_Bat.glb",
+    "Cosmic_AirDrop": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cosmic_mecha\\Cosmic_AirDrop.glb",
+    "Cosmic_Rocket": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cosmic_mecha\\Cosmic_Rocket.glb",
+    "Cosmic_Accent": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cosmic_mecha\\Cosmic_Accent.glb",
+    "Cosmic_Grave": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cosmic_mecha\\Cosmic_Grave.glb",
+    "Cosmic_Fin_Satellite": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cosmic_mecha\\Cosmic_Fin_Satellite.glb",
+    "Cosmic_Fin_Planet": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cosmic_mecha\\Cosmic_Fin_Planet.glb",
+    "Cosmic_Fin_Ring": "c:\\Users\\MyPC\\Desktop\\Developer\\RobloxBoomSquad\\assets\\models\\default\\skins_v2\\cosmic_mecha\\Cosmic_Fin_Ring.glb"
+  }
+}

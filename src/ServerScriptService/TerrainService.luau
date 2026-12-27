@@ -3,8 +3,10 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local WeaponMeshData = require(ReplicatedStorage.Shared.WeaponMeshData)
 
 local TerrainService = {}
+local envUpgradeHooked = false
 
 local terrain = workspace.Terrain
 local islandFolder: Folder? = nil
@@ -101,10 +103,21 @@ local function makeEllipsePart(parent: Instance, size: Vector3, pos: Vector3, co
 end
 
 local function buildCartoonCloud(parent: Instance, center: Vector3, scale: number, driftFactor: number)
-	local cloud = Instance.new("Model")
-	cloud.Name = "Cloud"
-	cloud:SetAttribute("DriftFactor", driftFactor)
-	cloud.Parent = parent
+	local cloud, _ = WeaponMeshData.cloneAsset("Env_Cloud", nil, 5.2 * scale, true, false)
+	if cloud then
+		cloud.Name = "Cloud"
+		cloud:SetAttribute("DriftFactor", driftFactor)
+		for _, d in cloud:GetDescendants() do
+			if d:IsA("BasePart") then d.CastShadow = false end
+		end
+		cloud:PivotTo(CFrame.new(center))
+		cloud.Parent = parent
+		return
+	end
+	local cloudM = Instance.new("Model")
+	cloudM.Name = "Cloud"
+	cloudM:SetAttribute("DriftFactor", driftFactor)
+	cloudM.Parent = parent
 
 	local col = Color3.fromRGB(250, 252, 255)
 	local shade = Color3.fromRGB(214, 232, 248)
@@ -117,7 +130,7 @@ local function buildCartoonCloud(parent: Instance, center: Vector3, scale: numbe
 		{ Vector3.new(0, -2.1 * scale, 0.2), Vector3.new(21, 3.2, 5.8) * scale, shade },
 	}
 	for _, info in puffs do
-		makeEllipsePart(cloud, info[2], center + info[1], info[3], Enum.Material.SmoothPlastic)
+		makeEllipsePart(cloudM, info[2], center + info[1], info[3], Enum.Material.SmoothPlastic)
 	end
 end
 
@@ -159,28 +172,45 @@ local function buildBackdrop()
 	local midGrass = Color3.fromRGB(108, 174, 152)
 
 	local farIslands = {
-		{ Vector3.new(-155, -24, -150), Vector3.new(110, 42, 18), farColor, false },
-		{ Vector3.new(-35, -26, -172), Vector3.new(140, 50, 18), farColor, false },
-		{ Vector3.new(120, -22, -154), Vector3.new(125, 52, 18), farColor, false },
-		{ Vector3.new(-188, -22, -108), Vector3.new(72, 34, 16), midColor, true },
-		{ Vector3.new(175, -22, -108), Vector3.new(78, 38, 16), midColor, true },
-		{ Vector3.new(5, -26, -110), Vector3.new(90, 30, 16), midColor, true },
+		{ Vector3.new(-245, -24, -155), Vector3.new(125, 46, 18), farColor, false },
+		{ Vector3.new(-105, -26, -176), Vector3.new(145, 52, 18), farColor, false },
+		{ Vector3.new(35, -25, -170), Vector3.new(140, 48, 18), farColor, false },
+		{ Vector3.new(195, -22, -156), Vector3.new(135, 54, 18), farColor, false },
+		{ Vector3.new(-250, -22, -110), Vector3.new(82, 36, 16), midColor, true },
+		{ Vector3.new(240, -22, -110), Vector3.new(84, 38, 16), midColor, true },
+		{ Vector3.new(-18, -26, -112), Vector3.new(96, 32, 16), midColor, true },
 	}
-	for _, info in farIslands do
+	for idx, info in farIslands do
 		local p, s, c = info[1], info[2], info[3]
-		makeEllipsePart(folder, s, p, c, Enum.Material.Fabric)
-		if info[4] then
-			makeEllipsePart(folder, Vector3.new(s.X * 0.72, 6, s.Z * 0.9), p + Vector3.new(0, s.Y * 0.36, 0), midGrass, Enum.Material.Fabric)
+		local meshScale = math.max(10, s.X / 5.2)
+		local islMesh = WeaponMeshData.cloneAsset("Env_FarIsland", nil, meshScale, true, false)
+		if islMesh then
+			islMesh.Name = "FarIsland_" .. idx
+			for _, d in islMesh:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.CastShadow = false
+					if d.Name:find("_Primary") then d.Color = c end
+				end
+			end
+			islMesh:PivotTo(CFrame.new(p + Vector3.new(0, 12, 0)) * CFrame.Angles(0, math.rad((idx % 2 == 0) and 180 or 0), 0))
+			islMesh.Parent = folder
+		else
+			makeEllipsePart(folder, s, p, c, Enum.Material.Fabric)
+			if info[4] then
+				makeEllipsePart(folder, Vector3.new(s.X * 0.72, 6, s.Z * 0.9), p + Vector3.new(0, s.Y * 0.36, 0), midGrass, Enum.Material.Fabric)
+			end
 		end
 	end
 
 	local cloudSpots = {
-		{ Vector3.new(-125, 48, -90), 1.4, 1.3 },
-		{ Vector3.new(-42, 64, -120), 1.7, 0.75 },
-		{ Vector3.new(56, 54, -92), 1.45, 1.2 },
-		{ Vector3.new(138, 42, -112), 1.25, 0.9 },
-		{ Vector3.new(-86, 28, -135), 1.05, 0.6 },
-		{ Vector3.new(94, 24, -126), 1.15, 0.7 },
+		{ Vector3.new(-205, 48, -94), 1.45, 1.25 },
+		{ Vector3.new(-118, 66, -122), 1.75, 0.72 },
+		{ Vector3.new(-28, 56, -92), 1.4, 1.15 },
+		{ Vector3.new(64, 68, -118), 1.65, 0.8 },
+		{ Vector3.new(152, 46, -96), 1.35, 1.1 },
+		{ Vector3.new(212, 36, -118), 1.25, 0.88 },
+		{ Vector3.new(-158, 28, -138), 1.1, 0.58 },
+		{ Vector3.new(108, 24, -130), 1.15, 0.68 },
 	}
 	for _, info in cloudSpots do
 		buildCartoonCloud(folder, info[1], info[2], info[3])
@@ -200,20 +230,22 @@ local function buildOcean()
 	)
 end
 
--- Smooth side-view terrain profile inspired by classic cartoon artillery dioramas
+-- Smooth wide side-view terrain profile inspired by classic cartoon artillery dioramas (240 studs!)
 local function islandTopY(x: number): number
 	local base = 10
-	local leftHill = 10 * math.exp(-((x + 48) / 22) ^ 2)
-	local rightCliff = 13 * math.exp(-((x - 48) / 20) ^ 2)
-	local midBump = 7 * math.exp(-((x - 0) / 14) ^ 2)
-	local ripple = math.sin(x * 0.14) * 2.2 + math.cos(x * 0.08) * 1.6
-	return base + leftHill + rightCliff + midBump + ripple
+	local leftPeak = 13 * math.exp(-((x + 92) / 22) ^ 2)
+	local midLeft = 7 * math.exp(-((x + 38) / 18) ^ 2)
+	local centerPlateau = 8 * math.exp(-((x - 0) / 16) ^ 2)
+	local midRight = 6.5 * math.exp(-((x - 44) / 18) ^ 2)
+	local rightPeak = 15 * math.exp(-((x - 94) / 22) ^ 2)
+	local ripple = math.sin(x * 0.12) * 2.0 + math.cos(x * 0.07) * 1.5
+	return base + leftPeak + midLeft + centerPlateau + midRight + rightPeak + ripple
 end
 
 local function islandBottomY(x: number): number
-	local edgeT = math.clamp(math.abs(x) / 72, 0, 1)
-	local curve = -18 + (edgeT ^ 2.1) * 24
-	local stalactites = math.sin(x * 0.28) * 3.2 - math.abs(math.cos(x * 0.19)) * 2.4
+	local edgeT = math.clamp(math.abs(x) / 120, 0, 1)
+	local curve = -20 + (edgeT ^ 2.2) * 25
+	local stalactites = math.sin(x * 0.22) * 3.0 - math.abs(math.cos(x * 0.15)) * 2.2
 	return curve + stalactites
 end
 
@@ -313,8 +345,11 @@ local function buildIslandGeometry()
 	local dirtCol = Color3.fromRGB(162, 126, 78)   -- Rich warm painted earth
 	local grassCol = Color3.fromRGB(82, 186, 68)   -- Vivid readable green grass lip
 
-	-- 6 vertical slices so every CSG crater subtraction is ultra-fast (~8-15 ms)!
-	local sliceBounds = { { -72, -48 }, { -48, -24 }, { -24, 0 }, { 0, 24 }, { 24, 48 }, { 48, 72 } }
+	-- 10 vertical slices (240 studs wide!) so every CSG crater subtraction stays ultra-fast (~8-15 ms)!
+	local sliceBounds = {
+		{ -120, -96 }, { -96, -72 }, { -72, -48 }, { -48, -24 }, { -24, 0 },
+		{ 0, 24 }, { 24, 48 }, { 48, 72 }, { 72, 96 }, { 96, 120 },
+	}
 	local stepX = 6
 
 	for sIdx, bounds in sliceBounds do
@@ -333,10 +368,11 @@ local function buildIslandGeometry()
 		unionChunk(grassParts, "IslandGrass_" .. sIdx, grassCol, Enum.Material.Grass, targetFolder)
 	end
 
-	-- Two smooth floating rounded islets for high vertical trick shots!
+	-- Three smooth floating rounded islets across the wider training arena for vertical trick shots!
 	local islets = {
-		{ name = "IsletL", x = -28, y = 26, rx = 11, ry = 5.2 },
-		{ name = "IsletR", x = 28, y = 29, rx = 12, ry = 5.5 },
+		{ name = "IsletL", x = -62, y = 32, rx = 10.5, ry = 5.0 },
+		{ name = "IsletM", x = 0, y = 38, rx = 9.5, ry = 4.6 },
+		{ name = "IsletR", x = 62, y = 33, rx = 10.5, ry = 5.2 },
 	}
 	for _, isl in islets do
 		local rParts: { BasePart } = {}
@@ -356,8 +392,10 @@ local function buildIslandGeometry()
 		unionChunk(gParts, isl.name .. "_Grass", grassCol, Enum.Material.Grass, targetFolder)
 	end
 
-	-- Carve a crisp, perfectly circular starting tunnel/arch underneath the center hill!
-	TerrainService.carveCrater(Vector3.new(0, -1.5, Config.PLANE_Z), 8.2, 2.0, true)
+	-- Carve crisp circular starting tunnels/arches underneath the center & side hills!
+	TerrainService.carveCrater(Vector3.new(0, -1.5, Config.PLANE_Z), 9.0, 2.0, true)
+	TerrainService.carveCrater(Vector3.new(-62, -1.5, Config.PLANE_Z), 5.8, 2.0, true)
+	TerrainService.carveCrater(Vector3.new(62, -1.0, Config.PLANE_Z), 6.2, 2.0, true)
 
 	-- Save clean pristine template copy for instant <2ms island resets!
 	if savedIslandTemplate then
@@ -392,9 +430,58 @@ local function makePropPart(model: Model, size: Vector3, cframe: CFrame, color: 
 	return p
 end
 
+local function makeSolidCollider(model: Model, name: string, size: Vector3, cframe: CFrame): Part
+	local col = Instance.new("Part")
+	col.Name = name
+	col.Size = size
+	col.CFrame = cframe
+	col.Transparency = 1
+	col.Anchored = true
+	col.CanCollide = true
+	col.CanQuery = true
+	col.CanTouch = false
+	col.CastShadow = false
+	col.Parent = model
+	return col
+end
+
+local function prepVisualOnly(model: Model, castShadow: boolean)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.CastShadow = castShadow
+		end
+	end
+end
+
+local function groundModelAt(model: Model, x: number, groundY: number, z: number, sink: number, rot: CFrame?)
+	local baseRot = rot or CFrame.identity
+	model:PivotTo(CFrame.new(x, groundY, z) * baseRot)
+	local cf, sz = model:GetBoundingBox()
+	local bottomY = cf.Position.Y - sz.Y * 0.5
+	local dy = groundY - bottomY - sink
+	model:PivotTo(CFrame.new(x, groundY + dy, z) * baseRot)
+	return model:GetBoundingBox()
+end
+
 local function addPineTree(folder: Folder, x: number, startY: number?, scale: number)
 	local groundY = findSurfaceY(x, startY)
 	if not groundY then return end
+	local mesh = WeaponMeshData.cloneAsset("Env_PineTree", nil, 2.05 * scale, true, false)
+	if mesh then
+		mesh.Name = "PineTree"
+		prepVisualOnly(mesh, true)
+		groundModelAt(mesh, x, groundY, Config.PLANE_Z, 0.35 * scale)
+		-- Crisp solid hitboxes matching visible trunk & pine tiers (players bump/stand, projectiles explode!)
+		makeSolidCollider(mesh, "TrunkCollider", Vector3.new(1.85 * scale, 5.1 * scale, 5.2), CFrame.new(x, groundY + 2.35 * scale, Config.PLANE_Z))
+		makeSolidCollider(mesh, "CanopyLowCollider", Vector3.new(3.9 * scale, 2.2 * scale, 5.0), CFrame.new(x, groundY + 4.35 * scale, Config.PLANE_Z))
+		makeSolidCollider(mesh, "CanopyTopCollider", Vector3.new(2.3 * scale, 2.0 * scale, 4.8), CFrame.new(x, groundY + 6.1 * scale, Config.PLANE_Z))
+		mesh.Parent = folder
+		return
+	end
 	local model = Instance.new("Model")
 	model.Name = "PineTree"
 	model.Parent = folder
@@ -406,41 +493,69 @@ local function addPineTree(folder: Folder, x: number, startY: number?, scale: nu
 		local yOff = groundY + trunkH + i * 1.45 * scale - 0.4
 		makePropPart(model, Vector3.new(w, 2.3 * scale, w * 0.72), CFrame.new(x, yOff, Config.PLANE_Z), c, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
 	end
+	makeSolidCollider(model, "TrunkCollider", Vector3.new(1.5 * scale, trunkH, 5.0), CFrame.new(x, groundY + trunkH * 0.5 - 0.2, Config.PLANE_Z))
+	makeSolidCollider(model, "CanopyCollider", Vector3.new(3.8 * scale, 3.6 * scale, 4.8), CFrame.new(x, groundY + trunkH + 1.4 * scale, Config.PLANE_Z))
 end
 
 local function addBoulder(folder: Folder, x: number, startY: number?, scale: number)
 	local groundY = findSurfaceY(x, startY)
 	if not groundY then return end
+	local mesh = WeaponMeshData.cloneAsset("Env_Boulder", nil, 1.48 * scale, true, false)
+	if mesh then
+		mesh.Name = "Boulder"
+		prepVisualOnly(mesh, true)
+		local _, sz = groundModelAt(mesh, x, groundY, Config.PLANE_Z, 0.28 * scale, CFrame.Angles(0, math.rad(math.random(-22, 22)), 0))
+		makeSolidCollider(mesh, "RockCollider", Vector3.new(sz.X * 0.88, sz.Y * 0.90, 5.0), CFrame.new(x, groundY + sz.Y * 0.40 - 0.12, Config.PLANE_Z))
+		mesh.Parent = folder
+		return
+	end
 	local model = Instance.new("Model")
 	model.Name = "Boulder"
 	model.Parent = folder
 	makePropPart(model, Vector3.new(2.8 * scale, 2.0 * scale, 2.2 * scale), CFrame.new(x, groundY + 0.4 * scale, Config.PLANE_Z) * CFrame.Angles(0, 0, math.rad(math.random(-12, 12))), Color3.fromRGB(112, 118, 126), Enum.Material.Rock, Enum.PartType.Ball)
+	makeSolidCollider(model, "RockCollider", Vector3.new(2.5 * scale, 1.8 * scale, 5.0), CFrame.new(x, groundY + 0.65 * scale, Config.PLANE_Z))
 end
 
 local function addFlowerCluster(folder: Folder, x: number, startY: number?)
 	local groundY = findSurfaceY(x, startY)
 	if not groundY then return end
+	local mesh = WeaponMeshData.cloneAsset("Env_Flowers", nil, 1.65, true, false)
+	if mesh then
+		mesh.Name = "Flowers"
+		prepVisualOnly(mesh, false)
+		groundModelAt(mesh, x, groundY, Config.PLANE_Z + 2.35, 0.15)
+		mesh.Parent = folder
+		return
+	end
 	local model = Instance.new("Model")
 	model.Name = "Flowers"
 	model.Parent = folder
 	local petalColors = { Color3.fromRGB(255, 102, 138), Color3.fromRGB(255, 224, 68), Color3.fromRGB(255, 250, 255) }
 	for i = -1, 1 do
 		local fx = x + i * 1.1
-		makePropPart(model, Vector3.new(0.18, 1.0, 0.18), CFrame.new(fx, groundY + 0.35, Config.PLANE_Z + 1.8), Color3.fromRGB(48, 152, 52), Enum.Material.SmoothPlastic)
-		makePropPart(model, Vector3.new(0.75, 0.75, 0.75), CFrame.new(fx, groundY + 0.95, Config.PLANE_Z + 1.8), petalColors[((i + 1) % #petalColors) + 1], Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		makePropPart(model, Vector3.new(0.18, 1.0, 0.18), CFrame.new(fx, groundY + 0.35, Config.PLANE_Z + 2.35), Color3.fromRGB(48, 152, 52), Enum.Material.SmoothPlastic)
+		makePropPart(model, Vector3.new(0.75, 0.75, 0.75), CFrame.new(fx, groundY + 0.95, Config.PLANE_Z + 2.35), petalColors[((i + 1) % #petalColors) + 1], Enum.Material.SmoothPlastic, Enum.PartType.Ball)
 	end
 end
 
 local function addWoodenSign(folder: Folder, x: number, startY: number?)
 	local groundY = findSurfaceY(x, startY)
 	if not groundY then return end
+	local mesh = WeaponMeshData.cloneAsset("Env_DangerSign", nil, 1.62, true, false)
+	if mesh then
+		mesh.Name = "DangerSign"
+		prepVisualOnly(mesh, false)
+		groundModelAt(mesh, x, groundY, Config.PLANE_Z + 2.45, 0.25)
+		mesh.Parent = folder
+		return
+	end
 	local model = Instance.new("Model")
 	model.Name = "DangerSign"
 	model.Parent = folder
-	makePropPart(model, Vector3.new(0.42, 3.2, 0.42), CFrame.new(x, groundY + 1.3, Config.PLANE_Z + 2.2), Color3.fromRGB(122, 82, 46), Enum.Material.Wood)
-	makePropPart(model, Vector3.new(2.8, 1.65, 0.36), CFrame.new(x, groundY + 2.75, Config.PLANE_Z + 2.2) * CFrame.Angles(0, 0, math.rad(-5)), Color3.fromRGB(192, 136, 78), Enum.Material.Wood)
-	makePropPart(model, Vector3.new(0.4, 0.95, 0.45), CFrame.new(x - 0.5, groundY + 2.8, Config.PLANE_Z + 2.24) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(235, 52, 42), Enum.Material.Neon)
-	makePropPart(model, Vector3.new(0.4, 0.95, 0.45), CFrame.new(x + 0.5, groundY + 2.8, Config.PLANE_Z + 2.24) * CFrame.Angles(0, 0, math.rad(-18)), Color3.fromRGB(235, 52, 42), Enum.Material.Neon)
+	makePropPart(model, Vector3.new(0.42, 3.2, 0.42), CFrame.new(x, groundY + 1.3, Config.PLANE_Z + 2.45), Color3.fromRGB(122, 82, 46), Enum.Material.Wood)
+	makePropPart(model, Vector3.new(2.8, 1.65, 0.36), CFrame.new(x, groundY + 2.75, Config.PLANE_Z + 2.45) * CFrame.Angles(0, 0, math.rad(-5)), Color3.fromRGB(192, 136, 78), Enum.Material.Wood)
+	makePropPart(model, Vector3.new(0.4, 0.95, 0.45), CFrame.new(x - 0.5, groundY + 2.8, Config.PLANE_Z + 2.49) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(235, 52, 42), Enum.Material.Neon)
+	makePropPart(model, Vector3.new(0.4, 0.95, 0.45), CFrame.new(x + 0.5, groundY + 2.8, Config.PLANE_Z + 2.49) * CFrame.Angles(0, 0, math.rad(-18)), Color3.fromRGB(235, 52, 42), Enum.Material.Neon)
 end
 
 local function buildProps()
@@ -452,20 +567,31 @@ local function buildProps()
 	folder.Parent = workspace
 	propsFolder = folder
 
-	addPineTree(folder, -60, 42, 1.05)
-	addPineTree(folder, -38, 42, 0.85)
-	addPineTree(folder, 60, 42, 1.15)
-	addPineTree(folder, 36, 42, 0.9)
-	addPineTree(folder, -28, 36, 0.8)
-	addPineTree(folder, 28, 40, 0.85)
-	addBoulder(folder, -18, 42, 1.0)
-	addBoulder(folder, 18, 42, 1.15)
-	addBoulder(folder, 54, 42, 0.9)
-	addFlowerCluster(folder, -52, 42)
-	addFlowerCluster(folder, -12, 42)
-	addFlowerCluster(folder, 12, 42)
-	addFlowerCluster(folder, 44, 42)
-	addWoodenSign(folder, -4, 42)
+	-- Ground solid PineTrees (spaced cleanly away from spawns, bots & mines!)
+	addPineTree(folder, -112, 48, 1.12)
+	addPineTree(folder, -72, 26, 0.95)
+	addPineTree(folder, -8, 26, 0.90)
+	addPineTree(folder, 112, 52, 1.15)
+	-- Scenic solid PineTrees perched on the 3 floating islets
+	addPineTree(folder, -62, 48, 0.82)
+	addPineTree(folder, 0, 52, 0.78)
+	addPineTree(folder, 67, 48, 0.80)
+
+	-- Waist-high solid Boulder cover on the combat plane
+	addBoulder(folder, -31, 40, 1.38)
+	addBoulder(folder, 34, 40, 1.48)
+	addBoulder(folder, 95, 50, 1.40)
+
+	-- Foreground decorative flowers & warning signs (clearly in front at Z=+2.35/+2.45, non-blocking)
+	addFlowerCluster(folder, -92, 48)
+	addFlowerCluster(folder, -54, 24)
+	addFlowerCluster(folder, -15, 40)
+	addFlowerCluster(folder, 18, 40)
+	addFlowerCluster(folder, 50, 40)
+	addFlowerCluster(folder, 77, 44)
+	addFlowerCluster(folder, 108, 52)
+	addWoodenSign(folder, -38, 40)
+	addWoodenSign(folder, 60, 26)
 end
 
 function TerrainService.buildIsland()
@@ -477,6 +603,20 @@ function TerrainService.buildIsland()
 	buildIslandGeometry()
 	buildBackdrop()
 	buildProps()
+	-- Auto-upgrade fallback backdrop/props to Blender meshes as soon as WeaponMeshPreloader finishes!
+	if not ReplicatedStorage:GetAttribute("WeaponMeshesReady") and not envUpgradeHooked then
+		envUpgradeHooked = true
+		task.spawn(function()
+			local conn: RBXScriptConnection? = nil
+			conn = ReplicatedStorage:GetAttributeChangedSignal("WeaponMeshesReady"):Connect(function()
+				if ReplicatedStorage:GetAttribute("WeaponMeshesReady") then
+					if conn then conn:Disconnect() end
+					buildBackdrop()
+					buildProps()
+				end
+			end)
+		end)
+	end
 end
 
 function TerrainService.resetIsland()
@@ -496,13 +636,15 @@ function TerrainService.resetIsland()
 	buildProps()
 end
 
--- Break/remove decorative props caught inside an explosion
+-- Break/remove decorative & destructible props caught inside an explosion (uses exact 2D bounding box distance!)
 function TerrainService.blastProps(center: Vector3, radius: number)
 	if not propsFolder then return end
 	for _, prop in propsFolder:GetChildren() do
 		if prop:IsA("Model") then
-			local pivot = prop:GetPivot().Position
-			if Vector2.new(pivot.X - center.X, pivot.Y - center.Y).Magnitude <= radius + 2 then
+			local cf, sz = prop:GetBoundingBox()
+			local dx = math.max(0, math.abs(center.X - cf.Position.X) - sz.X * 0.5)
+			local dy = math.max(0, math.abs(center.Y - cf.Position.Y) - sz.Y * 0.5)
+			if math.sqrt(dx * dx + dy * dy) <= radius + 1.2 then
 				prop:Destroy()
 			end
 		end
