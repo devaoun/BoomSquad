@@ -3529,8 +3529,8 @@ local function arrangeTemplateTrees(parent: Instance, baseOrigin: Vector3)
 			local yaw = rng(0, math.pi * 2)
 			local worldPos = baseOrigin + Vector3.new(pt.X, 0, pt.Y)
 			local treeModel = cloneAndPlaceTree(tpl, worldPos, targetH, yaw, treeGroup)
-			-- Add cute red apples on ~half of the trees AND drop 2-3 ripe fallen apples underneath!
-			if treeModel and (#placed % 2 == 1) then
+			-- Add cute red apples on EVERY orchard tree AND drop 2-3 ripe fallen apples underneath!
+			if treeModel then
 				local onTree = attachApplesToTree(treeModel, rng)
 				totalApples += onTree
 				if onTree > 0 then
