@@ -25,7 +25,8 @@
       }
     },
     "ServerStorage": {
-      "$path": "assets/lobby"
+      "$path": "assets/lobby",
+      "$ignoreUnknownInstances": true
     },
     "StarterPlayer": {
       "StarterPlayerScripts": {
