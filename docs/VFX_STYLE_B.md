@@ -29,14 +29,18 @@
 - เรติน่าสกายอัลติแสดง marker/ticks ที่จุดตกลูกจริงของทุกกระสุนแล้ว (ไม่แสดงแถบความกว้างหลอก ๆ ที่จุดเกิด); ThunderBolt ใช้รัศมีดาเมจจริง 15 studs และยิงตรงจุดที่ raycast ตรวจพบ
 - ลด Bloom ในห้องต่อสู้จาก Intensity 0.42 / Threshold 1.35 → **0.28 / 1.55**, lobby → 0.18 / 1.58; สกินแบบ Neon ใช้ `SmoothPlastic` กับชิ้นส่วน accent ขนาดใหญ่แทน `Neon` ทั้งชิ้น และลด `SkinThemeGlow` จาก 3.2/range 20 → **0.9/range 11** พร้อมลด particle rate/emission ของ aura
 
-## โมเดลที่เพิ่ม (ยังรออัปโหลดเข้า Roblox)
+## โมเดลที่เพิ่ม (อัปโหลดเข้า Roblox แล้ว — กลุ่ม Boom Squad Studio)
 
-| โมเดล | ไฟล์ | ใช้แทน |
-|---|---|---|
-| โมโลตอฟ | `assets/models/default/Molotov.blend/.glb/.fbx` | `RubberBomb` |
-| จานบิน UFO | `assets/models/default/UFO.blend/.glb/.fbx` | `PartyBalloon` (บินไปปล่อยแก๊งเอเลี่ยน 3 ตัว ต่อยเป้าหมายใกล้สุด) |
+| โมเดล | ไฟล์ | ใช้แทน | Roblox asset (กลุ่ม 652250053) |
+|---|---|---|---|
+| โมโลตอฟ | `assets/models/default/Molotov.blend/.glb/.fbx` | `RubberBomb` | `BS_Default_Molotov` — `95394589813646` |
+| จานบิน UFO | `assets/models/default/UFO.blend/.glb/.fbx` | `PartyBalloon` (บินไปปล่อยแก๊งเอเลี่ยน 3 ตัว ต่อยเป้าหมายใกล้สุด) | `BS_Default_UFO` — `71159100769800` |
 
-ระหว่างที่ยังไม่อัปโหลด เกมจะใช้ procedural fallback ที่อัปเดตหน้าตาเป็นโมโลตอฟ/UFO แล้ว เมื่ออัปโหลด GLB เสร็จ ให้เพิ่ม Asset ID ใหม่ใน `WeaponMeshData.ASSET_IDS` (`RubberBomb = ...`, `PartyBalloon = ...`) เกมจะสลับไปใช้ mesh จริงอัตโนมัติ
+ทั้งสองเป็น **Model asset ของกลุ่ม Boom Squad Studio (`groupId = 652250053`)** ซึ่งผ่าน moderation และ `state = Active` แล้ว — dev ทุกคนในกลุ่มเห็น/ใช้ได้ผ่าน Creator Hub → Creations → Group Creations (Models) หรือ Toolbox → Creations → Group Packages ไม่ใช่ asset ของบัญชีส่วนตัว
+
+ผูก ID เข้า `WeaponMeshData.ASSET_IDS` แล้ว (`RubberBomb = 95394589813646`, `PartyBalloon = 71159100769800`) — `WeaponMeshPreloader` จะโหลดเป็น `ReplicatedStorage.WeaponMeshes.RubberBomb` / `.PartyBalloon` พร้อมสร้าง `MeshPivot` ให้เอง และ `WeaponModels` จะสลับไปใช้ mesh จริงอัตโนมัติ ถ้าโหลดไม่สำเร็จ (เช่น asset ถูกลบ/ย้าย) เกมยังมี procedural fallback เดิมรองรับ
+
+**สำหรับ dev ที่รับช่วงต่อ:** รัน `git pull` เพื่อรับ ID ใน `WeaponMeshData.luau` แล้วเปิด Play — ต้องเห็น log `[WeaponMeshPreloader] Ready: 62 / 62` (เพิ่มจาก 60 เป็น 62 จากสองโมเดลนี้) ถ้าต้องการดู asset โดยตรงให้เข้า Creator Hub → Creations → Group Creations ในนามกลุ่ม Boom Squad Studio (ไม่ใช่ inventory ส่วนตัว)
 
 ## หมายเหตุ
 

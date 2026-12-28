@@ -19,8 +19,8 @@ WeaponMeshData.ASSET_IDS = {
 	-- F2 ระเบิดขว้าง
 	Grenade      = 135898086516813,
 	ClusterBomb  = 109531903692494,
-	-- RubberBomb: Molotov remodel is not uploaded yet; uses the procedural Molotov fallback in WeaponModels.luau.
-	-- When the new Molotov GLB is approved on Roblox, add: RubberBomb = <newAssetId>
+	-- Molotov remodel: group-owned Model asset "BS_Default_Molotov" (Group 652250053, approved 2026-12-28)
+	RubberBomb   = 95394589813646,
 	StickyBomb   = 86222486715085,
 	MagnetBomb   = 130106212804455,
 	-- F3 ประชิด
@@ -33,8 +33,8 @@ WeaponMeshData.ASSET_IDS = {
 	TurboChicken = 82945037563120,
 	RubberDuck   = 70966582862565,
 	LandMine     = 120147835338629,
-	-- PartyBalloon: UFO remodel is not uploaded yet; uses the procedural UFO fallback in WeaponModels.luau.
-	-- When the new UFO GLB is approved on Roblox, add: PartyBalloon = <newAssetId>
+	-- UFO remodel: group-owned Model asset "BS_Default_UFO" (Group 652250053, approved 2026-12-28)
+	PartyBalloon = 71159100769800,
 	BouncyPig    = 136950509698209,
 	-- F5 อัลติ
 	AirDrop      = 128230609601878,
@@ -516,6 +516,14 @@ WeaponMeshData.PIVOT_OFFSET = {
 	SkipTurn     = CFrame.new(0.35, 0.45, 0.0),
 }
 
+-- MeshParts imported from the Open Cloud GLB Model assets get a trailing "_mesh"
+-- (e.g. "UFO_Primary_mesh", "Molotov_Glow_mesh"). Strip it so suffix-based zone
+-- lookup still works the same as hand-named Blender parts.
+local function partZone(partName: string): string?
+	local stem = string.gsub(partName, "_mesh$", "")
+	return string.match(stem, "_([^_]+)$")
+end
+
 -- Apply default palette (and optional skin override!) to any cloned weapon MeshPart model
 function WeaponMeshData.applyPaletteAndSkin(model: Model, wName: string, skinDef: any?, applyTint: boolean, primaryCol: Color3?, accentCol: Color3?, primaryMat: Enum.Material?, accentMat: Enum.Material?, trimCol: Color3?)
 	local pal = WeaponMeshData.DEFAULT_PALETTE[wName] or {}
@@ -523,7 +531,7 @@ function WeaponMeshData.applyPaletteAndSkin(model: Model, wName: string, skinDef
 
 	for _, desc in model:GetDescendants() do
 		if not desc:IsA("MeshPart") then continue end
-		local zone = string.match(desc.Name, "_([^_]+)$")
+		local zone = partZone(desc.Name)
 		local base = zone and pal[zone] or nil
 		if base then
 			desc.Color = base[1]
