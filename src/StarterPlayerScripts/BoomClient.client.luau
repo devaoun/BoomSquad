@@ -18,6 +18,7 @@ local EffectBadge = require(script.Parent:WaitForChild("EffectBadge"))
 local AimReticle = require(script.Parent:WaitForChild("AimReticle"))
 local UltimateCinematics = require(script.Parent:WaitForChild("UltimateCinematics"))
 local SkinCollectionPanel = require(script.Parent:WaitForChild("SkinCollectionPanel"))
+local CinematicVFX = require(script.Parent:WaitForChild("CinematicVFX"))
 
 local remotes = ReplicatedStorage:WaitForChild(Config.REMOTES_FOLDER)
 local fireRemote = remotes:WaitForChild(Config.REMOTE_FIRE) :: RemoteEvent
@@ -47,6 +48,16 @@ end
 
 local function isInMatch(): boolean
 	return player:GetAttribute("GameState") == "Match"
+end
+
+-- Server-set knockback grace: local movement controllers must not overwrite the
+-- pushed velocity while a wind fan / blast knockback is still active.
+local function isKnockbackGrace(hrp: BasePart?): boolean
+	if not hrp then
+		return false
+	end
+	local untilT = hrp:GetAttribute("BoomKnockUntil")
+	return typeof(untilT) == "number" and untilT > workspace:GetServerTimeNow()
 end
 
 -- Disable W/S depth movement ONLY during Match so players walk freely in 3D inside the Lobby!
@@ -253,7 +264,19 @@ local function addTrauma(amount: number)
 	trauma = math.min(1, trauma + math.max(0, amount))
 end
 
+-- Style B "Cinematic Stylized" VFX kit shared by every weapon's impact/explosion path.
+local cinematic = CinematicVFX.new({
+	fxFolder = fxFolder,
+	makeFXPart = makeFXPart,
+	releaseFXPart = releaseFXPart,
+	addTrauma = addTrauma,
+	setZoomPunch = function(amount: number)
+		zoomPunch = math.max(zoomPunch, amount)
+	end,
+})
+
 local function spawnDustPuff(pos: Vector3, count: number, color: Color3, spread: number, rise: number)
+	cinematic:dust(pos, count, color, spread, rise)
 	for i = 1, count do
 		local p = makeFXPart(fxFolder, Vector3.new(1.1, 1.1, 1.1), color, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0.2)
 		local dirX = ((i / math.max(1, count)) - 0.5) * 2
@@ -301,6 +324,7 @@ end
 
 local function spawnWaterSplash(pos: Vector3)
 	addTrauma(Config.FEEDBACK.TIER_TRAUMA.medium)
+	cinematic:waterSplash(pos)
 	-- Tall white foam plume + turquoise droplets
 	for i = 1, 12 do
 		local sz = 2.0 + math.random() * 2.2
@@ -321,9 +345,71 @@ local function spawnWaterSplash(pos: Vector3)
 	spawnFloatingPopup(pos + Vector3.new(0, 8, 2), "ตูม! ตกน้ำ!", Color3.fromRGB(115, 232, 255), 28)
 end
 
-local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: any, isWater: boolean?, expSkinId: string?)
+local function spawnIceImpact(pos: Vector3, radius: number, damageHits: any)
+	addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.9)
+	local coreCol = Color3.fromRGB(238, 252, 255)
+	local iceCol = Color3.fromRGB(108, 210, 255)
+	local frostCol = Color3.fromRGB(194, 238, 255)
+
+	-- Soft cyan flash instead of an opaque orange fireball.
+	if not GuiService.ReducedMotionEnabled then
+		local flash = makeFXPart(fxFolder, Vector3.new(1.6, 1.6, 1.6), coreCol, Enum.Material.Neon, Enum.PartType.Ball, 0.55)
+		flash.Position = pos + Vector3.new(0, 0, 1.7)
+		TweenService:Create(flash, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Size = Vector3.new(radius * 1.35, radius * 1.35, radius),
+			Transparency = 1,
+		}):Play()
+		task.delay(0.28, function()
+			flash:Destroy()
+		end)
+	end
+
+	local ring = makeFXPart(fxFolder, Vector3.new(0.4, 2, 2), frostCol, Enum.Material.Neon, Enum.PartType.Cylinder, 0.22)
+	ring.CFrame = CFrame.new(pos + Vector3.new(0, 0, 2.1)) * CFrame.Angles(0, math.rad(90), 0)
+	TweenService:Create(ring, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.16, radius * 2.3, radius * 2.3),
+		Transparency = 1,
+	}):Play()
+	task.delay(0.46, function()
+		ring:Destroy()
+	end)
+
+	-- Frost crystal shards fan out from the impact (no fire, debris or orange popup).
+	for i = 1, 9 do
+		local ang = (i / 9) * math.pi * 2 + (math.random() - 0.5) * 0.22
+		local length = 1.5 + math.random() * 1.7
+		local shard = makeFXPart(fxFolder, Vector3.new(0.55, length, 0.55), if i % 2 == 0 then coreCol else iceCol, Enum.Material.Ice, Enum.PartType.Block, 0.12)
+		local startPos = pos + Vector3.new(math.cos(ang) * 0.8, math.sin(ang) * 0.8, 2.1)
+		shard.CFrame = CFrame.new(startPos) * CFrame.Angles(0, 0, ang - math.pi * 0.5)
+		local dist = radius * (0.92 + math.random() * 0.45)
+		TweenService:Create(shard, TweenInfo.new(0.46 + math.random() * 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * dist, math.sin(ang) * dist * 0.75 + 2.0, 2.1)) * CFrame.Angles(0, math.rad(80), ang),
+			Size = Vector3.new(0.18, length * 0.5, 0.18),
+			Transparency = 1,
+		}):Play()
+		task.delay(0.64, function()
+			shard:Destroy()
+		end)
+	end
+
+	spawnDustPuff(pos, 4, Color3.fromRGB(194, 236, 252), radius * 0.62, radius * 0.5)
+
+	if type(damageHits) == "table" then
+		for _, hit in damageHits do
+			if hit and hit.pos and hit.amount then
+				spawnFloatingPopup(hit.pos, string.format("❄ -%d", hit.amount), Color3.fromRGB(170, 238, 255), 24)
+			end
+		end
+	end
+end
+
+local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: any, isWater: boolean?, expSkinId: string?, fxStyle: string?)
 	if isWater then
 		spawnWaterSplash(pos)
+		return
+	end
+	if fxStyle == "ice" then
+		spawnIceImpact(pos, radius, damageHits)
 		return
 	end
 
@@ -365,7 +451,7 @@ local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: a
 		ring:Destroy()
 	end)
 
-	-- 3) Billowing cartoon smoke cloud burst (7 lush spheres = 42% less overdraw, same rich look!)
+	-- 3) Style B Cinematic Stylized volumetric layers shared by every damaging weapon
 	local nowBlast = os.clock()
 	local iB = #recentBlastTimes
 	while iB >= 1 do
@@ -374,31 +460,7 @@ local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: a
 	end
 	table.insert(recentBlastTimes, nowBlast)
 	local isDenseSalvo = #recentBlastTimes >= 3
-
-	local smokeCount = if isDenseSalvo then 5 else 7
-	local smokeLight = smokeCol:Lerp(Color3.fromRGB(235, 240, 248), 0.35)
-	for i = 1, smokeCount do
-		local ang = (i / smokeCount) * math.pi * 2 + (math.random() - 0.5) * 0.35
-		local puff = makeFXPart(
-			fxFolder,
-			Vector3.new(4.2, 4.2, 4.2),
-			if i % 2 == 0 then smokeCol else smokeLight,
-			Enum.Material.SmoothPlastic,
-			Enum.PartType.Ball,
-			0.1
-		)
-		puff.Position = pos + Vector3.new(math.cos(ang) * 2, math.sin(ang) * 2, 1.8)
-		local targetSize = math.random(10, 16)
-		local targetPos = pos + Vector3.new(math.cos(ang) * (radius * 1.18), math.sin(ang) * (radius * 1.18) + 4.5, 2.2)
-		TweenService:Create(puff, TweenInfo.new(0.72 + math.random() * 0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Position = targetPos,
-			Size = Vector3.new(targetSize, targetSize, targetSize),
-			Transparency = 1,
-		}):Play()
-		task.delay(1.05, function()
-			releaseFXPart(puff)
-		end)
-	end
+	cinematic:explosion(pos, radius, expDef, isDenseSalvo)
 
 	-- 4) UNIQUE 3D shape burst per Skin System v2 Explosion Skin (matches weapon & finisher!)
 	local skinId = expDef.Id
@@ -629,7 +691,7 @@ titleText.TextStrokeTransparency = 0.72
 titleText.Text = Config.GAME_TITLE .. " · " .. (Config.MAP_LABEL or "ห้องซ้อม")
 titleText.Parent = titleBadge
 
--- Compact Local Player Burn Status Chip (shown cleanly above bottom dock while burning!)
+-- Compact Local Player Status Chip (frozen takes priority over burning).
 local burnHudChip = Instance.new("Frame")
 burnHudChip.Name = "BurnHudChip"
 burnHudChip.AnchorPoint = Vector2.new(0.5, 1)
@@ -641,7 +703,7 @@ burnHudChip.Visible = false
 burnHudChip.ZIndex = 20
 burnHudChip.Parent = hudRoot
 UITheme.addCorner(burnHudChip, UITheme.Radii.Pill)
-UITheme.addStroke(burnHudChip, Color3.fromRGB(255, 138, 36), 2.2, 0.05)
+local burnHudStroke = UITheme.addStroke(burnHudChip, Color3.fromRGB(255, 138, 36), 2.2, 0.05)
 
 local burnHudText = Instance.new("TextLabel")
 burnHudText.Size = UDim2.fromScale(1, 1)
@@ -653,6 +715,32 @@ burnHudText.TextStrokeColor3 = Color3.fromRGB(28, 10, 6)
 burnHudText.TextStrokeTransparency = 0.25
 burnHudText.Text = "🔥 กำลังเผาไหม้!"
 burnHudText.Parent = burnHudChip
+
+local function refreshLocalStatusHud()
+	local char = player.Character
+	local frozen = char ~= nil and char:GetAttribute("IsFrozen") == true
+	local burning = char ~= nil and char:GetAttribute("IsBurning") == true
+	if not char or not isInMatch() or not (frozen or burning) then
+		burnHudChip.Visible = false
+		return
+	end
+	burnHudChip.Visible = true
+	if frozen then
+		local turns = math.max(1, math.floor(char:GetAttribute("FrozenSkipTurns") or 1))
+		burnHudChip.Size = UDim2.fromOffset(272, 34)
+		burnHudChip.BackgroundColor3 = Color3.fromRGB(12, 40, 64)
+		burnHudStroke.Color = Color3.fromRGB(138, 232, 255)
+		burnHudText.TextColor3 = Color3.fromRGB(220, 249, 255)
+		burnHudText.Text = string.format("❄ แช่แข็ง! จะข้ามตา %d เทิร์น", turns)
+	else
+		local timeLeft = char:GetAttribute("BurnTimeLeft") or 0
+		burnHudChip.Size = UDim2.fromOffset(212, 34)
+		burnHudChip.BackgroundColor3 = Color3.fromRGB(62, 18, 12)
+		burnHudStroke.Color = Color3.fromRGB(255, 138, 36)
+		burnHudText.TextColor3 = Color3.fromRGB(255, 224, 108)
+		burnHudText.Text = string.format("🔥 กำลังเผาไหม้! (%ds)", math.max(1, math.ceil(timeLeft)))
+	end
+end
 
 -- Cartoon Cloud Wind Indicator (swirling breeze icon + 4 chunky directional arrow levels; 0 = calm!)
 local windWidget = Instance.new("Frame")
@@ -2191,8 +2279,8 @@ end
 -- ==========================================================
 -- Network FX Listeners
 -- ==========================================================
-explosionFXRemote.OnClientEvent:Connect(function(pos: Vector3, radius: number, _shooterId: number, damageHits: any, isWater: boolean?, expSkinId: string?)
-	spawnCartoonExplosion(pos, radius, damageHits, isWater, expSkinId)
+explosionFXRemote.OnClientEvent:Connect(function(pos: Vector3, radius: number, _shooterId: number, damageHits: any, isWater: boolean?, expSkinId: string?, fxStyle: string?)
+	spawnCartoonExplosion(pos, radius, damageHits, isWater, expSkinId, fxStyle)
 end)
 
 feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c: any)
@@ -2200,9 +2288,30 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small)
 		spawnDustPuff(a, 5, Color3.fromRGB(245, 245, 248), 5.5, 2.5)
 		spawnDustPuff(a - b * 5.2, 4, Color3.fromRGB(215, 215, 222), 4.5, 2.0)
+		cinematic:muzzleBlast(a, b, Color3.fromRGB(255, 178, 108))
 	elseif kind == "bounce" and typeof(a) == "Vector3" then
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.8)
 		spawnDustPuff(a, 3, Color3.fromRGB(255, 232, 130), 3.2, 2.2)
+		cinematic:spark(a, Color3.fromRGB(255, 220, 146), 0.55)
+	elseif kind == "ufo_launch" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.45)
+		cinematic:ufoLaunch(a, b)
+	elseif kind == "ufo_drop" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.7)
+		cinematic:impactBurst(a + Vector3.new(0, 1.0, 0), Color3.fromRGB(124, 240, 255), Vector3.new(0, 1, 0), 1.15, 22)
+		spawnFloatingPopup(a + Vector3.new(0, 5.0, 2), "แก๊งเอเลี่ยน!", Color3.fromRGB(146, 248, 160), 26)
+	elseif kind == "alien_land" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.5)
+		cinematic:impactBurst(a + Vector3.new(0, 0.9, 0), Color3.fromRGB(150, 255, 120), Vector3.new(0, 1, 0), 0.7, 11)
+	elseif kind == "alien_punch" and typeof(a) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small)
+		local punchDir = if typeof(c) == "Vector3" then c else Vector3.new(0, 1, 0)
+		cinematic:impactBurst(a, Color3.fromRGB(150, 255, 120), punchDir, 0.95, 14)
+		if typeof(b) == "number" then
+			spawnFloatingPopup(a, string.format("-%d", b), Color3.fromRGB(170, 255, 140), 26)
+		end
+	elseif kind == "alien_poof" and typeof(a) == "Vector3" then
+		cinematic:spark(a + Vector3.new(0, 0.6, 0), Color3.fromRGB(140, 255, 150), 0.7)
 	elseif kind == "splash" and typeof(a) == "Vector3" then
 		spawnWaterSplash(a)
 	elseif kind == "bat_swing" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
@@ -2229,6 +2338,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		local signX = if swingDir.X >= 0 then 1 else -1
 		task.delay(0.17, function()
 			addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.85)
+			cinematic:swingTrail(swingCenter, swingDir, Color3.fromRGB(255, 224, 142), 1.0)
 			local baseAng = math.atan2(swingDir.Y, swingDir.X)
 			for i = 1, 5 do
 				local frac = (i - 1) / 4
@@ -2249,6 +2359,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		end)
 	elseif kind == "bat_hit" and typeof(a) == "Vector3" and type(b) == "table" then
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.large * 0.85)
+		cinematic:impactBurst(a, Color3.fromRGB(255, 214, 130), Vector3.new(0, 1, 0), 1.0)
 		for _, hit in b do
 			if hit and hit.pos then
 				spawnFloatingPopup(hit.pos, hit.label or "โฮมรัน!", UITheme.Colors.AccentGold, 30)
@@ -2269,6 +2380,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		local initLen = if tHrp then math.clamp((tHrp.Position - b).Magnitude, Config.GRAPPLE.MIN_LENGTH, Config.GRAPPLE.MAX_LENGTH) else 24
 		grappleHooks[a] = { pos = b, length = initLen, rope = rope, claw = claw }
 		spawnDustPuff(b, 4, Color3.fromRGB(165, 255, 232), 3.6, 1.4)
+		cinematic:spark(b, Color3.fromRGB(148, 255, 230), 0.7)
 		if a == player.UserId then
 			leapActive = false
 			addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.7)
@@ -2284,6 +2396,13 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		spawnFloatingPopup(a, "ไม่ถึงหิน!", Color3.fromRGB(255, 168, 92), 24)
 	elseif kind == "jet_state" and type(a) == "number" then
 		jetActivePlayers[a] = if b == true then true else nil
+		if b == true then
+			local jp = Players:GetPlayerByUserId(a)
+			local jHrp = jp and jp.Character and jp.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if jHrp then
+				cinematic:spark(jHrp.Position + Vector3.new(0, -0.4, 0), Color3.fromRGB(255, 170, 80), 0.85)
+			end
+		end
 	elseif kind == "warp_blocked" and typeof(a) == "Vector3" then
 		localWarpNotice = "จุดนี้ติดพื้น!"
 		localWarpNoticeUntil = os.clock() + 1.0
@@ -2301,6 +2420,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 				ring:Destroy()
 			end)
 			spawnDustPuff(wp, 6, Color3.fromRGB(202, 162, 255), 5.2, 2.2)
+			cinematic:warpBurst(wp, Color3.fromRGB(182, 128, 255))
 		end
 	elseif kind == "chicken_launch" then
 		activeRemoteKind = "chicken"
@@ -2326,6 +2446,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.medium * 0.7)
 		fistSwingTimers[player.UserId] = os.clock() + 0.28
 		spawnDustPuff(a, 6, Color3.fromRGB(255, 168, 52), 5.0, 2.2)
+		cinematic:impactBurst(a, Color3.fromRGB(255, 188, 72), b, 1.15)
 		-- Client owns local HumanoidRootPart, so apply crisp self-hop right here on contact!
 		local myHrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if myHrp and (myHrp.Position - a).Magnitude < 12 then
@@ -2343,6 +2464,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.9)
 		shovelDigTimers[player.UserId] = os.clock() + 0.26
 		spawnDustPuff(a, 6, Color3.fromRGB(168, 132, 88), 4.6, 2.0)
+		cinematic:impactBurst(a, Color3.fromRGB(214, 176, 122), Vector3.new(0, 1, 0), 0.65)
 	elseif kind == "ult_airdrop" and typeof(a) == "Vector3" then
 		ultCinematics.playAirDrop(a, if typeof(b) == "Instance" and b:IsA("Model") then b else nil)
 	elseif kind == "ult_thunder_charge" and typeof(a) == "Vector3" then
@@ -2367,6 +2489,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		task.delay(1.45, function() beam:Destroy() end)
 	elseif kind == "mine_placed" and typeof(a) == "Vector3" then
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.5)
+		cinematic:spark(a, Color3.fromRGB(255, 198, 92), 0.6)
 		spawnFloatingPopup(a + Vector3.new(0, 3.0, 2), "วางกับดักแล้ว!", Color3.fromRGB(255, 188, 72), 22)
 		spawnDustPuff(a, 4, Color3.fromRGB(224, 214, 186), 3.4, 1.4)
 	elseif kind == "fire_tick" and typeof(a) == "Vector3" then
@@ -2375,6 +2498,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		spawnFloatingPopup(a, string.format("🔥 -%d", dmgVal), if src == "crater" then Color3.fromRGB(255, 108, 28) else Color3.fromRGB(255, 168, 42), if src == "crater" then 22 else 19)
 	elseif kind == "skip_turn" and typeof(a) == "Vector3" then
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.35)
+		cinematic:spark(a, Color3.fromRGB(190, 214, 255), 0.65)
 		spawnFloatingPopup(a, "ข้ามตา! (Phase 3)", Color3.fromRGB(198, 214, 238), 26)
 	elseif kind == "launcher_recoil" and typeof(a) == "Vector3" then
 		for _, p in Players:GetPlayers() do
@@ -2384,6 +2508,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 			end
 		end
 	elseif kind == "remote_raise" and typeof(a) == "Vector3" then
+		cinematic:spark(a + Vector3.new(0, 3.2, 0), Color3.fromRGB(255, 226, 170), 0.5)
 		for _, p in Players:GetPlayers() do
 			local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp and (hrp.Position - a).Magnitude < 10 then
@@ -2402,7 +2527,9 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		spawnFloatingPopup(a + Vector3.new(0, 6, 2), "เปรี้ยง!", Color3.fromRGB(255, 240, 88), 32)
 	elseif kind == "wind_gust" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.medium * 0.65)
-		fanGustTimers[player.UserId] = os.clock() + 0.36
+		local shooterId = if typeof(c) == "number" then c else player.UserId
+		fanGustTimers[shooterId] = os.clock() + 0.36
+		cinematic:windGust(a, b, 1.0, Color3.fromRGB(170, 240, 255))
 		for i = 1, 5 do
 			local streak = makeFXPart(fxFolder, Vector3.new(6.5, 0.45, 0.25), Color3.fromRGB(198, 248, 255), Enum.Material.Neon, Enum.PartType.Block, 0.18)
 			streak.CFrame = CFrame.new(a + Vector3.new(0, (i - 3) * 1.4, 1.5)) * CFrame.Angles(0, 0, math.atan2(b.Y, b.X))
@@ -2412,8 +2539,12 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 			}):Play()
 			task.delay(0.28, function() streak:Destroy() end)
 		end
+	elseif kind == "wind_hit" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.6)
+		cinematic:impactBurst(a, Color3.fromRGB(150, 235, 255), b, 0.7, 12)
 	elseif kind == "hammer_fx" and typeof(a) == "Vector3" then
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.large * 0.7)
+		cinematic:impactBurst(a, Color3.fromRGB(238, 190, 110), Vector3.new(0, 1, 0), 1.4, 22)
 		for _, p in Players:GetPlayers() do
 			local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp and (hrp.Position - a).Magnitude < 16 then
@@ -2422,6 +2553,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		end
 		spawnDustPuff(a, 8, Color3.fromRGB(235, 198, 128), 6.2, 2.5)
 	elseif kind == "magnet_pull" and typeof(a) == "Vector3" then
+		cinematic:impactBurst(a, Color3.fromRGB(202, 104, 255), Vector3.new(0, 0, 0), 1.0)
 		local ring = makeFXPart(fxFolder, Vector3.new(0.3, 18, 18), Color3.fromRGB(198, 92, 255), Enum.Material.Neon, Enum.PartType.Cylinder, 0.42)
 		ring.CFrame = CFrame.new(a + Vector3.new(0, 0, 1.5)) * CFrame.Angles(0, math.rad(90), 0)
 		TweenService:Create(ring, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
@@ -2431,6 +2563,7 @@ feedbackFXRemote.OnClientEvent:Connect(function(kind: string, a: any, b: any, c:
 		task.delay(0.4, function() ring:Destroy() end)
 	elseif kind == "heal_fx" and typeof(a) == "Vector3" then
 		addTrauma(Config.FEEDBACK.TIER_TRAUMA.small * 0.4)
+		cinematic:healBurst(a)
 		spawnDustPuff(a, 7, Color3.fromRGB(88, 242, 152), 4.8, 2.0)
 		spawnFloatingPopup(a + Vector3.new(0, 1.6, 2), string.format("+%d HP!", typeof(b) == "number" and b or 30), Color3.fromRGB(92, 248, 152), 28)
 	elseif kind == "finisher" and typeof(a) == "Vector3" then
@@ -2494,6 +2627,16 @@ local function releaseJumpCharge()
 	if not humanoid or not hrp or humanoid.Health <= 0 then
 		return
 	end
+	if isKnockbackGrace(hrp) then
+		-- Knocked while charging: do not launch and do not overwrite the push velocity.
+		humanoid.WalkSpeed = Config.MOVEMENT.BASE_WALK_SPEED
+		if not isCharging then
+			barBg.Visible = false
+			barFill.Size = UDim2.fromScale(0, 1)
+			chargeLabel.Text = ""
+		end
+		return
+	end
 
 	local cfg = Config.JUMP_CHARGE
 	local vx = facingDir * (cfg.MIN_VX + (cfg.MAX_VX - cfg.MIN_VX) * power)
@@ -2551,11 +2694,18 @@ RunService.PreSimulation:Connect(function(dt)
 		setLocalJetActive(false)
 		return
 	end
+	local knockGrace = isKnockbackGrace(hrp)
+	if knockGrace then
+		leapActive = false
+	end
 
 	-- 1) Grapple pendulum rope constraint (single movement owner while hooked!)
 	local myHook = grappleHooks[player.UserId]
 	if myHook then
 		leapActive = false
+		if knockGrace then
+			return
+		end
 		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 		local reelIn = UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up)
 		local reelOut = UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down)
@@ -2609,8 +2759,10 @@ RunService.PreSimulation:Connect(function(dt)
 			if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveX += 1 end
 			if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveX -= 1 end
 			local vy = if hrp.Position.Y < Config.JETBOOSTER.MAX_HEIGHT then Config.JETBOOSTER.THRUST_VY else 0
-			humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
-			hrp.AssemblyLinearVelocity = Vector3.new(moveX * Config.JETBOOSTER.THRUST_VX, vy, 0)
+			if not knockGrace then
+				humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+				hrp.AssemblyLinearVelocity = Vector3.new(moveX * Config.JETBOOSTER.THRUST_VX, vy, 0)
+			end
 			return
 		end
 	elseif humanoid.FloorMaterial ~= Enum.Material.Air and jetFuel < Config.JETBOOSTER.MAX_FUEL then
@@ -3750,7 +3902,9 @@ local function updateWormMovementAndShadows(dt: number)
 			state.crawlPhase = 0
 			humanoid.WalkSpeed = 0
 			local v = hrp.AssemblyLinearVelocity
-			hrp.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
+			if not isKnockbackGrace(hrp) then
+				hrp.AssemblyLinearVelocity = Vector3.new(0, v.Y, 0)
+			end
 			if state.root then
 				local shiver = math.sin(os.clock() * 48) * 0.06 * jumpCharge
 				local yOff = dynamicBellyY - 0.08 + jumpCharge * 0.24
@@ -4300,6 +4454,9 @@ RunService.RenderStepped:Connect(function(dt)
 						Transparency = 1,
 					}):Play()
 					task.delay(0.24, function() flame:Destroy() end)
+					if (math.floor(os.clock() * 18) % 2) == 0 then
+						cinematic:jetPuff(exhaust)
+					end
 				end
 			end
 		end
@@ -4480,7 +4637,7 @@ local function syncModelBurnFX(model: Model)
 			burnFXMap[model] = nil
 		end
 		if model == player.Character then
-			burnHudChip.Visible = false
+			refreshLocalStatusHud()
 		end
 		return
 	end
@@ -4560,9 +4717,8 @@ local function syncModelBurnFX(model: Model)
 	end
 
 	entry.lbl.Text = string.format("🔥 เผาไหม้ · %ds", math.max(1, math.ceil(timeLeft)))
-	if model == player.Character and isInMatch() then
-		burnHudChip.Visible = true
-		burnHudText.Text = string.format("🔥 กำลังเผาไหม้! (%ds)", math.max(1, math.ceil(timeLeft)))
+	if model == player.Character then
+		refreshLocalStatusHud()
 	end
 end
 
@@ -4593,4 +4749,159 @@ task.spawn(function()
 	bf.ChildAdded:Connect(function(c)
 		if c:IsA("Model") then watchBurnModel(c) end
 	end)
+end)
+
+-- ==========================================================
+-- Frozen Status VFX: icy shell + overhead "skip turn" badge.
+-- Server clears IsFrozen immediately when the model takes any damage.
+-- ==========================================================
+local freezeFXMap: { [Model]: { block: Part, badge: BillboardGui, lbl: TextLabel } } = {}
+local freezeWatchedModels = setmetatable({}, { __mode = "k" })
+local freezeWatchedFolders = setmetatable({}, { __mode = "k" })
+
+local function spawnFreezeBreak(pos: Vector3)
+	spawnDustPuff(pos, 3, Color3.fromRGB(196, 238, 255), 4.2, 2.3)
+	for i = 1, 6 do
+		local ang = (i / 6) * math.pi * 2 + math.random() * 0.3
+		local shard = makeFXPart(fxFolder, Vector3.new(0.45, 1.1 + math.random() * 0.8, 0.45), if i % 2 == 0 then Color3.fromRGB(232, 250, 255) else Color3.fromRGB(136, 220, 255), Enum.Material.Ice, Enum.PartType.Block, 0.12)
+		shard.CFrame = CFrame.new(pos + Vector3.new(0, 0.2, 1.7)) * CFrame.Angles(0, 0, ang)
+		TweenService:Create(shard, TweenInfo.new(0.38, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = CFrame.new(pos + Vector3.new(math.cos(ang) * 4.0, math.sin(ang) * 3.0 + 1.5, 1.7)) * CFrame.Angles(0, math.rad(70), ang + math.rad(50)),
+			Size = Vector3.new(0.16, 0.55, 0.16),
+			Transparency = 1,
+		}):Play()
+		task.delay(0.42, function()
+			shard:Destroy()
+		end)
+	end
+end
+
+local function syncModelFreezeFX(model: Model)
+	local isFrozen = model:GetAttribute("IsFrozen") == true
+	local hrp = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local entry = freezeFXMap[model]
+
+	if not isFrozen or not model.Parent or not hrp or not hum or hum.Health <= 0 then
+		if entry then
+			freezeFXMap[model] = nil
+			if entry.block and entry.block.Parent then
+				entry.block:Destroy()
+			end
+			-- Shatter only when a living target thaws from damage, not on respawn/despawn.
+			if model.Parent and hrp and hum and hum.Health > 0 then
+				spawnFreezeBreak(hrp.Position + Vector3.new(0, 0.4, 0))
+			end
+		end
+		if model == player.Character then
+			refreshLocalStatusHud()
+		end
+		return
+	end
+
+	local turns = math.max(1, math.floor(model:GetAttribute("FrozenSkipTurns") or 1))
+	if not entry or not entry.block.Parent then
+		if entry and entry.block then
+			entry.block:Destroy()
+		end
+		local block = makeFXPart(fxFolder, Vector3.new(4.7, 5.8, 3.8), Color3.fromRGB(164, 224, 250), Enum.Material.Ice, Enum.PartType.Block, 0.58)
+		block.Name = "FreezeShell"
+		block.Reflectance = 0.06
+		block.CastShadow = false
+		block.CFrame = hrp.CFrame * CFrame.new(0, 0.2, 0)
+
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(126, 220, 255)
+		light.Brightness = 1.0
+		light.Range = 7
+		light.Shadows = false
+		light.Parent = block
+
+		local badge = Instance.new("BillboardGui")
+		badge.Name = "FreezeStatusBadge"
+		badge.Size = UDim2.fromOffset(178, 22)
+		badge.StudsOffsetWorldSpace = Vector3.new(0, 3.3, 0)
+		badge.AlwaysOnTop = true
+		badge.Parent = block
+
+		local pill = Instance.new("Frame")
+		pill.Size = UDim2.fromScale(1, 1)
+		pill.BackgroundColor3 = Color3.fromRGB(10, 36, 58)
+		pill.BackgroundTransparency = 0.14
+		pill.BorderSizePixel = 0
+		pill.Parent = badge
+		UITheme.addCorner(pill, UITheme.Radii.Pill)
+		UITheme.addStroke(pill, Color3.fromRGB(140, 232, 255), 1.4, 0.08)
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = UITheme.Fonts.Display
+		lbl.TextSize = 12
+		lbl.TextColor3 = Color3.fromRGB(220, 249, 255)
+		lbl.TextStrokeColor3 = Color3.fromRGB(4, 18, 30)
+		lbl.TextStrokeTransparency = 0.2
+		lbl.Parent = pill
+
+		entry = { block = block, badge = badge, lbl = lbl }
+		freezeFXMap[model] = entry
+	end
+
+	entry.lbl.Text = string.format("❄ แช่แข็ง · ข้ามตา %d เทิร์น", turns)
+	if model == player.Character then
+		refreshLocalStatusHud()
+	end
+end
+
+local function watchFreezeModel(instance: Instance)
+	if not instance:IsA("Model") then return end
+	local model = instance :: Model
+	if freezeWatchedModels[model] then return end
+	freezeWatchedModels[model] = true
+	model:GetAttributeChangedSignal("IsFrozen"):Connect(function() syncModelFreezeFX(model) end)
+	model:GetAttributeChangedSignal("FrozenSkipTurns"):Connect(function() syncModelFreezeFX(model) end)
+	model.AncestryChanged:Connect(function()
+		if not model.Parent then syncModelFreezeFX(model) end
+	end)
+	syncModelFreezeFX(model)
+end
+
+RunService.RenderStepped:Connect(function()
+	for model, entry in freezeFXMap do
+		local hrp = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp and entry.block.Parent then
+			entry.block.CFrame = hrp.CFrame * CFrame.new(0, 0.2, 0)
+		end
+	end
+end)
+
+for _, p in Players:GetPlayers() do
+	if p.Character then watchFreezeModel(p.Character) end
+	p.CharacterAdded:Connect(watchFreezeModel)
+end
+Players.PlayerAdded:Connect(function(p)
+	if p.Character then watchFreezeModel(p.Character) end
+	p.CharacterAdded:Connect(watchFreezeModel)
+end)
+
+local function watchFreezeFolder(folder: Instance)
+	if freezeWatchedFolders[folder] then return end
+	freezeWatchedFolders[folder] = true
+	for _, child in folder:GetChildren() do
+		watchFreezeModel(child)
+	end
+	folder.ChildAdded:Connect(watchFreezeModel)
+end
+
+local function refreshBoomBotsFreezeWatch()
+	local bf = workspace:FindFirstChild("BoomBots")
+	if bf then
+		watchFreezeFolder(bf)
+	end
+end
+refreshBoomBotsFreezeWatch()
+workspace.ChildAdded:Connect(function(child)
+	if child.Name == "BoomBots" then
+		watchFreezeFolder(child)
+	end
 end)

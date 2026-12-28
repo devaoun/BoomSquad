@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Boom Squad tool connections",
+    "description": "Adds local MCP connections to Blender and Roblox Studio for building Boom Squad. Blender needs its MCP add-on and a running Blender window; Studio needs Enable Studio as MCP server switched on. Tools load on demand, and both local commands run with your user permissions."
+  }
+}

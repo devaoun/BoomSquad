@@ -32,6 +32,14 @@ Config.BURN_STATUS = {
 	RIM_TOUCH_RADIUS = 3.6,
 }
 
+-- Frozen Status Effect (IceStorm only). Any damage after being frozen breaks it immediately.
+-- TODO(turn-system): At the start of a frozen participant's turn, call
+-- WeaponService.consumeFrozenTurn(participant); when it returns true, skip their action and
+-- advance to the next turn. The status is intentionally not locking free-roam controls yet.
+Config.FREEZE_STATUS = {
+	DEFAULT_SKIP_TURNS = 1,
+}
+
 -- Temporary blocky fallback visual attached to real character bones (set true only if Avatar meshes return HTTP 403)
 Config.USE_FALLBACK_AVATAR = false
 
@@ -228,10 +236,15 @@ Config.WEAPON_STATS = {
 		craterRadius = 9,
 		knockback = 70,
 		windFactor = 0.0,
-		fuse = 4.0,
-		bounce = 0.86,
-		gravity = 82,
-		cooldown = 0.85,
+		fuse = 3.6,
+		bounce = 0,
+		gravity = 84,
+		cooldown = 0.95,
+		burn = true,
+		burnDps = 6,
+		burnCraterDuration = 4.0,
+		burnStatusDuration = 2.5,
+		burnStatusDps = 4,
 	},
 	TurboChicken = {
 		category = "ranged",
@@ -345,14 +358,14 @@ Config.WEAPON_STATS = {
 	},
 	PartyBalloon = {
 		category = "ranged",
-		damage = 38,
-		damageRadius = 16,
-		craterRadius = 9,
-		knockback = 74,
+		damage = 30,
+		damageRadius = 0,
+		craterRadius = 0,
+		knockback = 40,
 		windFactor = 1.0,
 		fuse = 4.0,
-		bounce = 0.5,
-		gravity = -12,
+		bounce = 0,
+		gravity = 24,
 		cooldown = 0.95,
 	},
 	BouncyPig = {
@@ -657,7 +670,7 @@ Config.RUBBER_BOMB = {
 	PROJECTILE_RADIUS = 0.80,
 	FUSE_SECONDS = Config.WEAPON_STATS.RubberBomb.fuse,
 	BOUNCE_RESTITUTION = Config.WEAPON_STATS.RubberBomb.bounce,
-	BOUNCE_FRICTION = 0.94,
+	BOUNCE_FRICTION = 0.84,
 	SETTLE_VN = 6,
 	SETTLE_VT = 4,
 	BLAST_RADIUS = Config.WEAPON_STATS.RubberBomb.craterRadius,
@@ -668,6 +681,11 @@ Config.RUBBER_BOMB = {
 	CHARGE_RATE = 0.42,
 	MIN_POWER = 0.18,
 	COOLDOWN = Config.WEAPON_STATS.RubberBomb.cooldown,
+	BURN_CRATER = Config.WEAPON_STATS.RubberBomb.burn == true,
+	BURN_CRATER_DPS = Config.WEAPON_STATS.RubberBomb.burnDps or 6,
+	BURN_CRATER_DURATION = Config.WEAPON_STATS.RubberBomb.burnCraterDuration or 4.0,
+	BURN_STATUS_DURATION = Config.WEAPON_STATS.RubberBomb.burnStatusDuration or 2.5,
+	BURN_STATUS_DPS = Config.WEAPON_STATS.RubberBomb.burnStatusDps or 4,
 }
 
 Config.ROCKET_FIST = {
@@ -738,6 +756,8 @@ Config.AIR_DROP = {
 	WIND_FACTOR = Config.WEAPON_STATS.AirDrop.windFactor,
 	COOLDOWN = Config.WEAPON_STATS.AirDrop.cooldown,
 	MAX_X = 136,
+	DETONATE_ON_FIRST_HIT = true,
+	TERRAIN_ONLY = true,
 }
 
 Config.FIRE_RAIN = {
@@ -860,20 +880,36 @@ Config.WIND_FAN = {
 	UP_BIAS = 0.42,
 	WINDUP = 0.08,
 	COOLDOWN = 0.7,
+	CONE_HALF_WIDTH = 2.4, -- half-width at the attacker; grows with distance
+	CONE_GROWTH = 0.40,
+	KNOCKBACK_GRACE = 0.28, -- seconds the victim's own movement code must not overwrite the push
 }
 
 Config.PARTY_BALLOON = {
-	MIN_SPEED = 16,
-	MAX_SPEED = 44,
-	FLOAT_ACCEL = 11,
+	MIN_SPEED = 18,
+	MAX_SPEED = 52,
+	-- UFO glides forward on a low, wind-sensitive arc instead of floating into the sky.
+	FLOAT_ACCEL = -14,
 	DRIFT_WIND = 1.25,
 	PROJECTILE_RADIUS = 1.05,
 	FUSE_SECONDS = 4.0,
-	BLAST_RADIUS = 9.0,
-	SCORCH_THICKNESS = 2.0,
-	DAMAGE_RADIUS = 16,
-	MAX_DAMAGE = 38,
-	MAX_KNOCKBACK = 74,
+	-- When the flight ends, the UFO hovers above the drop zone before opening its hatch.
+	HOVER_HEIGHT = 15.0,
+	HOVER_TIME = 0.45,
+	HOVER_HOLD = 0.22,
+	-- The gang falls from the hovering UFO; each alien only attacks people near its own landing spot.
+	ALIEN_COUNT = 3,
+	ALIEN_DAMAGE = 10,       -- 3 x 10 = 30 total if every punch lands
+	ALIEN_KNOCKBACK = 40,
+	ALIEN_SPEED = 24,
+	ALIEN_LIFETIME = 2.2,
+	ALIEN_ATTACK_RADIUS = 2.4,
+	ALIEN_AGGRO_RADIUS = 9.0,
+	ALIEN_SPREAD = 3.2,
+	ALIEN_DROP_OFFSET = 1.4,
+	ALIEN_FALL_ACCEL = 70,
+	ALIEN_LAND_HEIGHT = 0.9,
+	ALIEN_IDLE_LIFETIME = 0.7,
 	CHARGE_RATE = 0.46,
 	MIN_POWER = 0.2,
 	COOLDOWN = 0.95,
@@ -901,6 +937,7 @@ Config.METEOR_RAIN = {
 	COUNT = 6,
 	SPREAD_X = 48,
 	START_Y = 92,
+	SLANT_X = 4.0,
 	GRAVITY = 52,
 	BLAST_RADIUS = 8.5,
 	SCORCH_THICKNESS = 2.5,
@@ -914,6 +951,8 @@ Config.METEOR_RAIN = {
 	BURN_CRATER_DURATION = Config.WEAPON_STATS.MeteorRain.burnCraterDuration,
 	BURN_STATUS_DURATION = Config.WEAPON_STATS.MeteorRain.burnStatusDuration,
 	BURN_STATUS_DPS = Config.WEAPON_STATS.MeteorRain.burnStatusDps,
+	DETONATE_ON_FIRST_HIT = true,
+	TERRAIN_ONLY = true,
 }
 
 Config.ICE_STORM = {
@@ -929,6 +968,11 @@ Config.ICE_STORM = {
 	COOLDOWN = 1.4,
 	MAX_X = 136,
 	NO_SMOKE = true,
+	FX_STYLE = "ice",
+	FREEZE_ON_DAMAGE = true,
+	FREEZE_SKIP_TURNS = Config.FREEZE_STATUS.DEFAULT_SKIP_TURNS,
+	DETONATE_ON_FIRST_HIT = true,
+	TERRAIN_ONLY = true,
 }
 
 Config.THUNDER_BOLT = {

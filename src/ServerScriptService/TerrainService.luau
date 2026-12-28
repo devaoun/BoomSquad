@@ -3,6 +3,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local MossySurfaceStyle = require(ReplicatedStorage.Shared.MossySurfaceStyle)
 local WeaponMeshData = require(ReplicatedStorage.Shared.WeaponMeshData)
 
 local TerrainService = {}
@@ -13,7 +14,9 @@ local islandFolder: Folder? = nil
 local savedIslandTemplate: Folder? = nil
 local backdropFolder: Folder? = nil
 local propsFolder: Folder? = nil
+local mossFolder: Folder? = nil
 local craterFXFolder: Folder? = nil
+local carvingInProgress = false
 
 -- Ensure persistent workspace folders exist (never destroyed on reset so RaycastParams stay valid!)
 local function ensureFolder(name: string): Folder
@@ -39,6 +42,7 @@ end
 
 -- Sculpt a vivid, bright daylight sky + restrained bloom + punchy cartoon color grading (per game-visuals)
 local function setupAtmosphereAndSky()
+	local preset = MossySurfaceStyle.Lighting
 	for _, child in Lighting:GetChildren() do
 		if child.Name == "BoomSky" or child.Name == "BoomAtmosphere" or child.Name == "BoomColorGrade" or child.Name == "BoomBloom" then
 			child:Destroy()
@@ -53,27 +57,27 @@ local function setupAtmosphereAndSky()
 
 	local atmo = Instance.new("Atmosphere")
 	atmo.Name = "BoomAtmosphere"
-	atmo.Density = 0.2
-	atmo.Offset = 0.3
-	atmo.Color = Color3.fromRGB(168, 224, 255)
-	atmo.Decay = Color3.fromRGB(122, 194, 252)
-	atmo.Glare = 0.12
-	atmo.Haze = 0.5
+	atmo.Density = preset.Atmosphere.Density
+	atmo.Offset = preset.Atmosphere.Offset
+	atmo.Color = preset.Atmosphere.Color
+	atmo.Decay = preset.Atmosphere.Decay
+	atmo.Glare = preset.Atmosphere.Glare
+	atmo.Haze = preset.Atmosphere.Haze
 	atmo.Parent = Lighting
 
 	local cc = Instance.new("ColorCorrectionEffect")
 	cc.Name = "BoomColorGrade"
-	cc.Brightness = 0.02
-	cc.Contrast = 0.14
-	cc.Saturation = 0.28
-	cc.TintColor = Color3.fromRGB(255, 252, 242)
+	cc.Brightness = preset.ColorGrade.Brightness
+	cc.Contrast = preset.ColorGrade.Contrast
+	cc.Saturation = preset.ColorGrade.Saturation
+	cc.TintColor = preset.ColorGrade.TintColor
 	cc.Parent = Lighting
 
 	local bloom = Instance.new("BloomEffect")
 	bloom.Name = "BoomBloom"
-	bloom.Intensity = 0.42
-	bloom.Size = 22
-	bloom.Threshold = 1.35
+	bloom.Intensity = preset.Bloom.Intensity
+	bloom.Size = preset.Bloom.Size
+	bloom.Threshold = preset.Bloom.Threshold
 	bloom.Parent = Lighting
 end
 
@@ -110,6 +114,7 @@ local function buildCartoonCloud(parent: Instance, center: Vector3, scale: numbe
 		for _, d in cloud:GetDescendants() do
 			if d:IsA("BasePart") then d.CastShadow = false end
 		end
+		MossySurfaceStyle.styleModel(cloud, "cloud")
 		cloud:PivotTo(CFrame.new(center))
 		cloud.Parent = parent
 		return
@@ -119,8 +124,8 @@ local function buildCartoonCloud(parent: Instance, center: Vector3, scale: numbe
 	cloudM:SetAttribute("DriftFactor", driftFactor)
 	cloudM.Parent = parent
 
-	local col = Color3.fromRGB(250, 252, 255)
-	local shade = Color3.fromRGB(214, 232, 248)
+	local col = MossySurfaceStyle.Palette.Cloud
+	local shade = MossySurfaceStyle.Palette.CloudShade
 	local puffs = {
 		{ Vector3.new(0, 0, 0), Vector3.new(20, 8, 6) * scale, col },
 		{ Vector3.new(-7.5 * scale, -0.5 * scale, 0), Vector3.new(12, 6.5, 5.5) * scale, col },
@@ -167,9 +172,9 @@ local function buildBackdrop()
 		0.3
 	)
 
-	local farColor = Color3.fromRGB(116, 170, 212)
-	local midColor = Color3.fromRGB(92, 148, 192)
-	local midGrass = Color3.fromRGB(108, 174, 152)
+	local farColor = Color3.fromRGB(99, 136, 151)
+	local midColor = Color3.fromRGB(84, 120, 114)
+	local midGrass = Color3.fromRGB(99, 139, 113)
 
 	local farIslands = {
 		{ Vector3.new(-245, -24, -155), Vector3.new(125, 46, 18), farColor, false },
@@ -364,8 +369,14 @@ local function buildIslandGeometry()
 				makeStripParts(x, x1, t0 + 0.1, t1 + 0.1, t0 - 2.9, t1 - 2.9, depthZ + 0.7, grassCol, Enum.Material.Grass, grassParts)
 			end
 		end
-		unionChunk(rockParts, "IslandRock_" .. sIdx, rockCol, Enum.Material.Sandstone, targetFolder)
-		unionChunk(grassParts, "IslandGrass_" .. sIdx, grassCol, Enum.Material.Grass, targetFolder)
+		local rockPart = unionChunk(rockParts, "IslandRock_" .. sIdx, rockCol, Enum.Material.Sandstone, targetFolder)
+		if rockPart then
+			rockPart:SetAttribute(MossySurfaceStyle.Attribute, "Soil")
+		end
+		local grassPart = unionChunk(grassParts, "IslandGrass_" .. sIdx, grassCol, Enum.Material.Grass, targetFolder)
+		if grassPart then
+			grassPart:SetAttribute(MossySurfaceStyle.Attribute, "Turf")
+		end
 	end
 
 	-- Three smooth floating rounded islets across the wider training arena for vertical trick shots!
@@ -388,14 +399,21 @@ local function buildIslandGeometry()
 				makeStripParts(x0, x1, isl.y + h0 * 0.72 + 1.2, isl.y + h1 * 0.72 + 1.2, isl.y + h0 * 0.05, isl.y + h1 * 0.05, depthZ + 0.2, grassCol, Enum.Material.Grass, gParts)
 			end
 		end
-		unionChunk(rParts, isl.name .. "_Rock", dirtCol, Enum.Material.Ground, targetFolder)
-		unionChunk(gParts, isl.name .. "_Grass", grassCol, Enum.Material.Grass, targetFolder)
+		local isletRock = unionChunk(rParts, isl.name .. "_Rock", dirtCol, Enum.Material.Ground, targetFolder)
+		if isletRock then
+			isletRock:SetAttribute(MossySurfaceStyle.Attribute, "Rock")
+		end
+		local isletGrass = unionChunk(gParts, isl.name .. "_Grass", grassCol, Enum.Material.Grass, targetFolder)
+		if isletGrass then
+			isletGrass:SetAttribute(MossySurfaceStyle.Attribute, "Turf")
+		end
 	end
 
 	-- Carve crisp circular starting tunnels/arches underneath the center & side hills!
 	TerrainService.carveCrater(Vector3.new(0, -1.5, Config.PLANE_Z), 9.0, 2.0, true)
 	TerrainService.carveCrater(Vector3.new(-62, -1.5, Config.PLANE_Z), 5.8, 2.0, true)
 	TerrainService.carveCrater(Vector3.new(62, -1.0, Config.PLANE_Z), 6.2, 2.0, true)
+	MossySurfaceStyle.applyTerrainFolder(targetFolder)
 
 	-- Save clean pristine template copy for instant <2ms island resets!
 	if savedIslandTemplate then
@@ -473,6 +491,7 @@ local function addPineTree(folder: Folder, x: number, startY: number?, scale: nu
 	local mesh = WeaponMeshData.cloneAsset("Env_PineTree", nil, 2.05 * scale, true, false)
 	if mesh then
 		mesh.Name = "PineTree"
+		MossySurfaceStyle.styleModel(mesh, "tree")
 		prepVisualOnly(mesh, true)
 		groundModelAt(mesh, x, groundY, Config.PLANE_Z, 0.35 * scale)
 		-- Crisp solid hitboxes matching visible trunk & pine tiers (players bump/stand, projectiles explode!)
@@ -486,12 +505,12 @@ local function addPineTree(folder: Folder, x: number, startY: number?, scale: nu
 	model.Name = "PineTree"
 	model.Parent = folder
 	local trunkH = 3.2 * scale
-	makePropPart(model, Vector3.new(trunkH, 1.05 * scale, 1.05 * scale), CFrame.new(x, groundY + trunkH * 0.5 - 0.3, Config.PLANE_Z) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(116, 74, 42), Enum.Material.Wood, Enum.PartType.Cylinder)
-	local foliageColors = { Color3.fromRGB(36, 134, 44), Color3.fromRGB(52, 162, 54), Color3.fromRGB(76, 192, 66) }
+	makePropPart(model, Vector3.new(trunkH, 1.05 * scale, 1.05 * scale), CFrame.new(x, groundY + trunkH * 0.5 - 0.3, Config.PLANE_Z) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(190, 160, 128), Enum.Material.Wood, Enum.PartType.Cylinder)
+	local foliageColors = { Color3.fromRGB(196, 220, 185), Color3.fromRGB(210, 230, 195), Color3.fromRGB(226, 240, 212) }
 	for i, c in foliageColors do
 		local w = (4.6 - i * 1.15) * scale
 		local yOff = groundY + trunkH + i * 1.45 * scale - 0.4
-		makePropPart(model, Vector3.new(w, 2.3 * scale, w * 0.72), CFrame.new(x, yOff, Config.PLANE_Z), c, Enum.Material.SmoothPlastic, Enum.PartType.Ball)
+		makePropPart(model, Vector3.new(w, 2.3 * scale, w * 0.72), CFrame.new(x, yOff, Config.PLANE_Z), c, Enum.Material.LeafyGrass, Enum.PartType.Ball)
 	end
 	makeSolidCollider(model, "TrunkCollider", Vector3.new(1.5 * scale, trunkH, 5.0), CFrame.new(x, groundY + trunkH * 0.5 - 0.2, Config.PLANE_Z))
 	makeSolidCollider(model, "CanopyCollider", Vector3.new(3.8 * scale, 3.6 * scale, 4.8), CFrame.new(x, groundY + trunkH + 1.4 * scale, Config.PLANE_Z))
@@ -503,6 +522,7 @@ local function addBoulder(folder: Folder, x: number, startY: number?, scale: num
 	local mesh = WeaponMeshData.cloneAsset("Env_Boulder", nil, 1.48 * scale, true, false)
 	if mesh then
 		mesh.Name = "Boulder"
+		MossySurfaceStyle.styleModel(mesh, "boulder")
 		prepVisualOnly(mesh, true)
 		local _, sz = groundModelAt(mesh, x, groundY, Config.PLANE_Z, 0.28 * scale, CFrame.Angles(0, math.rad(math.random(-22, 22)), 0))
 		makeSolidCollider(mesh, "RockCollider", Vector3.new(sz.X * 0.88, sz.Y * 0.90, 5.0), CFrame.new(x, groundY + sz.Y * 0.40 - 0.12, Config.PLANE_Z))
@@ -512,7 +532,7 @@ local function addBoulder(folder: Folder, x: number, startY: number?, scale: num
 	local model = Instance.new("Model")
 	model.Name = "Boulder"
 	model.Parent = folder
-	makePropPart(model, Vector3.new(2.8 * scale, 2.0 * scale, 2.2 * scale), CFrame.new(x, groundY + 0.4 * scale, Config.PLANE_Z) * CFrame.Angles(0, 0, math.rad(math.random(-12, 12))), Color3.fromRGB(112, 118, 126), Enum.Material.Rock, Enum.PartType.Ball)
+	makePropPart(model, Vector3.new(2.8 * scale, 2.0 * scale, 2.2 * scale), CFrame.new(x, groundY + 0.4 * scale, Config.PLANE_Z) * CFrame.Angles(0, 0, math.rad(math.random(-12, 12))), Color3.fromRGB(196, 208, 198), Enum.Material.Rock, Enum.PartType.Ball)
 	makeSolidCollider(model, "RockCollider", Vector3.new(2.5 * scale, 1.8 * scale, 5.0), CFrame.new(x, groundY + 0.65 * scale, Config.PLANE_Z))
 end
 
@@ -522,6 +542,7 @@ local function addFlowerCluster(folder: Folder, x: number, startY: number?)
 	local mesh = WeaponMeshData.cloneAsset("Env_Flowers", nil, 1.65, true, false)
 	if mesh then
 		mesh.Name = "Flowers"
+		MossySurfaceStyle.styleModel(mesh, "flowers")
 		prepVisualOnly(mesh, false)
 		groundModelAt(mesh, x, groundY, Config.PLANE_Z + 2.35, 0.15)
 		mesh.Parent = folder
@@ -530,10 +551,10 @@ local function addFlowerCluster(folder: Folder, x: number, startY: number?)
 	local model = Instance.new("Model")
 	model.Name = "Flowers"
 	model.Parent = folder
-	local petalColors = { Color3.fromRGB(255, 102, 138), Color3.fromRGB(255, 224, 68), Color3.fromRGB(255, 250, 255) }
+	local petalColors = { MossySurfaceStyle.Palette.FlowerRose, MossySurfaceStyle.Palette.FlowerCream, MossySurfaceStyle.Palette.FlowerAmber }
 	for i = -1, 1 do
 		local fx = x + i * 1.1
-		makePropPart(model, Vector3.new(0.18, 1.0, 0.18), CFrame.new(fx, groundY + 0.35, Config.PLANE_Z + 2.35), Color3.fromRGB(48, 152, 52), Enum.Material.SmoothPlastic)
+		makePropPart(model, Vector3.new(0.18, 1.0, 0.18), CFrame.new(fx, groundY + 0.35, Config.PLANE_Z + 2.35), Color3.fromRGB(188, 208, 168), Enum.Material.Grass)
 		makePropPart(model, Vector3.new(0.75, 0.75, 0.75), CFrame.new(fx, groundY + 0.95, Config.PLANE_Z + 2.35), petalColors[((i + 1) % #petalColors) + 1], Enum.Material.SmoothPlastic, Enum.PartType.Ball)
 	end
 end
@@ -544,6 +565,7 @@ local function addWoodenSign(folder: Folder, x: number, startY: number?)
 	local mesh = WeaponMeshData.cloneAsset("Env_DangerSign", nil, 1.62, true, false)
 	if mesh then
 		mesh.Name = "DangerSign"
+		MossySurfaceStyle.styleModel(mesh, "sign")
 		prepVisualOnly(mesh, false)
 		groundModelAt(mesh, x, groundY, Config.PLANE_Z + 2.45, 0.25)
 		mesh.Parent = folder
@@ -552,10 +574,10 @@ local function addWoodenSign(folder: Folder, x: number, startY: number?)
 	local model = Instance.new("Model")
 	model.Name = "DangerSign"
 	model.Parent = folder
-	makePropPart(model, Vector3.new(0.42, 3.2, 0.42), CFrame.new(x, groundY + 1.3, Config.PLANE_Z + 2.45), Color3.fromRGB(122, 82, 46), Enum.Material.Wood)
-	makePropPart(model, Vector3.new(2.8, 1.65, 0.36), CFrame.new(x, groundY + 2.75, Config.PLANE_Z + 2.45) * CFrame.Angles(0, 0, math.rad(-5)), Color3.fromRGB(192, 136, 78), Enum.Material.Wood)
-	makePropPart(model, Vector3.new(0.4, 0.95, 0.45), CFrame.new(x - 0.5, groundY + 2.8, Config.PLANE_Z + 2.49) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(235, 52, 42), Enum.Material.Neon)
-	makePropPart(model, Vector3.new(0.4, 0.95, 0.45), CFrame.new(x + 0.5, groundY + 2.8, Config.PLANE_Z + 2.49) * CFrame.Angles(0, 0, math.rad(-18)), Color3.fromRGB(235, 52, 42), Enum.Material.Neon)
+	makePropPart(model, Vector3.new(0.42, 3.2, 0.42), CFrame.new(x, groundY + 1.3, Config.PLANE_Z + 2.45), MossySurfaceStyle.Palette.SignDark, Enum.Material.Wood)
+	makePropPart(model, Vector3.new(2.8, 1.65, 0.36), CFrame.new(x, groundY + 2.75, Config.PLANE_Z + 2.45) * CFrame.Angles(0, 0, math.rad(-5)), MossySurfaceStyle.Palette.SignWood, Enum.Material.Wood)
+	makePropPart(model, Vector3.new(0.4, 0.95, 0.45), CFrame.new(x - 0.5, groundY + 2.8, Config.PLANE_Z + 2.49) * CFrame.Angles(0, 0, math.rad(18)), MossySurfaceStyle.Palette.SignAccent, Enum.Material.SmoothPlastic)
+	makePropPart(model, Vector3.new(0.4, 0.95, 0.45), CFrame.new(x + 0.5, groundY + 2.8, Config.PLANE_Z + 2.49) * CFrame.Angles(0, 0, math.rad(-18)), MossySurfaceStyle.Palette.SignAccent, Enum.Material.SmoothPlastic)
 end
 
 local function buildProps()
@@ -594,6 +616,106 @@ local function buildProps()
 	addWoodenSign(folder, 60, 26)
 end
 
+local function makeMossDetailPart(parent: Instance, size: Vector3, cframe: CFrame, color: Color3, material: Enum.Material): Part
+	local p = Instance.new("Part")
+	p.Name = "MossPatch"
+	p.Size = size
+	p.CFrame = cframe
+	p.Shape = Enum.PartType.Ball
+	p.Color = color
+	p.Material = material
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Parent = parent
+	return p
+end
+
+-- Surface-only moss detail for Style 4. All pieces are visual-only so they never affect
+-- collision, aiming, bot navigation, or terrain raycasts. Deterministic seed keeps resets stable.
+local function buildMossDetails()
+	if mossFolder then
+		mossFolder:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "BoomMossDetails"
+	folder.Parent = workspace
+	mossFolder = folder
+
+	local rng = Random.new(90417)
+	local depthFront = Config.ISLAND_THICKNESS_Z * 0.5
+	local topTints = {
+		Color3.fromRGB(196, 222, 184),
+		Color3.fromRGB(212, 232, 198),
+		Color3.fromRGB(228, 240, 214),
+	}
+	local mossTints = {
+		Color3.fromRGB(148, 180, 118),
+		Color3.fromRGB(170, 198, 134),
+		Color3.fromRGB(188, 210, 150),
+	}
+
+	-- Low moss mounds tucked along the turf/front edge.
+	for i = 1, 18 do
+		local x = -113 + (i - 0.5) * (226 / 18) + rng:NextNumber(-2, 2)
+		local y = findSurfaceY(x, 80)
+		if y then
+			local sx = rng:NextNumber(2.8, 5.2)
+			local sy = rng:NextNumber(0.14, 0.26)
+			local sz = rng:NextNumber(0.7, 1.4)
+			makeMossDetailPart(
+				folder,
+				Vector3.new(sx, sy, sz),
+				CFrame.new(x, y + sy * 0.10, depthFront + 0.1) * CFrame.Angles(0, rng:NextNumber(-0.5, 0.5), 0),
+				topTints[rng:NextInteger(1, #topTints)],
+				Enum.Material.LeafyGrass
+			)
+		end
+	end
+
+	-- Small moss colonies clinging to the cut soil face.
+	for _ = 1, 34 do
+		local x = rng:NextNumber(-113, 113)
+		local y = findSurfaceY(x, 80)
+		if y then
+			local drop = rng:NextNumber(0.55, 1.9)
+			local sy = rng:NextNumber(0.35, 0.85)
+			local sx = rng:NextNumber(0.55, 1.55)
+			makeMossDetailPart(
+				folder,
+				Vector3.new(sx, sy, 0.12),
+				CFrame.new(x, y - drop, depthFront + 0.16) * CFrame.Angles(0, 0, rng:NextNumber(-0.5, 0.5)),
+				mossTints[rng:NextInteger(1, #mossTints)],
+				Enum.Material.Grass
+			)
+		end
+	end
+
+	-- Moss caps parented to boulders so blastProps removes them together with the boulder.
+	if propsFolder then
+		for _, model in ipairs(propsFolder:GetChildren()) do
+			if model:IsA("Model") and model:FindFirstChild("RockCollider") then
+				local cf, sz = model:GetBoundingBox()
+				for j = 1, 3 do
+					local sx = rng:NextNumber(0.45, 0.95) * math.clamp(sz.X / 3.4, 0.7, 1.5)
+					local sy = rng:NextNumber(0.16, 0.30)
+					local ox = rng:NextNumber(-0.30, 0.30) * sz.X
+					local oz = sz.Z * 0.30
+					makeMossDetailPart(
+						model,
+						Vector3.new(sx * 2.0, sy, sx * 1.05),
+						CFrame.new(cf.Position.X + ox, cf.Position.Y + sz.Y * 0.5 - 0.10 - j * 0.04, cf.Position.Z + oz) * CFrame.Angles(0, rng:NextNumber(-0.5, 0.5), 0),
+						topTints[rng:NextInteger(1, #topTints)],
+						Enum.Material.LeafyGrass
+					)
+				end
+			end
+		end
+	end
+end
+
 function TerrainService.buildIsland()
 	setupAtmosphereAndSky()
 	terrain:Clear()
@@ -603,6 +725,7 @@ function TerrainService.buildIsland()
 	buildIslandGeometry()
 	buildBackdrop()
 	buildProps()
+	buildMossDetails()
 	-- Auto-upgrade fallback backdrop/props to Blender meshes as soon as WeaponMeshPreloader finishes!
 	if not ReplicatedStorage:GetAttribute("WeaponMeshesReady") and not envUpgradeHooked then
 		envUpgradeHooked = true
@@ -613,6 +736,7 @@ function TerrainService.buildIsland()
 					if conn then conn:Disconnect() end
 					buildBackdrop()
 					buildProps()
+					buildMossDetails()
 				end
 			end)
 		end)
@@ -620,6 +744,8 @@ function TerrainService.buildIsland()
 end
 
 function TerrainService.resetIsland()
+	-- Never replace/reset the CSG folder while a SubtractAsync operation is still in flight.
+	while carvingInProgress do task.wait() end
 	if craterFXFolder then
 		craterFXFolder:ClearAllChildren()
 	end
@@ -633,19 +759,34 @@ function TerrainService.resetIsland()
 		TerrainService.buildIsland()
 		return
 	end
+	MossySurfaceStyle.applyTerrainFolder(targetFolder)
 	buildProps()
+	buildMossDetails()
 end
 
 -- Break/remove decorative & destructible props caught inside an explosion (uses exact 2D bounding box distance!)
 function TerrainService.blastProps(center: Vector3, radius: number)
-	if not propsFolder then return end
-	for _, prop in propsFolder:GetChildren() do
-		if prop:IsA("Model") then
-			local cf, sz = prop:GetBoundingBox()
-			local dx = math.max(0, math.abs(center.X - cf.Position.X) - sz.X * 0.5)
-			local dy = math.max(0, math.abs(center.Y - cf.Position.Y) - sz.Y * 0.5)
-			if math.sqrt(dx * dx + dy * dy) <= radius + 1.2 then
-				prop:Destroy()
+	if propsFolder then
+		for _, prop in propsFolder:GetChildren() do
+			if prop:IsA("Model") then
+				local cf, sz = prop:GetBoundingBox()
+				local dx = math.max(0, math.abs(center.X - cf.Position.X) - sz.X * 0.5)
+				local dy = math.max(0, math.abs(center.Y - cf.Position.Y) - sz.Y * 0.5)
+				if math.sqrt(dx * dx + dy * dy) <= radius + 1.2 then
+					prop:Destroy()
+				end
+			end
+		end
+	end
+	if mossFolder then
+		for _, patch in mossFolder:GetChildren() do
+			if patch:IsA("BasePart") then
+				local p = patch.Position
+				local dx = p.X - center.X
+				local dy = p.Y - center.Y
+				if math.sqrt(dx * dx + dy * dy) <= radius + 3.2 then
+					patch:Destroy()
+				end
 			end
 		end
 	end
@@ -737,10 +878,42 @@ local function spawnCraterEdgeFX(center: Vector3, _r: number, edgePoints: { Vect
 	end)
 end
 
--- Carve a 100% SMOOTH, RAZOR-SHARP CIRCULAR hole straight through the 2.5D island via GeometryService:SubtractAsync!
--- Cutter uses charred dark brown/black material so freshly blasted inner rims look authentically scorched.
--- Returns rim edgePoints so incendiary weapons can place exact burning crater hazard zones.
-function TerrainService.carveCrater(position: Vector3, radius: number, _scorchThickness: number?, silent: boolean?, fireOpts: { burning: boolean?, burnDuration: number?, noSmoke: boolean? }?): { Vector3 }
+-- Try the precise CSG options first, then retry with engine defaults if the precise pass
+-- fails (GeometryService occasionally rejects a previously-carved non-manifold union).
+local function subtractChunk(part: BasePart, cutter: Part): (boolean, { BasePart }?)
+	local optionSets = {
+		{
+			CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition,
+			RenderFidelity = Enum.RenderFidelity.Precise,
+			SplitApart = false,
+		},
+		{
+			CollisionFidelity = Enum.CollisionFidelity.Default,
+			RenderFidelity = Enum.RenderFidelity.Automatic,
+			SplitApart = false,
+		},
+	}
+	local lastError: any = nil
+	for _, options in ipairs(optionSets) do
+		if not part.Parent then
+			break
+		end
+		local ok, res = pcall(function()
+			return GeometryService:SubtractAsync(part, { cutter }, options)
+		end)
+		if ok and res then
+			return true, res :: { BasePart }
+		end
+		lastError = if ok then "SubtractAsync returned nil" else res
+		-- Give the geometry worker a tick before the lighter fallback attempt.
+		task.wait()
+	end
+	return false, lastError
+end
+
+-- Internal implementation. All public calls are serialized by TerrainService.carveCrater
+-- so overlapping salvos can never edit the same UnionOperation at the same time.
+local function carveCraterUnlocked(position: Vector3, radius: number, _scorchThickness: number?, silent: boolean?, fireOpts: { burning: boolean?, burnDuration: number?, noSmoke: boolean? }?): { Vector3 }
 	local targetFolder = TerrainService.getIslandFolder()
 	local r = math.max(2.2, radius)
 	local center = Vector3.new(position.X, position.Y, Config.PLANE_Z)
@@ -749,7 +922,7 @@ function TerrainService.carveCrater(position: Vector3, radius: number, _scorchTh
 	local op = OverlapParams.new()
 	op.FilterType = Enum.RaycastFilterType.Include
 	op.FilterDescendantsInstances = { targetFolder }
-	op.MaxParts = 32
+	op.MaxParts = 64
 
 	-- Find every island chunk overlapping this circle's diameter
 	local hits = workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.new(r * 2 + 1, r * 2 + 1, sliceDepth), op)
@@ -768,26 +941,36 @@ function TerrainService.carveCrater(position: Vector3, radius: number, _scorchTh
 	cutter.CanCollide = false
 	cutter.CanQuery = false
 
+	local carvedAny = false
 	for _, part in hits do
 		if part:IsA("BasePart") and part.Parent == targetFolder then
-			local ok, res = pcall(function()
-				return GeometryService:SubtractAsync(part, { cutter }, {
-					CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition,
-					RenderFidelity = Enum.RenderFidelity.Precise,
-					SplitApart = false,
-				})
-			end)
-			if ok and res then
+			local surfaceKind = part:GetAttribute(MossySurfaceStyle.Attribute)
+			if surfaceKind ~= "Turf" and surfaceKind ~= "Soil" and surfaceKind ~= "Rock" then
+				if string.find(part.Name, "Grass", 1, true) then
+					surfaceKind = "Turf"
+				elseif string.find(part.Name, "Islet", 1, true) then
+					surfaceKind = "Rock"
+				else
+					surfaceKind = "Soil"
+				end
+			end
+			local ok, res = subtractChunk(part, cutter)
+			if ok then
+				carvedAny = true
 				part:Destroy()
-				for _, newPart in res do
-					local np = newPart :: BasePart
+				for _, newPart in res or {} do
+					local np = newPart
 					np.Anchored = true
 					np.CanCollide = true
 					np.CanQuery = true
 					np.CanTouch = false
 					np.CastShadow = true
 					np.Parent = targetFolder
+					np:SetAttribute(MossySurfaceStyle.Attribute, surfaceKind)
+					MossySurfaceStyle.applyTerrainPart(np, surfaceKind)
 				end
+			else
+				warn(string.format("[TerrainService] Subtract failed for %s at %s: %s", part.Name, tostring(center), tostring(res)))
 			end
 		end
 	end
@@ -819,6 +1002,25 @@ function TerrainService.carveCrater(position: Vector3, radius: number, _scorchTh
 	end
 	TerrainService.blastProps(center, r)
 	return edgePoints
+end
+
+-- Public serialized entry point. Returns empty rim data if the engine rejects the cut,
+-- but no partial/overwritten CSG operation can silently destroy another salvo's crater.
+function TerrainService.carveCrater(position: Vector3, radius: number, scorchThickness: number?, silent: boolean?, fireOpts: { burning: boolean?, burnDuration: number?, noSmoke: boolean? }?): { Vector3 }
+	if position.X ~= position.X or position.Y ~= position.Y or position.Z ~= position.Z or radius ~= radius then
+		return {}
+	end
+	while carvingInProgress do
+		task.wait()
+	end
+	carvingInProgress = true
+	local ok, result = pcall(carveCraterUnlocked, position, radius, scorchThickness, silent, fireOpts)
+	carvingInProgress = false
+	if not ok then
+		warn(string.format("[TerrainService] carveCrater failed at %s (r=%.1f): %s", tostring(position), radius, tostring(result)))
+		return {}
+	end
+	return result or {}
 end
 
 return TerrainService

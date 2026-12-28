@@ -80,8 +80,7 @@ function WeaponModels.getSkinStyle(skinDef: any?, wName: string?): (boolean, Col
 	local primaryCol = if applyTint and skinDef.Primary then skinDef.Primary else nil
 	local accentCol = if applyTint and skinDef.Accent then skinDef.Accent else nil
 	local trimCol = if applyTint and skinDef.Trim then skinDef.Trim else nil
-	local accentMat = if applyTint and skinDef.Material == "Neon" then Enum.Material.Neon
-		elseif applyTint and skinDef.Material == "Metal" then Enum.Material.Metal
+	local accentMat = if applyTint and skinDef.Material == "Metal" then Enum.Material.Metal
 		else Enum.Material.SmoothPlastic
 	local primaryMat = if applyTint and skinDef.Material == "Metal" then Enum.Material.Metal else Enum.Material.SmoothPlastic
 	return applyTint and true or false, primaryCol, accentCol, primaryMat, accentMat, trimCol
@@ -356,10 +355,22 @@ function WeaponModels.buildGeometry(model: Model, pivot: BasePart, wName: string
 		end
 		weldTo(pivot, makePart(model, "Pin", Vector3.new(0.44, 0.44, 0.44), Color3.fromRGB(255, 240, 88), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0, 0.92, 0), anchorForPreview)
 	elseif wName == "RubberBomb" then
-		weldTo(pivot, makePart(model, "Body", Vector3.new(1.58, 1.58, 1.58), primaryCol or Color3.fromRGB(255, 76, 152), primaryMat, Enum.PartType.Ball), CFrame.new(0, 0, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "StripeA", Vector3.new(0.32, 1.66, 1.66), Color3.fromRGB(255, 242, 248), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.rad(45)), anchorForPreview)
-		weldTo(pivot, makePart(model, "StripeB", Vector3.new(0.28, 1.66, 1.66), accentCol or Color3.fromRGB(98, 255, 212), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.rad(-45)), anchorForPreview)
-		weldTo(pivot, makePart(model, "FuseCap", Vector3.new(0.42, 0.42, 0.42), Color3.fromRGB(255, 232, 68), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0, 0.88, 0), anchorForPreview)
+		-- Molotov firebomb: faceted amber bottle, glowing fuel, cream rag/label and layered flame.
+		local bottleCol = primaryCol or Color3.fromRGB(190, 94, 34)
+		local bottleMat = if applyTint then primaryMat else Enum.Material.Glass
+		local flameCol = accentCol or Color3.fromRGB(255, 104, 34)
+		local clothCol = if applyTint and primaryCol then primaryCol:Lerp(Color3.fromRGB(244, 228, 192), 0.45) else Color3.fromRGB(244, 228, 192)
+		weldTo(pivot, makePart(model, "BottleBase", Vector3.new(0.30, 1.05, 1.05), bottleCol, bottleMat, Enum.PartType.Cylinder), CFrame.new(0, -1.27, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview, if applyTint then nil else 0.16)
+		weldTo(pivot, makePart(model, "Bottle", Vector3.new(1.20, 1.25, 1.25), bottleCol, bottleMat, Enum.PartType.Cylinder), CFrame.new(0, -0.64, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview, if applyTint then nil else 0.16)
+		weldTo(pivot, makePart(model, "BottleShoulder", Vector3.new(0.98, 0.98, 0.98), bottleCol, bottleMat, Enum.PartType.Ball), CFrame.new(0, -0.06, 0), anchorForPreview, if applyTint then nil else 0.16)
+		weldTo(pivot, makePart(model, "BottleNeck", Vector3.new(0.56, 0.44, 0.44), bottleCol, bottleMat, Enum.PartType.Cylinder), CFrame.new(0, 0.34, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview, if applyTint then nil else 0.16)
+		weldTo(pivot, makePart(model, "Fuel", Vector3.new(0.95, 0.94, 0.94), accentCol or Color3.fromRGB(255, 136, 34), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder), CFrame.new(0, -0.68, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview, 0.05)
+		weldTo(pivot, makePart(model, "Label", Vector3.new(0.42, 1.31, 1.31), clothCol, Enum.Material.Fabric, Enum.PartType.Cylinder), CFrame.new(0, -0.72, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "ClothWrap", Vector3.new(0.22, 0.54, 0.54), clothCol, Enum.Material.Fabric, Enum.PartType.Cylinder), CFrame.new(0, 0.55, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "ClothTail", Vector3.new(0.15, 0.86, 0.13), clothCol, Enum.Material.Fabric), CFrame.new(0.52, 0.10, 0) * CFrame.Angles(0, 0, math.rad(-9)), anchorForPreview)
+		weldTo(pivot, makePart(model, "Wick", Vector3.new(0.26, 0.22, 0.22), Color3.fromRGB(238, 198, 136), Enum.Material.Fabric, Enum.PartType.Cylinder), CFrame.new(0, 0.72, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "FuseCap", Vector3.new(0.56, 1.02, 0.56), flameCol, Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0.02, 1.04, 0), anchorForPreview, 0.05)
+		weldTo(pivot, makePart(model, "FlameCore", Vector3.new(0.30, 0.60, 0.30), Color3.fromRGB(255, 228, 104), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0.01, 1.0, 0.12), anchorForPreview, 0.05)
 	elseif wName == "RocketFist" then
 		weldTo(pivot, makePart(model, "Sleeve", Vector3.new(1.3, 0.92, 0.92), Color3.fromRGB(58, 62, 74), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0.55, 0, 0), anchorForPreview)
 		weldTo(pivot, makePart(model, "JetRing", Vector3.new(0.38, 1.12, 1.12), Color3.fromRGB(255, 198, 52), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0.05, 0, 0), anchorForPreview)
@@ -470,10 +481,21 @@ function WeaponModels.buildGeometry(model: Model, pivot: BasePart, wName: string
 		weldTo(pivot, makePart(model, "Gust2", Vector3.new(1.55, 0.16, 0.16), accentCol or Color3.fromRGB(168, 248, 255), Enum.Material.Neon), CFrame.new(2.42, 0.0, 0), anchorForPreview)
 		weldTo(pivot, makePart(model, "Gust3", Vector3.new(1.15, 0.16, 0.16), accentCol or Color3.fromRGB(168, 248, 255), Enum.Material.Neon), CFrame.new(2.15, -0.48, 0), anchorForPreview)
 	elseif wName == "PartyBalloon" then
-		weldTo(pivot, makePart(model, "String", Vector3.new(0.12, 1.5, 0.12), Color3.fromRGB(242, 242, 248), Enum.Material.SmoothPlastic), CFrame.new(0, 0.45, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "Balloon", Vector3.new(1.65, 1.95, 1.65), primaryCol or Color3.fromRGB(255, 96, 188), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(0, 1.82, 0), anchorForPreview)
-		weldTo(pivot, makePart(model, "Band", Vector3.new(0.28, 1.72, 1.72), accentCol or Color3.fromRGB(255, 232, 82), Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0, 1.82, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
-		weldTo(pivot, makePart(model, "Bomb", Vector3.new(0.75, 0.75, 0.75), Color3.fromRGB(48, 52, 62), Enum.Material.Metal, Enum.PartType.Ball), CFrame.new(0, -0.35, 0), anchorForPreview)
+		-- UFO saucer: metal hull, cyan glass dome, magenta rim lights and a glowing engine underside.
+		local hullCol = primaryCol or Color3.fromRGB(64, 142, 164)
+		local hullMat = if applyTint then primaryMat else Enum.Material.Metal
+		local domeCol = accentCol or Color3.fromRGB(124, 232, 255)
+		local lightCol = accentCol or Color3.fromRGB(255, 104, 206)
+		local engineCol = accentCol or Color3.fromRGB(128, 244, 255)
+		weldTo(pivot, makePart(model, "LowerHull", Vector3.new(0.62, 2.25, 2.25), Color3.fromRGB(46, 56, 74), Enum.Material.Metal, Enum.PartType.Cylinder), CFrame.new(0, -0.18, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "RimGlow", Vector3.new(0.16, 3.36, 3.36), lightCol, Enum.Material.Neon, Enum.PartType.Cylinder), CFrame.new(0, 0.02, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview, 0.12)
+		weldTo(pivot, makePart(model, "Saucer", Vector3.new(0.56, 3.15, 3.15), hullCol, hullMat, Enum.PartType.Cylinder), CFrame.new(0, 0.22, 0) * CFrame.Angles(0, 0, math.rad(90)), anchorForPreview)
+		weldTo(pivot, makePart(model, "Dome", Vector3.new(1.58, 1.38, 1.58), domeCol, Enum.Material.Glass, Enum.PartType.Ball), CFrame.new(0, 0.74, 0), anchorForPreview, 0.22)
+		weldTo(pivot, makePart(model, "Engine", Vector3.new(0.72, 0.72, 0.72), engineCol, Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0, -0.58, 0), anchorForPreview, 0.06)
+		for i = 0, 3 do
+			local lx = -1.12 + i * 0.75
+			weldTo(pivot, makePart(model, "Light" .. i, Vector3.new(0.28, 0.28, 0.28), if i % 2 == 0 then lightCol else engineCol, Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(lx, 0.08, 1.38), anchorForPreview)
+		end
 	elseif wName == "BouncyPig" then
 		weldTo(pivot, makePart(model, "Body", Vector3.new(1.68, 1.32, 1.32), primaryCol or Color3.fromRGB(255, 152, 188), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(0.2, 0.1, 0), anchorForPreview)
 		weldTo(pivot, makePart(model, "Snout", Vector3.new(0.45, 0.56, 0.72), Color3.fromRGB(245, 118, 162), Enum.Material.SmoothPlastic), CFrame.new(1.08, 0.05, 0), anchorForPreview)
@@ -523,7 +545,7 @@ WeaponModels.PreviewMeta = {
 	SkyShell = { center = Vector3.new(1.25, 0.0, 0), dist = 7.2, tilt = CFrame.Angles(math.rad(-12), math.rad(-18), math.rad(34)) },
 	Grenade = { center = Vector3.new(0.05, 0.2, 0), dist = 4.0, tilt = CFrame.Angles(math.rad(-12), math.rad(-22), math.rad(14)) },
 	ClusterBomb = { center = Vector3.new(0.0, 0.18, 0), dist = 4.3, tilt = CFrame.Angles(math.rad(-16), math.rad(-24), math.rad(12)) },
-	RubberBomb = { center = Vector3.new(0.0, 0.08, 0), dist = 4.1, tilt = CFrame.Angles(math.rad(-16), math.rad(-22), math.rad(10)) },
+	RubberBomb = { center = Vector3.new(0.06, 0.0, 0), dist = 5.9, tilt = CFrame.Angles(math.rad(-12), math.rad(-22), math.rad(10)) },
 	Bat = { center = Vector3.new(2.4, 0.0, 0), dist = 7.6, tilt = CFrame.Angles(math.rad(-10), math.rad(-14), math.rad(38)) },
 	RocketFist = { center = Vector3.new(1.35, 0.0, 0), dist = 5.6, tilt = CFrame.Angles(math.rad(-10), math.rad(-20), math.rad(22)) },
 	Shovel = { center = Vector3.new(2.55, 0.0, 0), dist = 8.4, tilt = CFrame.Angles(math.rad(-14), math.rad(-16), math.rad(34)) },
@@ -542,7 +564,7 @@ WeaponModels.PreviewMeta = {
 	MagnetBomb = { center = Vector3.new(0.0, -0.08, 0), dist = 4.6, tilt = CFrame.Angles(math.rad(-14), math.rad(-42), math.rad(12)) },
 	HammerSlam = { center = Vector3.new(2.05, 0.0, 0), dist = 7.4, tilt = CFrame.Angles(math.rad(-12), math.rad(-18), math.rad(34)) },
 	WindFan = { center = Vector3.new(1.25, 0.0, 0), dist = 6.2, tilt = CFrame.Angles(math.rad(-12), math.rad(-28), math.rad(12)) },
-	PartyBalloon = { center = Vector3.new(0.0, 0.95, 0), dist = 6.2, tilt = CFrame.Angles(math.rad(-10), math.rad(-18), math.rad(10)) },
+	PartyBalloon = { center = Vector3.new(0.0, 0.25, 0), dist = 7.6, tilt = CFrame.Angles(math.rad(-16), math.rad(-20), math.rad(8)) },
 	BouncyPig = { center = Vector3.new(0.28, 0.18, 0), dist = 4.4, tilt = CFrame.Angles(math.rad(-12), math.rad(-24), math.rad(8)) },
 	MeteorRain = { center = Vector3.new(0.05, 0.12, 0), dist = 5.4, tilt = CFrame.Angles(math.rad(-8), math.rad(-16), math.rad(6)) },
 	IceStorm = { center = Vector3.new(0.25, 0.18, 0), dist = 5.2, tilt = CFrame.Angles(math.rad(-8), math.rad(-16), math.rad(4)) },

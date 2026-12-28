@@ -175,11 +175,11 @@ function SkinRuntime.attachThemeAura(model: Model, pivot: BasePart, pack: any)
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	p1.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(0, 0.38),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	p1.LightEmission = aura.LightEmission or 0.85
-	p1.Rate = aura.Rate or 14
+	p1.LightEmission = math.clamp(aura.LightEmission or 0.85, 0, 0.45)
+	p1.Rate = math.clamp((aura.Rate or 14) * 0.55, 4, 9)
 	p1.Lifetime = NumberRange.new(0.6, 1.25)
 	p1.Speed = NumberRange.new(0.7, 2.0)
 	p1.Acceleration = aura.Accel or Vector3.new(0, -2.5, 0)
@@ -195,8 +195,13 @@ function SkinRuntime.attachThemeAura(model: Model, pivot: BasePart, pack: any)
 		NumberSequenceKeypoint.new(0.45, 0.28),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	dust.LightEmission = 1
-	dust.Rate = 9
+	dust.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.30),
+		NumberSequenceKeypoint.new(0.55, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	dust.LightEmission = 0.45
+	dust.Rate = 5
 	dust.Lifetime = NumberRange.new(0.4, 0.85)
 	dust.Speed = NumberRange.new(0.8, 2.3)
 	dust.SpreadAngle = Vector2.new(180, 180)
@@ -205,8 +210,8 @@ function SkinRuntime.attachThemeAura(model: Model, pivot: BasePart, pack: any)
 	local glow = Instance.new("PointLight")
 	glow.Name = "SkinThemeGlow"
 	glow.Color = aura.LightColor or pack.Accent
-	glow.Brightness = 3.2
-	glow.Range = 20
+	glow.Brightness = 0.9
+	glow.Range = 11
 	glow.Shadows = false
 	glow.Parent = att
 end

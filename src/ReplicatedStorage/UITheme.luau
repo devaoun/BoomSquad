@@ -79,9 +79,9 @@ UITheme.WeaponsMeta = {
 	},
 	RubberBomb = {
 		Key = "0",
-		Label = "ระเบิดเด้งดึ๋ง",
-		Short = "เด้ง!",
-		Color = Color3.fromRGB(255, 84, 152),
+		Label = "โมโลตอฟ",
+		Short = "ไฟ!",
+		Color = Color3.fromRGB(255, 106, 44),
 		UsesWind = false,
 	},
 	Bat = {
@@ -212,9 +212,9 @@ UITheme.WeaponsMeta = {
 	},
 	PartyBalloon = {
 		Key = "J",
-		Label = "ลูกโป่งปาร์ตี้",
-		Short = "โป๊ะ!",
-		Color = Color3.fromRGB(255, 118, 196),
+		Label = "จานบิน UFO",
+		Short = "เอเลี่ยน!",
+		Color = Color3.fromRGB(112, 226, 255),
 		UsesWind = true,
 	},
 	BouncyPig = {
@@ -273,7 +273,7 @@ UITheme.ArsenalCategories = {
 		Items = {
 			{ Id = "Grenade", Label = "ระเบิดมือ", Icon = "💣", Color = Color3.fromRGB(92, 196, 86), Ammo = "∞", Desc = "นับ 3 วิ เด้งต่ำจอดแม่น", Unlocked = true },
 			{ Id = "ClusterBomb", Label = "ระเบิดพวง", Icon = "🧨", Color = Color3.fromRGB(238, 92, 72), Ammo = "∞", Desc = "นับ 3 วิ แตกกระจายลูกย่อยอีก 5 ลูก!", Unlocked = true },
-			{ Id = "RubberBomb", Label = "ระเบิดเด้งดึ๋ง", Icon = "🔴", Color = Color3.fromRGB(255, 84, 152), Ammo = "∞", Desc = "นับ 4 วิ เด้งแรงมากทะลุซอกแคบ", Unlocked = true },
+			{ Id = "RubberBomb", Label = "โมโลตอฟ", Icon = "🔥", Color = Color3.fromRGB(255, 106, 44), Ammo = "∞", Desc = "ขว้างขวดไฟ แตกทันทีเมื่อกระทบพื้น ลามเป็นกองเพลิง!", Unlocked = true },
 			{ Id = "StickyBomb", Label = "ระเบิดกาว", Icon = "🟢", Color = Color3.fromRGB(172, 238, 72), Ammo = "∞", Desc = "แปะติดพื้น/ผนัง/ศัตรูทันที นับ 2.2 วิ!", Unlocked = true },
 			{ Id = "MagnetBomb", Label = "ระเบิดแม่เหล็ก", Icon = "🧲", Color = Color3.fromRGB(198, 92, 255), Ammo = "∞", Desc = "ดูดศัตรูเข้ามารวมกันก่อนระเบิด!", Unlocked = true },
 		},
@@ -296,7 +296,7 @@ UITheme.ArsenalCategories = {
 			{ Id = "TurboChicken", Label = "ไก่ติดจรวด", Icon = "🐔", Color = Color3.fromRGB(255, 206, 68), Ammo = "∞", Desc = "บินตามเมาส์ · คลิกซ้ำเพื่อระเบิดทันที!", Unlocked = true },
 			{ Id = "RubberDuck", Label = "เป็ดระเบิด", Icon = "🦆", Color = Color3.fromRGB(255, 224, 96), Ammo = "∞", Desc = "เดินดุ๊กดิ๊ก · คลิกซ้ำกดจุดชนวนเอง!", Unlocked = true },
 			{ Id = "LandMine", Label = "กับดักระเบิด", Icon = "⚠", Color = Color3.fromRGB(224, 132, 64), Ammo = "∞", Desc = "วางกับระเบิดดักทางเดินศัตรูตรงหน้า", Unlocked = true },
-			{ Id = "PartyBalloon", Label = "ลูกโป่งปาร์ตี้", Icon = "🎈", Color = Color3.fromRGB(255, 118, 196), Ammo = "∞", Desc = "ลอยตามลมไประเบิดบนหัวศัตรู!", Unlocked = true },
+			{ Id = "PartyBalloon", Label = "จานบิน UFO", Icon = "🛸", Color = Color3.fromRGB(112, 226, 255), Ammo = "∞", Desc = "บินไปลอยกลางอากาศ ปล่อยเอเลี่ยน 3 ตัวลงมาต่อยคนใกล้จุดร่อนลง!", Unlocked = true },
 			{ Id = "BouncyPig", Label = "หมูเด้งป่วน", Icon = "🐷", Color = Color3.fromRGB(255, 152, 188), Ammo = "∞", Desc = "วิ่งกระโดดข้ามเนินไปบึ้มใส่เป้าหมาย!", Unlocked = true },
 		},
 	},
@@ -307,7 +307,7 @@ UITheme.ArsenalCategories = {
 			{ Id = "AirDrop", Label = "ฝนระเบิด", Icon = "✈", Color = Color3.fromRGB(240, 88, 82), Ammo = "∞", Desc = "ชี้จุดแล้วคลิก เรียกเครื่องบินทิ้ง 5 ลูก!", Unlocked = true },
 			{ Id = "FireRain", Label = "ทะเลเพลิง", Icon = "🔥", Color = Color3.fromRGB(255, 128, 36), Ammo = "∞", Desc = "ชี้จุดแล้วคลิก! ฝนไฟ 7 จุด + หลุมไฟเผา 10/วิ · ติดเผาไหม้!", Unlocked = true },
 			{ Id = "MeteorRain", Label = "ฝนอุกกาบาต", Icon = "🌠", Color = Color3.fromRGB(255, 92, 52), Ammo = "∞", Desc = "อุกกาบาต 6 ลูก + หลุมไฟเผา 8/วิ · ติดเผาไหม้!", Unlocked = true },
-			{ Id = "IceStorm", Label = "พายุน้ำแข็ง", Icon = "❄", Color = Color3.fromRGB(112, 218, 255), Ammo = "∞", Desc = "ลูกเห็บน้ำแข็ง 6 ก้อนซัดกระเด็น!", Unlocked = true },
+			{ Id = "IceStorm", Label = "พายุน้ำแข็ง", Icon = "❄", Color = Color3.fromRGB(112, 218, 255), Ammo = "∞", Desc = "ลูกเห็บน้ำแข็ง 6 ก้อนซัดกระเด็น · โดนแล้วแช่แข็ง ข้ามตาถัดไป!", Unlocked = true },
 			{ Id = "ThunderBolt", Label = "สายฟ้าฟาด", Icon = "⚡", Color = Color3.fromRGB(255, 240, 88), Ammo = "∞", Desc = "ฟาดฟ้าผ่าทันที + หลุมไหม้เผา 6/วิ · ติดเผาไหม้!", Unlocked = true },
 		},
 	},

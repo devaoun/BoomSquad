@@ -20,6 +20,7 @@ type MineEntry = {
 	graceLeft: number,
 	vy: number,
 	detonated: boolean,
+	fxStyle: string?,
 }
 
 local minesFolder: Folder? = nil
@@ -68,11 +69,12 @@ end
 -- ==========================================================
 -- Proximity Landmines (step near -> arm -> 3..2..1 -> Boom!)
 -- ==========================================================
-local function armMine(entry: MineEntry)
+local function armMine(entry: MineEntry, fxStyle: string?)
 	if entry.armed or entry.detonated then
 		return
 	end
 	entry.armed = true
+	entry.fxStyle = fxStyle
 	entry.fuseLeft = Config.LANDMINE.FUSE_SECONDS
 	entry.timerLabel.Visible = true
 	entry.timerLabel.Text = tostring(math.ceil(entry.fuseLeft))
@@ -368,13 +370,13 @@ local function spawnBot(spec: { name: string, x: number, startY: number?, color:
 end
 
 -- Check chain-reaction blasts triggering nearby mines!
-function MapHazardService.onExplosion(pos: Vector3, radius: number)
+function MapHazardService.onExplosion(pos: Vector3, radius: number, fxStyle: string?)
 	local trigR = radius + 4.5
 	for _, entry in mines do
 		if not entry.detonated and entry.model.Parent then
 			local d = Vector2.new(entry.body.Position.X - pos.X, entry.body.Position.Y - pos.Y).Magnitude
 			if d <= trigR then
-				armMine(entry)
+				armMine(entry, fxStyle)
 				-- Hurry up chain-reaction fuse slightly for hilarious combos!
 				entry.fuseLeft = math.min(entry.fuseLeft, 1.25)
 			end
@@ -556,7 +558,14 @@ function MapHazardService.init(fbRemote: RemoteEvent)
 					local blastPos = entry.body.Position
 					entry.model:Destroy()
 					table.remove(mines, i)
-					WeaponService.detonateAt(blastPos, Config.LANDMINE, nil, false)
+					local blastCfg = Config.LANDMINE
+					if entry.fxStyle == "ice" then
+						blastCfg = table.clone(Config.LANDMINE)
+						blastCfg.FX_STYLE = "ice"
+						blastCfg.FREEZE_ON_DAMAGE = true
+						blastCfg.FREEZE_SKIP_TURNS = Config.FREEZE_STATUS.DEFAULT_SKIP_TURNS
+					end
+					WeaponService.detonateAt(blastPos, blastCfg, nil, false)
 				end
 			end
 		end

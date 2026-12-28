@@ -135,7 +135,6 @@ local SPECS: { [string]: ProjSpec } = {
 		radius = Config.RUBBER_BOMB.PROJECTILE_RADIUS,
 		windFactor = 0,
 		fuseTime = Config.RUBBER_BOMB.FUSE_SECONDS,
-		bounceKind = "rubber",
 	},
 	StickyBomb = {
 		name = "StickyBomb",
@@ -190,10 +189,10 @@ local SPECS: { [string]: ProjSpec } = {
 		accelY = Config.PARTY_BALLOON.FLOAT_ACCEL,
 		radius = Config.PARTY_BALLOON.PROJECTILE_RADIUS,
 		windFactor = Config.PARTY_BALLOON.DRIFT_WIND,
-		speedScaleX = 0.85,
-		speedScaleY = 0.50,
-		minVy = 8,
-		maxVy = 24,
+		speedScaleX = 0.90,
+		speedScaleY = 0.55,
+		minVy = 10,
+		maxVy = 28,
 		fuseTime = Config.PARTY_BALLOON.FUSE_SECONDS,
 	},
 	BouncyPig = {

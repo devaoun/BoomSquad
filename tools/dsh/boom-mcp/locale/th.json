@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "การเชื่อมต่อเครื่องมือ Boom Squad",
+    "description": "เพิ่มการเชื่อมต่อ MCP ภายในเครื่องสำหรับ Blender และ Roblox Studio เพื่อพัฒนา Boom Squad โดย Blender ต้องเปิด add-on MCP และหน้าต่าง Blender ไว้ ส่วน Studio ต้องเปิด Enable Studio as MCP server เครื่องมือจะถูกโหลดเมื่อใช้งาน และคำสั่งจะทำงานด้วยสิทธิ์ผู้ใช้ของคุณ"
+  }
+}

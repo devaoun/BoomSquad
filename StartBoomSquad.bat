@@ -16,6 +16,7 @@ if %errorlevel% equ 0 (
 echo [2/4] Finding Rojo CLI...
 set "ROJO_EXE=rojo"
 where rojo >nul 2>&1
+if %errorlevel% neq 0 if exist "%LOCALAPPDATA%\Programs\Rojo\rojo.exe" set "ROJO_EXE=%LOCALAPPDATA%\Programs\Rojo\rojo.exe"
 if %errorlevel% neq 0 (
     set "ROJO_EXE=%LOCALAPPDATA%\Microsoft\WinGet\Packages\Rojo.Rojo_Microsoft.Winget.Source_8wekyb3d8bbwe\rojo.exe"
 )

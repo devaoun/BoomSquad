@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local ProjectilePhysics = require(ReplicatedStorage.Shared.ProjectilePhysics)
+local UltimateTargeting = require(ReplicatedStorage.Shared.UltimateTargeting)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local WeaponMeshData = require(ReplicatedStorage.Shared.WeaponMeshData)
 local SkinRuntime = require(ReplicatedStorage.Shared.Skins.SkinRuntime)
@@ -19,10 +20,22 @@ terrainQueryParams.FilterType = Enum.RaycastFilterType.Include
 terrainQueryParams.FilterDescendantsInstances = { TerrainService.getIslandFolder() }
 terrainQueryParams.IgnoreWater = true
 terrainQueryParams.RespectCanCollide = true
+
+-- Terrain-only probe shared with UltimateTargeting so client previews and server plans
+-- use the same surface heights. Projectile collision still resolves against the full world.
+local function ultimateProbe(from: Vector3, delta: Vector3, radius: number): Vector3?
+	if radius > 0.05 then
+		local hit = workspace:Spherecast(from, radius, delta, terrainQueryParams)
+		return if hit then hit.Position else nil
+	end
+	local hit = workspace:Raycast(from, delta, terrainQueryParams)
+	return if hit then hit.Position else nil
+end
+
 local explosionFXRemote: RemoteEvent? = nil
 local feedbackFXRemote: RemoteEvent? = nil
 local rocketStateRemote: RemoteEvent? = nil
-local explosionHook: ((Vector3, number) -> ())? = nil
+local explosionHook: ((Vector3, number, string?) -> ())? = nil
 local placeMineHook: ((Vector3, number?, any?) -> ())? = nil
 local getSkinFn: ((Player) -> any)? = nil
 local killHook: ((Model, Player?, Vector3, string) -> ())? = nil
@@ -46,8 +59,15 @@ type BurnState = {
 	shooter: Player?,
 }
 
+type FreezeState = {
+	lastHealth: number,
+	healthConn: RBXScriptConnection?,
+	ancestryConn: RBXScriptConnection?,
+}
+
 local activeBurningCraters: { BurningCrater } = {}
 local activeBurns: { [Model]: BurnState } = {}
+local activeFreezes: { [Model]: FreezeState } = {}
 local burnLoopStarted = false
 local burnTickAccum = 0
 
@@ -84,6 +104,73 @@ local function applyBurnStatus(model: Model, duration: number?, dps: number?, sh
 	model:SetAttribute("BurnTimeLeft", math.ceil(activeBurns[model].expiresAt - now))
 end
 
+local function clearFreezeStatus(model: Model)
+	local st = activeFreezes[model]
+	if st then
+		activeFreezes[model] = nil
+		if st.healthConn then st.healthConn:Disconnect() end
+		if st.ancestryConn then st.ancestryConn:Disconnect() end
+	end
+	if model.Parent then
+		if model:GetAttribute("IsFrozen") == true then
+			model:SetAttribute("IsFrozen", false)
+		end
+		if (model:GetAttribute("FrozenSkipTurns") or 0) ~= 0 then
+			model:SetAttribute("FrozenSkipTurns", 0)
+		end
+	end
+end
+
+local function clearAllFreezeStatuses()
+	local models = {}
+	for model in activeFreezes do
+		table.insert(models, model)
+	end
+	for _, model in ipairs(models) do
+		clearFreezeStatus(model)
+	end
+end
+
+local function applyFreezeStatus(model: Model, skipTurns: number?, shooter: Player?)
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local hrp = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hum or not hrp or hum.Health <= 0 then
+		clearFreezeStatus(model)
+		return
+	end
+	if hrp.Position.Y <= Config.WATER_TOP_Y + 0.8 then
+		clearFreezeStatus(model)
+		return
+	end
+
+	local turns = math.max(1, math.floor(skipTurns or Config.FREEZE_STATUS.DEFAULT_SKIP_TURNS))
+	local existing = activeFreezes[model]
+	if existing then
+		-- Refresh the damage baseline whether this is a new post-damage freeze
+		-- or the same frozen target was re-applied by another ice hit.
+		existing.lastHealth = hum.Health
+	else
+		local state: FreezeState = { lastHealth = hum.Health }
+		activeFreezes[model] = state
+		state.healthConn = hum.HealthChanged:Connect(function(newHealth: number)
+			local previousHealth = state.lastHealth
+			state.lastHealth = newHealth
+			if activeFreezes[model] == state and newHealth < previousHealth - 0.001 then
+				clearFreezeStatus(model)
+			end
+		end)
+		state.ancestryConn = model.AncestryChanged:Connect(function()
+			if activeFreezes[model] == state and not model:IsDescendantOf(workspace) then
+				clearFreezeStatus(model)
+			end
+		end)
+	end
+
+	model:SetAttribute("FrozenSkipTurns", turns)
+	model:SetAttribute("IsFrozen", true)
+	model:SetAttribute("FrozenByUserId", if shooter then shooter.UserId else 0)
+end
+
 local function forEachLivingTarget(fn: (Model, BasePart, Humanoid) -> ())
 	for _, p in Players:GetPlayers() do
 		if p:GetAttribute("GameState") == "Match" and p.Character then
@@ -113,6 +200,33 @@ function WeaponService.clearActiveHazards()
 	for m in activeBurns do
 		clearBurnVisualState(m)
 	end
+	clearAllFreezeStatuses()
+	local alienFolder = workspace:FindFirstChild("BoomAlienGang")
+	if alienFolder then
+		alienFolder:ClearAllChildren()
+	end
+end
+
+function WeaponService.isFrozen(target: Instance): boolean
+	local model: Model? = if target:IsA("Player") then (target :: Player).Character else (target :: Model)
+	return model ~= nil and model:GetAttribute("IsFrozen") == true
+end
+
+-- For the future turn system: call at the start of a participant's turn.
+-- Returns true when this participant must skip the turn. Their remaining skip
+-- count is consumed (and the freeze clears on the final skipped turn).
+function WeaponService.consumeFrozenTurn(target: Instance): boolean
+	local model: Model? = if target:IsA("Player") then (target :: Player).Character else (target :: Model)
+	if not model or model:GetAttribute("IsFrozen") ~= true then
+		return false
+	end
+	local remaining = math.max(1, math.floor(model:GetAttribute("FrozenSkipTurns") or 1))
+	if remaining <= 1 then
+		clearFreezeStatus(model)
+	else
+		model:SetAttribute("FrozenSkipTurns", remaining - 1)
+	end
+	return true
 end
 
 local fireKillFinisher: (Model, Player?, Vector3) -> ()
@@ -181,7 +295,7 @@ local function ensureBurnLoop()
 	end)
 end
 
-function WeaponService.setExplosionHook(fn: (Vector3, number) -> ())
+function WeaponService.setExplosionHook(fn: (Vector3, number, string?) -> ())
 	explosionHook = fn
 end
 
@@ -486,6 +600,45 @@ local function attachExhaustFX(body: BasePart, offset: Vector3, isHoming: boolea
 	flame.SpreadAngle = Vector2.new(14, 14)
 	flame.EmissionDirection = Enum.NormalId.Left
 	flame.Parent = smokeAtt
+
+	-- Style B: hot embers shed behind every rocket exhaust
+	local embers = Instance.new("ParticleEmitter")
+	embers.Name = "ExhaustEmbers"
+	embers.Texture = "rbxasset://textures/particles/fire_main.dds"
+	embers.Color = if applyTint and accentCol
+		then ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 252, 232)),
+			ColorSequenceKeypoint.new(0.45, accentCol),
+			ColorSequenceKeypoint.new(1, accentCol:Lerp(Color3.fromRGB(160, 60, 20), 0.45)),
+		})
+		elseif isHoming then ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(236, 252, 255)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(96, 226, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(48, 112, 236)),
+		})
+		else ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 246, 188)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 154, 62)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(210, 70, 24)),
+		})
+	embers.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.56),
+		NumberSequenceKeypoint.new(1, 0.07),
+	})
+	embers.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.04),
+		NumberSequenceKeypoint.new(0.55, 0.18),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	embers.LightEmission = 1
+	embers.Lifetime = NumberRange.new(0.32, 0.72)
+	embers.Rate = 28
+	embers.Speed = NumberRange.new(8, 19)
+	embers.SpreadAngle = Vector2.new(26, 26)
+	embers.EmissionDirection = Enum.NormalId.Left
+	embers.Drag = 1.8
+	embers.Acceleration = Vector3.new((ReplicatedStorage:GetAttribute("Wind") or 0) * 0.3, -8, 0)
+	embers.Parent = smokeAtt
 end
 
 local function createRocketModel(position: Vector3, velocity: Vector3, isHoming: boolean?, skinDef: any?): Model
@@ -579,6 +732,99 @@ local function createRocketModel(position: Vector3, velocity: Vector3, isHoming:
 	return rocket
 end
 
+-- Style B flight trail shared by every thrown/remote/deployed projectile model.
+local function attachThrownFlightFX(pivot: BasePart, wName: string, skinDef: any?)
+	local applyTint, _, accentCol = WeaponModels.getSkinStyle(skinDef, wName)
+	local trailColor = Color3.fromRGB(226, 214, 194)
+	if applyTint and accentCol then
+		trailColor = accentCol
+	elseif wName == "RubberBomb" then
+		trailColor = Color3.fromRGB(255, 142, 54)
+	elseif wName == "PartyBalloon" then
+		trailColor = Color3.fromRGB(124, 234, 255)
+	elseif wName == "StickyBomb" then
+		trailColor = Color3.fromRGB(150, 244, 78)
+	elseif wName == "MagnetBomb" then
+		trailColor = Color3.fromRGB(202, 122, 255)
+	elseif wName == "RubberDuck" then
+		trailColor = Color3.fromRGB(255, 224, 96)
+	elseif wName == "BouncyPig" then
+		trailColor = Color3.fromRGB(255, 156, 196)
+	elseif wName == "ClusterBomb" then
+		trailColor = Color3.fromRGB(255, 156, 72)
+	elseif wName == "SkyShell" then
+		trailColor = Color3.fromRGB(188, 138, 255)
+	elseif wName == "DrillShell" then
+		trailColor = Color3.fromRGB(238, 198, 88)
+	end
+
+	local attach = Instance.new("Attachment")
+	attach.Name = "FlightTrailAttach"
+	attach.Position = if wName == "PartyBalloon" then Vector3.new(0, -0.7, 0) else Vector3.new(0, 0.15, 0)
+	attach.Parent = pivot
+
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Name = "CinematicTrailSmoke"
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, trailColor:Lerp(Color3.new(1, 1, 1), 0.35)),
+		ColorSequenceKeypoint.new(0.5, trailColor),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(116, 112, 108)),
+	})
+	smoke.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.65),
+		NumberSequenceKeypoint.new(0.4, 1.55),
+		NumberSequenceKeypoint.new(1, 2.85),
+	})
+	smoke.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(0.6, 0.6),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smoke.Lifetime = NumberRange.new(0.45, 1.0)
+	smoke.Rate = if wName == "PartyBalloon" then 16 else 22
+	smoke.Speed = NumberRange.new(0.5, 2.4)
+	smoke.SpreadAngle = Vector2.new(180, 180)
+	smoke.Drag = 1.8
+	smoke.RotSpeed = NumberRange.new(-35, 35)
+	smoke.LightEmission = 0.06
+	smoke.Parent = attach
+
+	local embers = Instance.new("ParticleEmitter")
+	embers.Name = "CinematicTrailEmbers"
+	embers.Texture = "rbxasset://textures/particles/fire_main.dds"
+	embers.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 252, 228)),
+		ColorSequenceKeypoint.new(0.5, trailColor),
+		ColorSequenceKeypoint.new(1, trailColor:Lerp(Color3.fromRGB(120, 44, 24), 0.45)),
+	})
+	embers.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.42),
+		NumberSequenceKeypoint.new(1, 0.05),
+	})
+	embers.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.04),
+		NumberSequenceKeypoint.new(0.6, 0.2),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	embers.LightEmission = 1
+	embers.Lifetime = NumberRange.new(0.28, 0.62)
+	embers.Rate = if wName == "PartyBalloon" then 20 else 14
+	embers.Speed = NumberRange.new(0.8, 4.2)
+	embers.SpreadAngle = Vector2.new(70, 180)
+	embers.Drag = 1.4
+	embers.Parent = attach
+
+	if wName == "PartyBalloon" then
+		local light = Instance.new("PointLight")
+		light.Name = "UFOTrailLight"
+		light.Color = trailColor
+		light.Brightness = 2.6
+		light.Range = 12
+		light.Parent = pivot
+	end
+end
+
 -- Build a thrown/deployed projectile directly from WeaponModels.buildGeometry so it is 100% IDENTICAL to the held weapon & skin!
 local function createSkinnedProjModel(name: string, wName: string, skinDef: any?, position: Vector3, scale: number?, withCountdown: boolean?, initCount: string?): (Model, TextLabel?, Part?)
 	local proj = Instance.new("Model")
@@ -600,6 +846,7 @@ local function createSkinnedProjModel(name: string, wName: string, skinDef: any?
 	if scale and math.abs(scale - 1) > 0.01 then
 		proj:ScaleTo(scale)
 	end
+	attachThrownFlightFX(pivot, wName, skinDef)
 
 	local beacon: Part? = nil
 	local timerLabel: TextLabel? = nil
@@ -638,6 +885,9 @@ local function applyBlastToModel(char: Model, explosionPos: Vector3, cfg: any, i
 			humanoid:TakeDamage(damage)
 			if cfg.BURN_CRATER then
 				applyBurnStatus(char, cfg.BURN_STATUS_DURATION, cfg.BURN_STATUS_DPS, shooter)
+			end
+			if cfg.FREEZE_ON_DAMAGE == true and humanoid.Health > 0 then
+				applyFreezeStatus(char, cfg.FREEZE_SKIP_TURNS, shooter)
 			end
 		end
 		-- Classic cartoon-artillery ~30° projectile arc: strong LEFT/RIGHT send + noticeable low lift (g=196.2)
@@ -712,12 +962,12 @@ local function detonate(hitPos: Vector3, cfg: any, shooter: Player?, isWater: bo
 	end
 
 	if explosionHook and not isWater then
-		explosionHook(explosionPos, cfg.BLAST_RADIUS)
+		explosionHook(explosionPos, cfg.BLAST_RADIUS, cfg.FX_STYLE)
 	end
 
 	if explosionFXRemote then
 		local expSkinId = (shooter and shooter:GetAttribute("EquippedExplosionSkin")) or "exp_classic"
-		explosionFXRemote:FireAllClients(explosionPos, cfg.BLAST_RADIUS, shooter and shooter.UserId or 0, damageHits, isWater, expSkinId)
+		explosionFXRemote:FireAllClients(explosionPos, cfg.BLAST_RADIUS, shooter and shooter.UserId or 0, damageHits, isWater, expSkinId, cfg.FX_STYLE)
 	end
 end
 
@@ -1319,11 +1569,18 @@ local function spawnBouncingSubMunition(startPos: Vector3, startVel: Vector3, co
 	initProjNet(orb, startPos, startVel, Vector3.new(0, -gravity, 0), { faceVel = alignToVel, spinRate = if alignToVel then 0 else 4.0 })
 	orb.Parent = workspace
 
-	local rayParams = RaycastParams.new()
-	rayParams.FilterType = Enum.RaycastFilterType.Exclude
-	rayParams.FilterDescendantsInstances = { orb }
-	rayParams.IgnoreWater = true
-	rayParams.RespectCanCollide = true
+	local rayParams: RaycastParams
+	if cfg.TERRAIN_ONLY == true then
+		-- Sky strikes pass through decorative props/characters and land on the island surface
+		-- that the shared UltimateTargeting preview probes.
+		rayParams = terrainQueryParams
+	else
+		rayParams = RaycastParams.new()
+		rayParams.FilterType = Enum.RaycastFilterType.Exclude
+		rayParams.FilterDescendantsInstances = { orb }
+		rayParams.IgnoreWater = true
+		rayParams.RespectCanCollide = true
+	end
 
 	local pos = startPos
 	local vel = startVel
@@ -1339,7 +1596,7 @@ local function spawnBouncingSubMunition(startPos: Vector3, startVel: Vector3, co
 			local hit = workspace:Spherecast(pos, ProjectilePhysics.SUB_RADIUS, step, rayParams)
 			if hit then
 				bounces += 1
-				if bounces >= ProjectilePhysics.SUB_MAX_BOUNCES or elapsed >= maxLife * 0.65 then
+				if cfg.DETONATE_ON_FIRST_HIT == true or bounces >= ProjectilePhysics.SUB_MAX_BOUNCES or elapsed >= maxLife * 0.65 then
 					if conn then conn:Disconnect() end
 					orb:SetAttribute("ProjActive", false)
 					orb:Destroy()
@@ -1572,16 +1829,19 @@ local function fireRubberBomb(player: Player, char: Model, hrp: BasePart, dir2D:
 	local skinDef = getPlayerSkin(player)
 	local origin = Vector3.new(hrp.Position.X, hrp.Position.Y + spec.originYOff, Config.PLANE_Z)
 	local startPos, spawnHit = resolveSpawnPos(origin, dir2D, spec.spawnDist, spec.radius)
-	local vel = ProjectilePhysics.computeInitialVelocity(spec, dir2D, clampedPower)
 	if spawnHit then
-		vel = ProjectilePhysics.computeMuzzleHitVelocity("rubber", vel)
+		-- A glass bottle breaks immediately if the throw starts against terrain.
+		detonate(spawnHit.Position, cfg, player, false)
+		return
 	end
+	local vel = ProjectilePhysics.computeInitialVelocity(spec, dir2D, clampedPower)
 
 	activeProjectileId += 1
 	local myId = activeProjectileId
-	local bomb, timerLabel, beacon = createGrenadeModel(startPos, "RubberBomb", skinDef, 1.2, "4")
+	-- No fuse timer: this is a glass Molotov, not a timed grenade.
+	local bomb = createSkinnedProjModel("RubberBombProj", "RubberBomb", skinDef, startPos, 1.2, false)
 	bomb.Name = "RubberBombProj"
-	initProjNet(bomb, startPos, vel, Vector3.new(0, spec.accelY, 0), { spinRate = 0.35 })
+	initProjNet(bomb, startPos, vel, Vector3.new(0, spec.accelY, 0), { spinRate = 0.55 })
 	bomb.Parent = workspace
 
 	if rocketStateRemote then
@@ -1596,49 +1856,50 @@ local function fireRubberBomb(player: Player, char: Model, hrp: BasePart, dir2D:
 
 	local pos = startPos
 	local elapsed = 0
-	local lastBounce = 0
 	local spin = 0
 	local accum = { t = 0 }
 	local conn: RBXScriptConnection? = nil
 	conn = RunService.Heartbeat:Connect(function(frameDt)
 		local stopped = ProjectilePhysics.runFixedStep(accum, frameDt, function(dt)
 			elapsed += dt
-			if elapsed >= cfg.FUSE_SECONDS then
-				if conn then conn:Disconnect() end
-				fadeProjectile(bomb, myId, pos)
-				detonate(pos, cfg, player, false)
-				return true
-			end
 			vel = Vector3.new(vel.X, vel.Y + spec.accelY * dt, 0)
 			local step = vel * dt
 			local hit = workspace:Spherecast(pos, spec.radius, step, rayParams)
 			if hit then
-				local np, nv = ProjectilePhysics.resolveBounce("rubber", vel, hit.Normal, hit.Position, spec.radius)
-				pos, vel = np, nv
-				syncProjNet(bomb, pos, vel, Vector3.new(0, spec.accelY, 0))
-				if os.clock() - lastBounce > 0.1 then
-					lastBounce = os.clock()
-					if feedbackFXRemote then
-						feedbackFXRemote:FireAllClients("bounce", pos)
-					end
+				if conn then
+					conn:Disconnect()
+					conn = nil
 				end
-			else
-				pos += step
+				local hp = Vector3.new(hit.Position.X, hit.Position.Y, Config.PLANE_Z)
+				fadeProjectile(bomb, myId, hp)
+				detonate(hp, cfg, player, false)
+				return true
 			end
-			spin += vel.X * dt * 0.35
+			pos += step
+			spin += vel.X * dt * 0.8
 			if pos.Y <= Config.WATER_TOP_Y then
-				if conn then conn:Disconnect() end
+				if conn then
+					conn:Disconnect()
+					conn = nil
+				end
 				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
 				fadeProjectile(bomb, myId, wp)
 				detonate(wp, cfg, player, true)
 				return true
 			end
+			-- Safety fuse only for throws that never touch terrain or water.
+			if elapsed >= cfg.FUSE_SECONDS then
+				if conn then
+					conn:Disconnect()
+					conn = nil
+				end
+				fadeProjectile(bomb, myId, pos)
+				detonate(pos, cfg, player, false)
+				return true
+			end
 			return false
 		end)
 		if not stopped then
-			local remaining = math.max(0, cfg.FUSE_SECONDS - elapsed)
-			timerLabel.Text = tostring(math.max(1, math.ceil(remaining)))
-			beacon.Color = if math.sin(elapsed * 18) > 0 then Color3.fromRGB(98, 255, 212) else Color3.fromRGB(255, 76, 152)
 			bomb:PivotTo(CFrame.new(pos) * CFrame.Angles(0, 0, spin))
 		end
 	end)
@@ -1942,7 +2203,13 @@ local function callAirDrop(player: Player, target2D: Vector2?)
 	local skinDef = getPlayerSkin(player)
 	local applyTint, primaryCol, accentCol, primaryMat, accentMat = WeaponModels.getSkinStyle(skinDef, nil)
 	local tx = if target2D and target2D.X == target2D.X then math.clamp(target2D.X, -cfg.MAX_X, cfg.MAX_X) else 0
-	local windAccel = (if Config.WIND.ENABLED then (ReplicatedStorage:GetAttribute("Wind") or 0) else 0) * cfg.WIND_FACTOR
+	local plan = UltimateTargeting.plan("AirDrop", tx, ReplicatedStorage:GetAttribute("Wind") or 0, ultimateProbe)
+	local shots = plan.shots
+	local firstReleaseX, lastReleaseX = math.huge, -math.huge
+	for _, shot in ipairs(shots) do
+		firstReleaseX = math.min(firstReleaseX, shot.startPos.X)
+		lastReleaseX = math.max(lastReleaseX, shot.startPos.X)
+	end
 
 	-- Stylized Blender Heavy Bomber Plane flying left -> right across upper sky (tinted & skinned!)
 	local plane = Instance.new("Model")
@@ -1991,8 +2258,8 @@ local function callAirDrop(player: Player, target2D: Vector2?)
 		WeaponModels.applySkinSilhouettes(plane, fus, skinDef, false, true, nil)
 	end
 
-	local startX = -150
-	local endX = 185
+	local startX = math.min(-150, firstReleaseX - 8)
+	local endX = math.max(185, lastReleaseX + 50)
 	local x = startX
 	local startPlanePos = Vector3.new(startX, cfg.PLANE_Y, Config.PLANE_Z)
 	plane:PivotTo(CFrame.new(startPlanePos))
@@ -2003,19 +2270,15 @@ local function callAirDrop(player: Player, target2D: Vector2?)
 		feedbackFXRemote:FireAllClients("ult_airdrop", Vector3.new(tx, 10, Config.PLANE_Z), plane)
 	end
 
-	local dropped = 0
-	local halfSpan = (cfg.BOMB_COUNT - 1) * 0.5 * cfg.DROP_SPACING
+	local dropped: { [number]: boolean } = {}
 	local conn: RBXScriptConnection? = nil
 	conn = RunService.Heartbeat:Connect(function(dt)
 		x += cfg.PLANE_SPEED * dt
 		plane:PivotTo(CFrame.new(x, cfg.PLANE_Y, Config.PLANE_Z))
-		while dropped < cfg.BOMB_COUNT do
-			local dropX = tx - halfSpan + dropped * cfg.DROP_SPACING
-			if x >= dropX then
-				dropped += 1
-				spawnBouncingSubMunition(Vector3.new(dropX, cfg.PLANE_Y - 2.2, Config.PLANE_Z), Vector3.new(windAccel * 0.45, -14, 0), Color3.fromRGB(255, 82, 52), cfg, player, 5.2, cfg.GRAVITY, skinDef, "airbomb")
-			else
-				break
+		for _, shot in ipairs(shots) do
+			if not dropped[shot.index] and x >= shot.startPos.X then
+				dropped[shot.index] = true
+				spawnBouncingSubMunition(shot.startPos, shot.startVel, Color3.fromRGB(255, 82, 52), cfg, player, 5.2, cfg.GRAVITY, skinDef, "airbomb")
 			end
 		end
 		if x >= endX then
@@ -2164,7 +2427,7 @@ local function callFireRain(player: Player, target2D: Vector2?)
 	local cfg = Config.FIRE_RAIN
 	local skinDef = getPlayerSkin(player)
 	local tx = if target2D and target2D.X == target2D.X then math.clamp(target2D.X, -cfg.MAX_X, cfg.MAX_X) else 0
-	local windAccel = (if Config.WIND.ENABLED then (ReplicatedStorage:GetAttribute("Wind") or 0) else 0) * cfg.WIND_FACTOR
+	local plan = UltimateTargeting.plan("FireRain", tx, ReplicatedStorage:GetAttribute("Wind") or 0, ultimateProbe)
 
 	if feedbackFXRemote then
 		feedbackFXRemote:FireAllClients("ult_firerain", tx, cfg.SPREAD_X)
@@ -2173,12 +2436,10 @@ local function callFireRain(player: Player, target2D: Vector2?)
 	task.delay(0.75, function()
 		for i = 1, cfg.FLAME_COUNT do
 			task.delay((i - 1) * 0.18, function()
-				local frac = (i - 1) / math.max(1, cfg.FLAME_COUNT - 1)
-				local ox = tx + (frac - 0.5) * cfg.SPREAD_X
+				local shot = plan.shots[i]
+				if not shot then return end
 				local craterDrop = (i == 2 or i == 4 or i == 6)
-				local startPos = Vector3.new(ox, cfg.START_Y, Config.PLANE_Z)
-				local startVel = Vector3.new((math.random() - 0.5) * 6, -30, 0)
-				spawnFirePool(startPos, startVel, player, skinDef, craterDrop, windAccel)
+				spawnFirePool(shot.startPos, shot.startVel, player, skinDef, craterDrop, shot.accel.X)
 			end)
 		end
 	end)
@@ -2548,26 +2809,257 @@ local function swingHammerSlam(player: Player, char: Model, hrp: BasePart, dir2D
 	end)
 end
 
+local function isInsideWindFanCone(origin2: Vector2, aim2: Vector2, target2: Vector2, cfg: any): boolean
+	local rel = target2 - origin2
+	local along = rel.X * aim2.X + rel.Y * aim2.Y
+	if along < -1.5 or along > cfg.RANGE + 1.2 then
+		return false
+	end
+	local lateral = math.abs(rel.X * aim2.Y - rel.Y * aim2.X)
+	local halfWidth = (cfg.CONE_HALF_WIDTH or 2.4) + math.max(0, along) * (cfg.CONE_GROWTH or 0.40)
+	return lateral <= halfWidth
+end
+
 local function useWindFan(player: Player, char: Model, hrp: BasePart, dir2D: Vector2)
 	local cfg = Config.WIND_FAN
-	local aim = Vector3.new(dir2D.X, math.max(0.05, dir2D.Y), 0).Unit
-	local center = Vector3.new(hrp.Position.X, hrp.Position.Y, Config.PLANE_Z) + aim * (cfg.RANGE * 0.55)
-	if feedbackFXRemote then feedbackFXRemote:FireAllClients("wind_gust", center, aim) end
-	local op = OverlapParams.new()
-	op.FilterType = Enum.RaycastFilterType.Exclude
-	op.FilterDescendantsInstances = { char }
-	op.MaxParts = 48
-	local seen: { [Model]: boolean } = {}
-	for _, part in workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.new(cfg.RANGE, 10.5, 10), op) do
-		local model = part:FindFirstAncestorOfClass("Model")
-		if model and not seen[model] then
-			seen[model] = true
-			local thum = model:FindFirstChildOfClass("Humanoid")
-			local thrp = model:FindFirstChild("HumanoidRootPart") :: BasePart?
-			if thum and thrp and thum.Health > 0 then
-				local wx = if math.abs(aim.X) > 0.15 then math.sign(aim.X) else 1
-				thrp.AssemblyLinearVelocity = Vector3.new(wx, math.clamp(aim.Y * 0.28 + 0.22, 0.24, 0.42), 0).Unit * cfg.KNOCKBACK_SPEED
-			end
+	local aim2 = if dir2D.Magnitude > 0.01 then dir2D.Unit else Vector2.new(1, 0)
+	-- Allow aiming down at lower terrain too; the old code clamped aim.Y to >= 0.05.
+	local aim = Vector3.new(aim2.X, aim2.Y, 0)
+	local origin = Vector3.new(hrp.Position.X, hrp.Position.Y, Config.PLANE_Z)
+	local center = origin + aim * (cfg.RANGE * 0.55)
+	if feedbackFXRemote then
+		feedbackFXRemote:FireAllClients("wind_gust", center, aim, player.UserId)
+	end
+	local origin2 = Vector2.new(origin.X, origin.Y)
+	local knockUntil = workspace:GetServerTimeNow() + (cfg.KNOCKBACK_GRACE or 0.28)
+	forEachLivingTarget(function(model, thrp, _thum)
+		if model == char then
+			return
+		end
+		local target2 = Vector2.new(thrp.Position.X, thrp.Position.Y)
+		if not isInsideWindFanCone(origin2, aim2, target2, cfg) then
+			return
+		end
+		local wx = if math.abs(aim2.X) > 0.15 then math.sign(aim2.X) else 1
+		thrp.AssemblyLinearVelocity = Vector3.new(
+			wx,
+			math.clamp(aim2.Y * 0.28 + 0.22, 0.20, 0.42),
+			0
+		).Unit * cfg.KNOCKBACK_SPEED
+		thrp:SetAttribute("BoomKnockUntil", knockUntil)
+		if feedbackFXRemote then
+			feedbackFXRemote:FireAllClients("wind_hit", thrp.Position + Vector3.new(0, 2.6, 0), aim)
+		end
+	end)
+end
+
+-- ==========================================================
+-- UFO payload: drops a temporary gang of alien boxers
+-- ==========================================================
+local function buildAlienMinion(startPos: Vector3): (Model, Part)
+	local model = Instance.new("Model")
+	model.Name = "AlienMinion"
+	local root = makePart(model, "Root", Vector3.new(0.4, 0.4, 0.4), Color3.fromRGB(110, 240, 120), Enum.Material.SmoothPlastic)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CFrame = CFrame.new(startPos)
+	model.PrimaryPart = root
+
+	local green = Color3.fromRGB(92, 224, 104)
+	local lightGreen = Color3.fromRGB(160, 248, 132)
+	local darkGreen = Color3.fromRGB(46, 160, 84)
+	local glove = Color3.fromRGB(198, 92, 255)
+	local white = Color3.fromRGB(246, 252, 244)
+	local dark = Color3.fromRGB(20, 26, 24)
+
+	local function part(name: string, size: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType?, offset: CFrame)
+		local p = makePart(model, name, size, color, material, shape)
+		p.Anchored = true
+		weldTo(root, p, offset)
+		return p
+	end
+
+	part("Body", Vector3.new(1.06, 1.2, 1.06), green, Enum.Material.SmoothPlastic, Enum.PartType.Ball, CFrame.new(0, 0.12, 0))
+	part("Belly", Vector3.new(0.72, 0.66, 0.7), lightGreen, Enum.Material.SmoothPlastic, Enum.PartType.Ball, CFrame.new(0, -0.22, 0.26))
+	for side = -1, 1, 2 do
+		part("Eye" .. tostring(side), Vector3.new(0.3, 0.34, 0.2), white, Enum.Material.SmoothPlastic, Enum.PartType.Ball, CFrame.new(0.3 * side, 0.34, 0.45))
+		part("Pupil" .. tostring(side), Vector3.new(0.14, 0.2, 0.1), dark, Enum.Material.SmoothPlastic, Enum.PartType.Ball, CFrame.new(0.29 * side, 0.35, 0.56))
+		part("Arm" .. tostring(side), Vector3.new(0.62, 0.22, 0.22), green, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, CFrame.new(0.52 * side, 0.08, 0.05))
+		part("Glove" .. tostring(side), Vector3.new(0.5, 0.5, 0.5), glove, Enum.Material.Neon, Enum.PartType.Ball, CFrame.new(0.9 * side, 0.08, 0.12))
+		part("Foot" .. tostring(side), Vector3.new(0.4, 0.3, 0.48), darkGreen, Enum.Material.SmoothPlastic, Enum.PartType.Ball, CFrame.new(0.3 * side, -0.66, 0.05))
+		part("Stalk" .. tostring(side), Vector3.new(0.46, 0.065, 0.065), green, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, CFrame.new(0.22 * side, 0.84, 0) * CFrame.Angles(0, 0, math.rad(22 * side)))
+		part("AntennaTip" .. tostring(side), Vector3.new(0.17, 0.17, 0.17), glove, Enum.Material.Neon, Enum.PartType.Ball, CFrame.new(0.42 * side, 1.0, 0))
+	end
+	return model, root
+end
+
+local function pickNearestLivingTarget(origin: Vector3, excludeModel: Model?, maxRadius: number?): (Model?, BasePart?, Humanoid?)
+	local bestModel: Model? = nil
+	local bestHrp: BasePart? = nil
+	local bestHum: Humanoid? = nil
+	local bestDist = math.huge
+	forEachLivingTarget(function(model, hrp, hum)
+		if excludeModel and model == excludeModel then
+			return
+		end
+		if hrp.Position.Y <= Config.WATER_TOP_Y + 1.5 then
+			return
+		end
+		local d = Vector2.new(hrp.Position.X - origin.X, hrp.Position.Y - origin.Y).Magnitude
+		if d < bestDist and (maxRadius == nil or d <= maxRadius) then
+			bestDist = d
+			bestModel = model
+			bestHrp = hrp
+			bestHum = hum
+		end
+	end)
+	return bestModel, bestHrp, bestHum
+end
+
+local function spawnAlienGang(hoverPos: Vector3, shooter: Player, excludeModel: Model, cfg: any)
+	local folder = workspace:FindFirstChild("BoomAlienGang")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "BoomAlienGang"
+		folder.Parent = workspace
+	end
+	local safePos = Vector3.new(hoverPos.X, hoverPos.Y, Config.PLANE_Z)
+	if feedbackFXRemote then
+		feedbackFXRemote:FireAllClients("ufo_drop", safePos)
+	end
+
+	local count = math.max(1, cfg.ALIEN_COUNT or 3)
+	for i = 1, count do
+		local frac = i - (count + 1) / 2
+		local spawnPos = Vector3.new(
+			safePos.X + frac * (cfg.ALIEN_SPREAD or 3.2),
+			safePos.Y - (cfg.ALIEN_DROP_OFFSET or 1.4),
+			Config.PLANE_Z
+		)
+		local groundHit = workspace:Raycast(
+			Vector3.new(spawnPos.X, math.max(spawnPos.Y, 140), Config.PLANE_Z),
+			Vector3.new(0, -420, 0),
+			terrainQueryParams
+		)
+		local groundY: number? = if groundHit then groundHit.Position.Y else nil
+		if groundY and groundY > Config.WATER_TOP_Y + 0.5 then
+			local landPos = Vector3.new(spawnPos.X, groundY + (cfg.ALIEN_LAND_HEIGHT or 0.9), Config.PLANE_Z)
+			local model, _root = buildAlienMinion(spawnPos)
+			model.Parent = folder
+
+			task.spawn(function()
+				local pos = spawnPos
+				local conn: RBXScriptConnection? = nil
+				local function poof(atPos: Vector3?)
+					if conn then
+						conn:Disconnect()
+						conn = nil
+					end
+					if model.Parent then
+						if feedbackFXRemote then
+							feedbackFXRemote:FireAllClients("alien_poof", atPos or pos)
+						end
+						model:Destroy()
+					end
+				end
+
+				-- Drop from the hovering UFO like a free-falling brawler.
+				local fallDist = math.max(0.1, spawnPos.Y - landPos.Y)
+				local fallTime = math.clamp(math.sqrt(2 * fallDist / (cfg.ALIEN_FALL_ACCEL or 70)), 0.22, 1.15)
+				local fallStart = os.clock()
+				while model.Parent do
+					local a = math.clamp((os.clock() - fallStart) / fallTime, 0, 1)
+					local cur = spawnPos:Lerp(landPos, a * a)
+					model:PivotTo(CFrame.new(cur) * CFrame.Angles(0, 0, math.sin(a * 11) * 0.24 * (1 - a)))
+					if a >= 1 then break end
+					RunService.Heartbeat:Wait()
+				end
+				if not model.Parent then return end
+
+				pos = landPos
+				model:PivotTo(CFrame.new(pos))
+				if feedbackFXRemote then
+					feedbackFXRemote:FireAllClients("alien_land", Vector3.new(pos.X, groundY, Config.PLANE_Z))
+				end
+				task.wait(0.12)
+				if not model.Parent then return end
+
+				-- Attack phase: only people near this alien's own landing spot are valid targets.
+				local elapsed = 0
+				local retarget = 0
+				local idle = 0
+				local targetModel: Model? = nil
+				local targetHrp: BasePart? = nil
+				local targetHum: Humanoid? = nil
+				conn = RunService.Heartbeat:Connect(function(dt)
+					if not model.Parent then
+						if conn then
+							conn:Disconnect()
+							conn = nil
+						end
+						return
+					end
+					elapsed += dt
+					if elapsed >= (cfg.ALIEN_LIFETIME or 2.2) then
+						poof()
+						return
+					end
+					retarget -= dt
+					if not targetModel or not targetHrp or not targetHum or targetHum.Health <= 0 or not targetModel.Parent or retarget <= 0 then
+						targetModel, targetHrp, targetHum = pickNearestLivingTarget(landPos, excludeModel, cfg.ALIEN_AGGRO_RADIUS or 9.0)
+						retarget = 0.15
+					end
+					if not targetModel or not targetHrp or not targetHum or targetHum.Health <= 0 then
+						idle += dt
+						if idle >= (cfg.ALIEN_IDLE_LIFETIME or 0.7) then
+							poof()
+							return
+						end
+						model:PivotTo(CFrame.new(pos + Vector3.new(0, math.sin(elapsed * 10) * 0.1, 0)))
+						return
+					end
+					idle = 0
+					local delta = Vector2.new(targetHrp.Position.X - pos.X, targetHrp.Position.Y - pos.Y)
+					local dist = delta.Magnitude
+					if dist <= (cfg.ALIEN_ATTACK_RADIUS or 2.4) then
+						if conn then
+							conn:Disconnect()
+							conn = nil
+						end
+						local dir = if dist > 0.05 then delta / dist else Vector2.new(1, 0)
+						local dmg = cfg.ALIEN_DAMAGE or 10
+						local wasAlive = targetHum.Health > 0
+						targetHum:TakeDamage(dmg)
+						local kb = cfg.ALIEN_KNOCKBACK or 40
+						targetHrp.AssemblyLinearVelocity = Vector3.new(
+							targetHrp.AssemblyLinearVelocity.X * 0.15 + dir.X * kb * 0.85,
+							math.max(targetHrp.AssemblyLinearVelocity.Y * 0.1, 0) + math.clamp(kb * 0.5, 18, 30),
+							0
+						)
+						if feedbackFXRemote then
+							feedbackFXRemote:FireAllClients("alien_punch", targetHrp.Position + Vector3.new(0, 2.6, 0), dmg, Vector3.new(dir.X, dir.Y, 0))
+						end
+						if wasAlive and targetHum.Health <= 0 then
+							fireKillFinisher(targetModel, shooter, targetHrp.Position)
+						end
+						model:PivotTo(CFrame.new(pos + Vector3.new(dir.X * 0.8, dir.Y * 0.8, 0)))
+						task.delay(0.14, function()
+							poof()
+						end)
+						return
+					end
+					local dir = delta / math.max(dist, 0.01)
+					local stepDist = math.min(dist, (cfg.ALIEN_SPEED or 24) * dt)
+					pos = Vector3.new(pos.X + dir.X * stepDist, pos.Y + dir.Y * stepDist, Config.PLANE_Z)
+					local flick = math.sin(elapsed * 16)
+					model:PivotTo(
+						CFrame.new(pos + Vector3.new(0, math.abs(flick) * 0.18, 0))
+							* CFrame.Angles(0, 0, math.clamp(dir.Y * 0.25, -0.3, 0.3) + flick * 0.06)
+					)
+				end)
+			end)
+		elseif feedbackFXRemote then
+			feedbackFXRemote:FireAllClients("splash", Vector3.new(spawnPos.X, Config.WATER_TOP_Y, Config.PLANE_Z))
 		end
 	end
 end
@@ -2583,6 +3075,7 @@ local function firePartyBalloon(player: Player, char: Model, hrp: BasePart, dir2
 	local balloon = createSkinnedProjModel("PartyBalloonProj", "PartyBalloon", skinDef, pos, 1.12, false)
 	initProjNet(balloon, pos, vel, Vector3.new(windAccel, spec.accelY, 0), { waddle = 0.16 })
 	balloon.Parent = workspace
+	if feedbackFXRemote then feedbackFXRemote:FireAllClients("ufo_launch", pos, vel) end
 	activeProjectileId += 1
 	local myId = activeProjectileId
 	if rocketStateRemote then rocketStateRemote:FireAllClients("launch", myId, pos, balloon) end
@@ -2603,11 +3096,72 @@ local function firePartyBalloon(player: Player, char: Model, hrp: BasePart, dir2
 			if hit or elapsed >= cfg.FUSE_SECONDS then
 				if conn then conn:Disconnect() end
 				local p = if hit then hit.Position else pos
-				fadeProjectile(balloon, myId, p)
-				detonate(p, cfg, player, false)
+				local dropX = p.X
+				local groundHit = workspace:Raycast(
+					Vector3.new(dropX, math.max(p.Y, 140), Config.PLANE_Z),
+					Vector3.new(0, -420, 0),
+					terrainQueryParams
+				)
+				if not groundHit or groundHit.Position.Y <= Config.WATER_TOP_Y + 0.5 then
+					local wp = Vector3.new(dropX, Config.WATER_TOP_Y, Config.PLANE_Z)
+					fadeProjectile(balloon, myId, wp)
+					if feedbackFXRemote then
+						feedbackFXRemote:FireAllClients("splash", wp)
+					end
+					return true
+				end
+				local hoverPos = Vector3.new(dropX, groundHit.Position.Y + (cfg.HOVER_HEIGHT or 15.0), Config.PLANE_Z)
+				local fromPos = Vector3.new(p.X, p.Y, Config.PLANE_Z)
+				task.spawn(function()
+					-- 1) Rise/hold in mid-air above the landing zone
+					local hoverTime = math.max(0.01, cfg.HOVER_TIME or 0.45)
+					local tHover = os.clock()
+					while balloon.Parent do
+						local a = math.clamp((os.clock() - tHover) / hoverTime, 0, 1)
+						local e = 1 - (1 - a) ^ 3
+						local cur = fromPos:Lerp(hoverPos, e)
+						balloon:PivotTo(CFrame.new(cur) * CFrame.Angles(0, 0, math.sin(a * math.pi * 4) * 0.06 * (1 - a)))
+						syncProjNet(balloon, cur, Vector3.zero, Vector3.zero)
+						if a >= 1 then break end
+						RunService.Heartbeat:Wait()
+					end
+					if not balloon.Parent then return end
+					task.wait(cfg.HOVER_HOLD or 0.22)
+					if not balloon.Parent then return end
+
+					-- 2) Open the hatch and drop the alien gang from the air
+					spawnAlienGang(hoverPos, player, char, cfg)
+					task.wait(0.25)
+					if not balloon.Parent then return end
+
+					-- 3) Fly away upward and vanish
+					local flyTime = 0.3
+					local tFly = os.clock()
+					local exitPos = hoverPos + Vector3.new(0, 12, 0)
+					while balloon.Parent do
+						local a = math.clamp((os.clock() - tFly) / flyTime, 0, 1)
+						local cur = hoverPos:Lerp(exitPos, a * a)
+						balloon:PivotTo(CFrame.new(cur) * CFrame.Angles(0, 0, math.sin(a * math.pi * 2) * 0.08))
+						syncProjNet(balloon, cur, Vector3.new(0, 20, 0), Vector3.zero)
+						if a >= 1 then break end
+						RunService.Heartbeat:Wait()
+					end
+					if balloon.Parent then
+						fadeProjectile(balloon, myId, exitPos)
+					end
+				end)
 				return true
 			end
 			pos += step
+			if pos.Y <= Config.WATER_TOP_Y then
+				if conn then conn:Disconnect() end
+				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				fadeProjectile(balloon, myId, wp)
+				if feedbackFXRemote then
+					feedbackFXRemote:FireAllClients("splash", wp)
+				end
+				return true
+			end
 			return false
 		end)
 		if not stopped then
@@ -2678,15 +3232,16 @@ local function callMeteorRain(player: Player, target2D: Vector2?)
 	local cfg = Config.METEOR_RAIN
 	local skinDef = getPlayerSkin(player)
 	local tx = if target2D and target2D.X == target2D.X then math.clamp(target2D.X, -cfg.MAX_X, cfg.MAX_X) else 0
+	local plan = UltimateTargeting.plan("MeteorRain", tx, ReplicatedStorage:GetAttribute("Wind") or 0, ultimateProbe)
 	if feedbackFXRemote then
 		feedbackFXRemote:FireAllClients("ult_meteor", tx, cfg.SPREAD_X)
 	end
 	task.delay(0.95, function()
 		for i = 1, cfg.COUNT do
 			task.delay((i - 1) * 0.26, function()
-				local frac = (i - 1) / math.max(1, cfg.COUNT - 1)
-				local ox = tx + (frac - 0.5) * cfg.SPREAD_X
-				spawnBouncingSubMunition(Vector3.new(ox - 26, cfg.START_Y, Config.PLANE_Z), Vector3.new(30, -32, 0), Color3.fromRGB(255, 96, 36), cfg, player, 4.8, cfg.GRAVITY, skinDef, "meteor")
+				local shot = plan.shots[i]
+				if not shot then return end
+				spawnBouncingSubMunition(shot.startPos, shot.startVel, Color3.fromRGB(255, 96, 36), cfg, player, 4.8, cfg.GRAVITY, skinDef, "meteor")
 			end)
 		end
 	end)
@@ -2696,15 +3251,16 @@ local function callIceStorm(player: Player, target2D: Vector2?)
 	local cfg = Config.ICE_STORM
 	local skinDef = getPlayerSkin(player)
 	local tx = if target2D and target2D.X == target2D.X then math.clamp(target2D.X, -cfg.MAX_X, cfg.MAX_X) else 0
+	local plan = UltimateTargeting.plan("IceStorm", tx, ReplicatedStorage:GetAttribute("Wind") or 0, ultimateProbe)
 	if feedbackFXRemote then
 		feedbackFXRemote:FireAllClients("ult_icestorm", tx, cfg.SPREAD_X)
 	end
 	task.delay(0.80, function()
 		for i = 1, cfg.COUNT do
 			task.delay((i - 1) * 0.22, function()
-				local frac = (i - 1) / math.max(1, cfg.COUNT - 1)
-				local ox = tx + (frac - 0.5) * cfg.SPREAD_X
-				spawnBouncingSubMunition(Vector3.new(ox, cfg.START_Y, Config.PLANE_Z), Vector3.new((math.random() - 0.5) * 14, -34, 0), Color3.fromRGB(112, 224, 255), cfg, player, 4.4, cfg.GRAVITY, skinDef, "icicle")
+				local shot = plan.shots[i]
+				if not shot then return end
+				spawnBouncingSubMunition(shot.startPos, shot.startVel, Color3.fromRGB(112, 224, 255), cfg, player, 4.4, cfg.GRAVITY, skinDef, "icicle")
 			end)
 		end
 	end)
@@ -2713,8 +3269,10 @@ end
 local function callThunderBolt(player: Player, target2D: Vector2?)
 	local cfg = Config.THUNDER_BOLT
 	local tx = if target2D and target2D.X == target2D.X then math.clamp(target2D.X, -cfg.MAX_X, cfg.MAX_X) else 0
-	local hit = workspace:Raycast(Vector3.new(tx, 96, Config.PLANE_Z), Vector3.new(0, -140, 0), terrainQueryParams)
-	local strikePos = if hit then Vector3.new(hit.Position.X, hit.Position.Y, Config.PLANE_Z) else Vector3.new(tx, 10, Config.PLANE_Z)
+	local plan = UltimateTargeting.plan("ThunderBolt", tx, ReplicatedStorage:GetAttribute("Wind") or 0, ultimateProbe)
+	local shot = plan.shots[1]
+	local strikePos = if shot then shot.landingPos else Vector3.new(tx, Config.WATER_TOP_Y, Config.PLANE_Z)
+	local strikeIsWater = if shot then shot.isWater else false
 	local chargeDur = 1.85
 	if feedbackFXRemote then
 		feedbackFXRemote:FireAllClients("ult_thunder_charge", strikePos, chargeDur)
@@ -2723,7 +3281,7 @@ local function callThunderBolt(player: Player, target2D: Vector2?)
 		if feedbackFXRemote then
 			feedbackFXRemote:FireAllClients("ult_thunder_impact", strikePos)
 		end
-		detonate(strikePos, cfg, player, false)
+		detonate(strikePos, cfg, player, strikeIsWater)
 	end)
 end
 
@@ -2953,6 +3511,9 @@ Players.PlayerRemoving:Connect(function(player)
 	lastWarpTime[player.UserId] = nil
 	equippedWeapon[player.UserId] = nil
 	activeControllables[player.UserId] = nil
+	if player.Character then
+		clearFreezeStatus(player.Character)
+	end
 end)
 
 return WeaponService

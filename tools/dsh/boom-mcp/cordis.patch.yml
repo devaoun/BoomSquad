@@ -1,0 +1,30 @@
+- insert:
+    - id: boom-mcp-blender
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: blender
+        transport: stdio
+        command: 'C:\Users\PIG_W\AppData\Local\Programs\uv\uv.exe'
+        args:
+          - '--directory'
+          - 'C:\Users\PIG_W\AppData\Local\Programs\blender_mcp\mcp'
+          - 'run'
+          - 'blender-mcp'
+        toolLoading: on-demand
+        startupTimeoutMs: 60000
+        toolCallTimeoutMs: 300000
+        failOnStartupError: false
+
+    - id: boom-mcp-roblox
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: roblox
+        transport: stdio
+        command: 'cmd.exe'
+        args:
+          - '/c'
+          - 'C:\Users\PIG_W\AppData\Local\Programs\BoomSquadTools\roblox-studio-mcp.cmd'
+        toolLoading: on-demand
+        startupTimeoutMs: 60000
+        toolCallTimeoutMs: 120000
+        failOnStartupError: false

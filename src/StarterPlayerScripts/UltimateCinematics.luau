@@ -1,6 +1,6 @@
 -- Epic Ultimate Sky-Strike VFX & Dynamic Camera Choreography for Boom Squad F5 Weapons!
--- Handles: AirDrop bomber tracking, ThunderBolt sky-charge + jagged multi-bolt, IceStorm blizzard vortex,
--- MeteorRain fiery sky-rift, FireRain ember cloud line. Respects ReducedMotionEnabled & restores Lighting/Camera cleanly.
+-- Handles: AirDrop bomber tracking, ThunderBolt sky-charge + jagged multi-bolt, IceStorm frost cloud bank,
+-- MeteorRain volcanic ash-bank, FireRain ember cloud line. Respects ReducedMotionEnabled & restores Lighting/Camera cleanly.
 local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
@@ -60,33 +60,42 @@ local function spawnJaggedBolt(fxFolder: Folder, topPos: Vector3, botPos: Vector
 	end
 end
 
+-- Reuse the same soft, readable cloud silhouette as the map instead of the old spiky Prop_StormCloud,
+-- but arrange it as one layered storm bank with a lit underside.
+local STORM_CLOUD_SCALES = { 2.96, 2.64, 3.18, 2.76, 3.08, 2.68, 2.88 }
+local STORM_CLOUD_LIFTS = { 0.25, 1.35, 0.65, 1.75, 0.45, 1.15, 0.85 }
+
 local function spawnStormCloudCluster(fxFolder: Folder, center: Vector3, width: number, color: Color3, accentCol: Color3, duration: number, swirl: boolean): Model
 	local m = Instance.new("Model")
 	m.Name = "UltStormCloud"
-	local cloudEntries: { { mdl: Model, ox: number, oy: number, oz: number, baseScale: number } } = {}
-	local count = 4
+	local cloudEntries: { { mdl: Model, ox: number, oy: number, oz: number } } = {}
+	local count = math.clamp(math.floor(width / 9.5) + 1, 4, 7)
 	local anyMesh = false
 	for i = 1, count do
 		local frac = if count > 1 then (i - 1) / (count - 1) else 0.5
 		local ox = (frac - 0.5) * width
-		local oy = math.sin(frac * math.pi) * 3.4 + (math.random() - 0.5) * 1.8
-		local oz = (math.random() - 0.5) * 2.2
-		local sc = 2.6 + math.random() * 1.2
-		local cm = WeaponMeshData.cloneAsset("Prop_StormCloud", nil, sc, true, false)
+		local oy = math.sin(frac * math.pi) * 2.7 + STORM_CLOUD_LIFTS[i] - 0.7
+		local oz = if i % 2 == 0 then -0.9 else 0.8
+		local sc = STORM_CLOUD_SCALES[i]
+		local cm = WeaponMeshData.cloneAsset("Env_Cloud", nil, sc, true, false)
 		if cm then
 			anyMesh = true
 			for _, d in cm:GetDescendants() do
 				if d:IsA("BasePart") then
 					d.CastShadow = false
-					if d.Name:find("_Primary") then d.Color = color
-					elseif d.Name:find("_Secondary") then d.Color = color:Lerp(accentCol, 0.38)
-					elseif d.Name:find("_Glow") then d.Color = accentCol; d.Material = Enum.Material.Neon end
-					d.Transparency = 0.08
+					if d.Name:find("_Primary") then
+						d.Color = color
+						d.Material = Enum.Material.SmoothPlastic
+					elseif d.Name:find("_Secondary") then
+						d.Color = color:Lerp(accentCol, 0.46)
+						d.Material = Enum.Material.SmoothPlastic
+					end
+					d.Transparency = 0.02
 				end
 			end
 			cm:PivotTo(CFrame.new(center + Vector3.new(ox, oy, oz)))
 			cm.Parent = m
-			table.insert(cloudEntries, { mdl = cm, ox = ox, oy = oy, oz = oz, baseScale = sc })
+			table.insert(cloudEntries, { mdl = cm, ox = ox, oy = oy, oz = oz })
 		end
 	end
 	if anyMesh then
@@ -95,11 +104,13 @@ local function spawnStormCloudCluster(fxFolder: Folder, center: Vector3, width: 
 		task.spawn(function()
 			while m.Parent and (os.clock() - t0) < duration - 0.45 do
 				local el = os.clock() - t0
+				local swayX = math.sin(el * 1.8) * (if swirl then 1.6 else 0.5)
+				local bobY = math.cos(el * 1.5) * 0.35
 				for idx, rec in cloudEntries do
 					if rec.mdl.Parent then
-						local driftX = if swirl then math.sin(el * 3.0 + idx * 0.9) * 3.2 else math.sin(el * 1.4 + idx) * 1.4
-						local bobY = math.cos(el * 2.2 + idx * 0.7) * 1.0
-						rec.mdl:PivotTo(CFrame.new(center + Vector3.new(rec.ox + driftX, rec.oy + bobY, rec.oz)))
+						local wobbleX = math.sin(el * 2.0 + idx * 0.7) * (if swirl then 0.55 else 0.22)
+						local wobbleY = math.cos(el * 1.1 + idx * 0.5) * 0.16
+						rec.mdl:PivotTo(CFrame.new(center + Vector3.new(rec.ox + swayX + wobbleX, rec.oy + bobY + wobbleY, rec.oz)))
 					end
 				end
 				task.wait(0.05)
@@ -117,19 +128,15 @@ local function spawnStormCloudCluster(fxFolder: Folder, center: Vector3, width: 
 	end
 
 	local parts: { { p: Part, ox: number, oy: number, oz: number, baseSize: Vector3 } } = {}
-	local pCount = 7
+	local pCount = math.clamp(math.floor(width / 9) + 2, 6, 9)
 	for i = 1, pCount do
 		local frac = (i - 1) / math.max(1, pCount - 1)
 		local ox = (frac - 0.5) * width
-		local oy = math.sin(frac * math.pi) * 3.8 + (math.random() - 0.5) * 2.2
-		local oz = (math.random() - 0.5) * 2.4
-		local sz = Vector3.new(8 + math.random() * 5, 5.2 + math.random() * 2.8, 5.5)
-		local p = makeFXPart(m, Vector3.new(0.5, 0.5, 0.5), color:Lerp(accentCol, math.random() * 0.35), Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0.9)
+		local oy = math.sin(frac * math.pi) * 2.7 + (if i % 2 == 0 then 1.3 else 0.45)
+		local oz = if i % 2 == 0 then -0.9 else 0.8
+		local sz = Vector3.new(13.5 + (i % 3) * 1.3, 7.0 + (i % 2) * 1.1, 6.8)
+		local p = makeFXPart(m, sz, color:Lerp(accentCol, if i % 2 == 0 then 0.16 else 0.30), Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0.04)
 		p.Position = center + Vector3.new(ox, oy, oz)
-		TweenService:Create(p, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-			Size = sz,
-			Transparency = 0.12,
-		}):Play()
 		table.insert(parts, { p = p, ox = ox, oy = oy, oz = oz, baseSize = sz })
 	end
 	m.Parent = fxFolder
@@ -139,11 +146,13 @@ local function spawnStormCloudCluster(fxFolder: Folder, center: Vector3, width: 
 	task.spawn(function()
 		while m.Parent and (os.clock() - t0) < duration - 0.45 do
 			local el = os.clock() - t0
+			local swayX = math.sin(el * 1.8) * (if swirl then 1.6 else 0.5)
+			local bobY = math.cos(el * 1.5) * 0.35
 			for idx, rec in parts do
 				if rec.p.Parent then
-					local driftX = if swirl then math.sin(el * 3.2 + idx * 0.9) * 2.8 else math.sin(el * 1.4 + idx) * 1.2
-					local bobY = math.cos(el * 2.4 + idx * 0.7) * 0.9
-					rec.p.Position = center + Vector3.new(rec.ox + driftX, rec.oy + bobY, rec.oz)
+					local wobbleX = math.sin(el * 2.0 + idx * 0.7) * (if swirl then 0.55 else 0.22)
+					local wobbleY = math.cos(el * 1.1 + idx * 0.5) * 0.16
+					rec.p.Position = center + Vector3.new(rec.ox + swayX + wobbleX, rec.oy + bobY + wobbleY, rec.oz)
 				end
 			end
 			task.wait(0.05)
@@ -151,7 +160,7 @@ local function spawnStormCloudCluster(fxFolder: Folder, center: Vector3, width: 
 		for _, rec in parts do
 			if rec.p.Parent then
 				TweenService:Create(rec.p, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-					Size = rec.baseSize * 1.15,
+					Size = rec.baseSize * 1.06,
 					Transparency = 1,
 				}):Play()
 			end
@@ -424,46 +433,28 @@ function UltimateCinematics.create(fxFolder: Folder, hudParent: Instance, deps: 
 		deps.popup(strikePos + Vector3.new(0, 9, 3), "เปรี้ยง!!", Color3.fromRGB(255, 244, 98), 38)
 	end
 
-	-- 3) ICE STORM: Swirling Arctic Blizzard Vortex (~4.5s total!)
+	-- 3) ICE STORM: Crisp frost cloud bank + drifting snow streaks (~4.5s total!)
+	-- The falling icicle projectiles and their cyan frost bursts are the hero action;
+	-- do NOT layer a giant white vortex on top (it washed out the whole storm).
 	local function playIceStorm(tx: number, spreadX: number)
 		showUltBanner("พายุน้ำแข็งพิฆาต!", Color3.fromRGB(118, 228, 255), 3.6)
 		triggerSkyTint(Color3.fromRGB(186, 228, 255), -0.09, 0.12, 3.8, 0.35, 0.95)
-		spawnStormCloudCluster(fxFolder, Vector3.new(tx, 78, Config.PLANE_Z + 2.0), spreadX + 14, Color3.fromRGB(182, 224, 248), Color3.fromRGB(108, 198, 248), 4.6, true)
+		spawnStormCloudCluster(fxFolder, Vector3.new(tx, 74, Config.PLANE_Z + 2.0), spreadX + 14, Color3.fromRGB(182, 224, 248), Color3.fromRGB(108, 198, 248), 4.6, true)
 		deps.addTrauma(0.28)
-
-		-- Spinning sculpted 3D Blizzard Vortex tornado funnel!
-		local vortex = WeaponMeshData.cloneAsset("Ult_BlizzardVortex", fxFolder, 9.5, true, false)
-		if vortex then
-			task.spawn(function()
-				local vt0 = os.clock()
-				while vortex.Parent and (os.clock() - vt0) < 4.1 do
-					local el = os.clock() - vt0
-					local sway = math.sin(el * 2.5) * 3.8
-					vortex:PivotTo(CFrame.new(tx + sway, 46, Config.PLANE_Z + 1.8) * CFrame.Angles(0, el * 5.2, 0))
-					task.wait(0.03)
-				end
-				for _, d in vortex:GetDescendants() do
-					if d:IsA("BasePart") then
-						TweenService:Create(d, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-					end
-				end
-				task.delay(0.5, function() if vortex.Parent then vortex:Destroy() end end)
-			end)
-		end
 
 		-- Crisp diagonal blizzard streaks running across the entire storm duration
 		task.spawn(function()
-			for _ = 1, 28 do
+			for _ = 1, 20 do
 				local sx = tx + (math.random() - 0.5) * (spreadX + 20)
 				local sy = 36 + math.random() * 44
-				local streak = makeFXPart(fxFolder, Vector3.new(8.0, 0.38, 0.25), Color3.fromRGB(218, 246, 255), Enum.Material.Neon, Enum.PartType.Block, 0.28)
+				local streak = makeFXPart(fxFolder, Vector3.new(6.4, 0.30, 0.22), Color3.fromRGB(206, 240, 255), Enum.Material.Neon, Enum.PartType.Block, 0.42)
 				streak.CFrame = CFrame.new(sx, sy, Config.PLANE_Z + 4.4) * CFrame.Angles(0, 0, -math.rad(68))
 				TweenService:Create(streak, TweenInfo.new(0.58, Enum.EasingStyle.Linear), {
 					Position = Vector3.new(sx - 12, sy - 38, Config.PLANE_Z + 4.4),
 					Transparency = 1,
 				}):Play()
 				task.delay(0.62, function() streak:Destroy() end)
-				task.wait(0.13)
+				task.wait(0.16)
 			end
 		end)
 
@@ -478,34 +469,12 @@ function UltimateCinematics.create(fxFolder: Folder, hudParent: Instance, deps: 
 		end
 	end
 
-	-- 4) METEOR RAIN: Volcanic Ember Sky-Rift & wide apocalypse camera (~4.8s total!)
+	-- 4) METEOR RAIN: Volcanic ash cloud bank & wide impact camera (~4.8s total!)
 	local function playMeteorRain(tx: number, spreadX: number)
 		showUltBanner("ฝนอุกกาบาตล้างผลาญ!", Color3.fromRGB(255, 102, 52), 3.8)
 		triggerSkyTint(Color3.fromRGB(255, 178, 132), -0.16, 0.18, 4.0, 0.38, 1.0)
-		spawnStormCloudCluster(fxFolder, Vector3.new(tx - 16, 86, Config.PLANE_Z + 2.0), spreadX + 16, Color3.fromRGB(64, 34, 30), Color3.fromRGB(255, 118, 42), 5.0, false)
+		spawnStormCloudCluster(fxFolder, Vector3.new(tx - 16, 86, Config.PLANE_Z + 2.0), spreadX + 16, Color3.fromRGB(56, 42, 50), Color3.fromRGB(255, 112, 46), 5.0, false)
 		deps.addTrauma(0.34)
-
-		-- Fiery sculpted 3D Sky-Rift tearing open at top-left sky entry!
-		local riftMesh = WeaponMeshData.cloneAsset("Ult_SkyRift", fxFolder, 7.6, true, false)
-		if riftMesh then
-			riftMesh:PivotTo(CFrame.new(tx - 20, 82, Config.PLANE_Z + 4.2) * CFrame.Angles(0, 0, -math.rad(16)))
-			task.delay(2.8, function()
-				for _, d in riftMesh:GetDescendants() do
-					if d:IsA("BasePart") then
-						TweenService:Create(d, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-					end
-				end
-			end)
-			task.delay(3.55, function() if riftMesh.Parent then riftMesh:Destroy() end end)
-		else
-			local rift = makeFXPart(fxFolder, Vector3.new(32, 2.8, 0.4), Color3.fromRGB(255, 128, 36), Enum.Material.Neon, Enum.PartType.Block, 0.15)
-			rift.CFrame = CFrame.new(tx - 20, 82, Config.PLANE_Z + 4.2) * CFrame.Angles(0, 0, -math.rad(16))
-			TweenService:Create(rift, TweenInfo.new(3.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Size = Vector3.new(48, 0.45, 0.2),
-				Transparency = 1,
-			}):Play()
-			task.delay(3.5, function() rift:Destroy() end)
-		end
 
 		if canPlayMotion() then
 			activeCamShot = {
@@ -525,7 +494,7 @@ function UltimateCinematics.create(fxFolder: Folder, hudParent: Instance, deps: 
 	local function playFireRain(tx: number, spreadX: number)
 		showUltBanner("ทะเลเพลิงถล่มจากฟ้า!", Color3.fromRGB(255, 148, 38), 3.6)
 		triggerSkyTint(Color3.fromRGB(255, 204, 152), -0.10, 0.14, 3.8, 0.32, 0.95)
-		spawnStormCloudCluster(fxFolder, Vector3.new(tx, 76, Config.PLANE_Z + 2.0), spreadX + 12, Color3.fromRGB(74, 38, 26), Color3.fromRGB(255, 138, 32), 4.6, true)
+		spawnStormCloudCluster(fxFolder, Vector3.new(tx, 72, Config.PLANE_Z + 2.0), spreadX + 12, Color3.fromRGB(74, 38, 26), Color3.fromRGB(255, 138, 32), 4.6, true)
 		deps.addTrauma(0.26)
 
 		if canPlayMotion() then

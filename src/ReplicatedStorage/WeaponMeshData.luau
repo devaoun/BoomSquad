@@ -19,7 +19,8 @@ WeaponMeshData.ASSET_IDS = {
 	-- F2 ระเบิดขว้าง
 	Grenade      = 135898086516813,
 	ClusterBomb  = 109531903692494,
-	RubberBomb   = 70937667935969,
+	-- RubberBomb: Molotov remodel is not uploaded yet; uses the procedural Molotov fallback in WeaponModels.luau.
+	-- When the new Molotov GLB is approved on Roblox, add: RubberBomb = <newAssetId>
 	StickyBomb   = 86222486715085,
 	MagnetBomb   = 130106212804455,
 	-- F3 ประชิด
@@ -32,7 +33,8 @@ WeaponMeshData.ASSET_IDS = {
 	TurboChicken = 82945037563120,
 	RubberDuck   = 70966582862565,
 	LandMine     = 120147835338629,
-	PartyBalloon = 117547087352726,
+	-- PartyBalloon: UFO remodel is not uploaded yet; uses the procedural UFO fallback in WeaponModels.luau.
+	-- When the new UFO GLB is approved on Roblox, add: PartyBalloon = <newAssetId>
 	BouncyPig    = 136950509698209,
 	-- F5 อัลติ
 	AirDrop      = 128230609601878,
@@ -48,7 +50,7 @@ WeaponMeshData.ASSET_IDS = {
 	SkipTurn     = 73959565686477,
 }
 
--- All 35 Approved Environment, Projectile, Gravestone, Finisher, Ult & Reticle Models (Group 652250053)
+-- Approved Environment, Projectile, Gravestone, Finisher, Ult & Reticle Models (Group 652250053)
 WeaponMeshData.PROP_ASSET_IDS = {
 	-- Map & Environment
 	Env_Cloud          = 120105930134434,
@@ -59,11 +61,8 @@ WeaponMeshData.PROP_ASSET_IDS = {
 	Env_FarIsland      = 88104832474518,
 	-- Vehicles, Ult FX & Reticle
 	Prop_BomberPlane   = 112183670218741,
-	Prop_StormCloud    = 139448540117550,
 	Ret_TargetBeacon   = 84244500646789,
-	Ult_SkyRift        = 95451641988949,
 	Ult_LightningBolt  = 114238575530827,
-	Ult_BlizzardVortex = 132223848187899,
 	-- Projectiles & Sub-Munitions
 	Proj_BazookaRocket = 84376242013145,
 	Proj_HomingRocket  = 79336493089242,
@@ -164,11 +163,12 @@ WeaponMeshData.DEFAULT_PALETTE = {
 		Glow = { rgb(255, 236, 82), Enum.Material.Neon },
 	},
 	RubberBomb = {
-		Primary = { rgb(255, 76, 154), Enum.Material.SmoothPlastic },
-		Secondary = { rgb(248, 246, 255), Enum.Material.SmoothPlastic },
-		Accent = { rgb(78, 252, 208), Enum.Material.Neon },
+		Primary = { rgb(214, 112, 40), Enum.Material.Glass, 0.16 },
+		Fluid = { rgb(255, 136, 34), Enum.Material.SmoothPlastic },
+		Secondary = { rgb(244, 228, 192), Enum.Material.Fabric },
+		Accent = { rgb(255, 96, 28), Enum.Material.Neon },
 		Metal = METAL,
-		Glow = { rgb(255, 226, 56), Enum.Material.Neon },
+		Glow = { rgb(255, 228, 96), Enum.Material.Neon },
 	},
 	StickyBomb = {
 		Primary = { rgb(128, 246, 52), Enum.Material.Neon },
@@ -231,10 +231,11 @@ WeaponMeshData.DEFAULT_PALETTE = {
 		Steel = STEEL,
 	},
 	PartyBalloon = {
-		Primary = { rgb(255, 86, 188), Enum.Material.SmoothPlastic },
-		Secondary = { rgb(246, 250, 255), Enum.Material.SmoothPlastic },
-		Accent = { rgb(255, 228, 56), Enum.Material.Neon },
-		Metal = METAL,
+		Primary = { rgb(74, 154, 172), Enum.Material.Metal },
+		Secondary = { rgb(126, 230, 255), Enum.Material.Glass, 0.22 },
+		Accent = { rgb(255, 104, 206), Enum.Material.Neon },
+		Metal = { rgb(58, 68, 86), Enum.Material.Metal },
+		Glow = { rgb(120, 242, 255), Enum.Material.Neon },
 	},
 	BouncyPig = {
 		Primary = { rgb(255, 152, 190), Enum.Material.SmoothPlastic },
@@ -345,28 +346,14 @@ WeaponMeshData.DEFAULT_PALETTE = {
 		Lens = { rgb(96, 212, 255), Enum.Material.Glass, 0.25 },
 		Glow = { rgb(255, 76, 48), Enum.Material.Neon },
 	},
-	Prop_StormCloud = {
-		Primary = { rgb(52, 62, 88), Enum.Material.SmoothPlastic },
-		Secondary = { rgb(86, 108, 148), Enum.Material.SmoothPlastic },
-		Glow = { rgb(255, 232, 92), Enum.Material.Neon },
-	},
 	Ret_TargetBeacon = {
 		Primary = { rgb(255, 118, 42), Enum.Material.Neon },
 		Accent = { rgb(255, 236, 108), Enum.Material.Neon },
 		Metal = { rgb(22, 26, 36), Enum.Material.SmoothPlastic },
 	},
-	Ult_SkyRift = {
-		Primary = { rgb(255, 108, 32), Enum.Material.Neon },
-		Secondary = { rgb(56, 30, 30), Enum.Material.Slate },
-		Glow = { rgb(255, 242, 148), Enum.Material.Neon },
-	},
 	Ult_LightningBolt = {
 		Primary = { rgb(255, 218, 52), Enum.Material.Neon },
 		Glow = { rgb(255, 252, 208), Enum.Material.Neon },
-	},
-	Ult_BlizzardVortex = {
-		Primary = { rgb(172, 234, 255), Enum.Material.Neon, 0.22 },
-		Accent = { rgb(242, 250, 255), Enum.Material.Neon, 0.10 },
 	},
 	-- ==========================================================
 	-- Projectiles & Sub-Munitions
@@ -525,14 +512,13 @@ WeaponMeshData.PIVOT_OFFSET = {
 	Grapple      = CFrame.new(1.25, 0.0, 0.0),
 	JetBooster   = CFrame.new(-0.25, 0.05, 0.0),
 	WarpPad      = CFrame.new(0.25, 0.15, 0.0),
-	PartyBalloon = CFrame.new(0.0, 0.65, 0.0),
+	PartyBalloon = CFrame.new(0.0, 0.0, 0.0),
 	SkipTurn     = CFrame.new(0.35, 0.45, 0.0),
 }
 
 -- Apply default palette (and optional skin override!) to any cloned weapon MeshPart model
 function WeaponMeshData.applyPaletteAndSkin(model: Model, wName: string, skinDef: any?, applyTint: boolean, primaryCol: Color3?, accentCol: Color3?, primaryMat: Enum.Material?, accentMat: Enum.Material?, trimCol: Color3?)
 	local pal = WeaponMeshData.DEFAULT_PALETTE[wName] or {}
-	local isNeonSkin = applyTint and skinDef and skinDef.Material == "Neon"
 	local isMetalSkin = applyTint and skinDef and skinDef.Material == "Metal"
 
 	for _, desc in model:GetDescendants() do
@@ -556,7 +542,7 @@ function WeaponMeshData.applyPaletteAndSkin(model: Model, wName: string, skinDef
 				desc.Material = primaryMat or Enum.Material.SmoothPlastic
 			elseif (zone == "Accent" or zone == "Warhead" or zone == "Fuse") and accentCol then
 				desc.Color = accentCol
-				desc.Material = accentMat or (if isNeonSkin then Enum.Material.Neon else Enum.Material.SmoothPlastic)
+				desc.Material = accentMat or Enum.Material.SmoothPlastic
 			elseif (zone == "Lens" or zone == "Glow" or zone == "Tritium") and accentCol then
 				desc.Color = accentCol
 				desc.Material = Enum.Material.Neon

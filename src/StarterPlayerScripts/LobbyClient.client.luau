@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local LobbyConfig = require(Shared:WaitForChild("LobbyConfig"))
+local MossySurfaceStyle = require(Shared:WaitForChild("MossySurfaceStyle"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WeaponModels = require(Shared:WaitForChild("WeaponModels"))
 local SkinShowcaseModal = require(script.Parent:WaitForChild("SkinShowcaseModal"))
@@ -2771,38 +2772,41 @@ local function applyLightingMood(inLobby: boolean)
 			cc.Brightness = -0.02
 		end
 		if bloom then
-			bloom.Intensity = 0.22
-			bloom.Size = 20
-			bloom.Threshold = 1.45
+			bloom.Intensity = 0.18
+			bloom.Size = 18
+			bloom.Threshold = 1.58
 		end
 		sunRays.Enabled = true
 		sunRays.Intensity = 0.14
 		sunRays.Spread = 0.55
 	else
-		Lighting.ClockTime = 14.0
-		Lighting.Brightness = 2.4
-		Lighting.ShadowSoftness = 0.35
-		Lighting.ColorShift_Top = Color3.new(0, 0, 0)
-		Lighting.ColorShift_Bottom = Color3.new(0, 0, 0)
-		Lighting.Ambient = Color3.fromRGB(107, 122, 143)
-		Lighting.OutdoorAmbient = Color3.fromRGB(148, 173, 204)
+		local preset = MossySurfaceStyle.Lighting
+		Lighting.ClockTime = preset.ClockTime
+		Lighting.GeographicLatitude = preset.GeographicLatitude
+		Lighting.Brightness = preset.Brightness
+		Lighting.ShadowSoftness = preset.ShadowSoftness
+		Lighting.ColorShift_Top = preset.ColorShiftTop
+		Lighting.ColorShift_Bottom = preset.ColorShiftBottom
+		Lighting.Ambient = preset.Ambient
+		Lighting.OutdoorAmbient = preset.OutdoorAmbient
 		if atmo then
-			atmo.Color = Color3.fromRGB(168, 224, 255)
-			atmo.Decay = Color3.fromRGB(122, 194, 252)
-			atmo.Glare = 0.12
-			atmo.Haze = 0.5
-			atmo.Density = 0.2
+			atmo.Color = preset.Atmosphere.Color
+			atmo.Decay = preset.Atmosphere.Decay
+			atmo.Glare = preset.Atmosphere.Glare
+			atmo.Haze = preset.Atmosphere.Haze
+			atmo.Density = preset.Atmosphere.Density
+			atmo.Offset = preset.Atmosphere.Offset
 		end
 		if cc then
-			cc.TintColor = Color3.fromRGB(255, 252, 242)
-			cc.Saturation = 0.28
-			cc.Contrast = 0.14
-			cc.Brightness = 0.02
+			cc.TintColor = preset.ColorGrade.TintColor
+			cc.Saturation = preset.ColorGrade.Saturation
+			cc.Contrast = preset.ColorGrade.Contrast
+			cc.Brightness = preset.ColorGrade.Brightness
 		end
 		if bloom then
-			bloom.Intensity = 0.42
-			bloom.Size = 22
-			bloom.Threshold = 1.35
+			bloom.Intensity = preset.Bloom.Intensity
+			bloom.Size = preset.Bloom.Size
+			bloom.Threshold = preset.Bloom.Threshold
 		end
 		sunRays.Enabled = false
 	end

@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local ProjectilePhysics = require(Shared:WaitForChild("ProjectilePhysics"))
+local UltimateTargeting = require(Shared:WaitForChild("UltimateTargeting"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WeaponMeshData = require(Shared:WaitForChild("WeaponMeshData"))
 
@@ -104,33 +105,26 @@ local function colorAllBars(root: Instance, col: Color3)
 	end
 end
 
-local SKY_SPECS: { [string]: { spreadX: number, count: number, startY: number, isPinpoint: boolean?, hasPlaneArrow: boolean?, slantX: number? } } = {
+local SKY_SPECS: { [string]: { startY: number, maxX: number, isPinpoint: boolean? } } = {
 	AirDrop = {
-		spreadX = (Config.AIR_DROP.BOMB_COUNT - 1) * Config.AIR_DROP.DROP_SPACING,
-		count = Config.AIR_DROP.BOMB_COUNT,
 		startY = Config.AIR_DROP.PLANE_Y,
-		hasPlaneArrow = true,
+		maxX = Config.AIR_DROP.MAX_X,
 	},
 	FireRain = {
-		spreadX = Config.FIRE_RAIN.SPREAD_X,
-		count = Config.FIRE_RAIN.FLAME_COUNT,
 		startY = Config.FIRE_RAIN.START_Y,
+		maxX = Config.FIRE_RAIN.MAX_X,
 	},
 	MeteorRain = {
-		spreadX = Config.METEOR_RAIN.SPREAD_X,
-		count = Config.METEOR_RAIN.COUNT,
 		startY = Config.METEOR_RAIN.START_Y,
-		slantX = -20,
+		maxX = Config.METEOR_RAIN.MAX_X,
 	},
 	IceStorm = {
-		spreadX = Config.ICE_STORM.SPREAD_X,
-		count = Config.ICE_STORM.COUNT,
 		startY = Config.ICE_STORM.START_Y,
+		maxX = Config.ICE_STORM.MAX_X,
 	},
 	ThunderBolt = {
-		spreadX = Config.THUNDER_BOLT.DAMAGE_RADIUS * 1.4,
-		count = 1,
-		startY = 92,
+		startY = 96,
+		maxX = Config.THUNDER_BOLT.MAX_X,
 		isPinpoint = true,
 	},
 }
@@ -428,7 +422,7 @@ function AimReticle.create(fxFolder: Folder)
 	end
 
 	-- Soft friendly circular target marker pool (up to 6 for SkyShell split / ClusterBomb fan / TwinRocket!)
-	local maxMarkers = aaCfg.MAX_MARKERS or 6
+	local maxMarkers = math.max(aaCfg.MAX_MARKERS or 6, 9)
 	type TargetMarker = { outer: Part, inner: Part }
 	local assistMarkers: { TargetMarker } = {}
 	for _ = 1, maxMarkers do
@@ -964,6 +958,8 @@ function AimReticle.create(fxFolder: Folder)
 		hideWorldGuides()
 	end
 
+	local skyPlanCache = { key = "", expiresAt = 0, plan = nil }
+
 	local function update(ctx: UpdateCtx)
 		local weapon = ctx.weapon
 		local mode = ctx.mode
@@ -1000,39 +996,46 @@ function AimReticle.create(fxFolder: Folder)
 
 		if mode == "sky" then
 			local spec = SKY_SPECS[weapon] or SKY_SPECS.AirDrop
-			local tx = math.clamp(ctx.mouseWorldPos.X, -Config.AIR_DROP.MAX_X, Config.AIR_DROP.MAX_X)
-			local rayHit = workspace:Raycast(Vector3.new(tx, spec.startY, Config.PLANE_Z), Vector3.new(0, -(spec.startY - Config.WATER_TOP_Y + 4), 0), ctx.terrainRayParams)
-			local groundY = if rayHit then rayHit.Position.Y else Config.WATER_TOP_Y
+			local tx = math.clamp(ctx.mouseWorldPos.X, -spec.maxX, spec.maxX)
 			local zFX = Config.PLANE_Z + 4.4
-
-			-- Vertical sky guide beam (pinpoint for ThunderBolt, subtle strip for wide drops)
-			local slant = spec.slantX or 0
-			local pTop = Vector3.new(tx + slant, spec.startY, zFX)
-			local pBot = Vector3.new(tx, groundY, zFX)
-			local delta = pBot - pTop
-			local beamLen = delta.Magnitude
-			local beamWidth = if spec.isPinpoint then 0.95 else 0.55
 			local pulse = 0.5 + 0.5 * math.sin(now * 6)
-			skyBeam.Size = Vector3.new(beamWidth, beamLen, 0.2)
+
+			local function skyProbe(from: Vector3, delta: Vector3, radius: number): Vector3?
+				if radius > 0.05 then
+					local hit = workspace:Spherecast(from, radius, delta, ctx.terrainRayParams)
+					return if hit then hit.Position else nil
+				end
+				local hit = workspace:Raycast(from, delta, ctx.terrainRayParams)
+				return if hit then hit.Position else nil
+			end
+
+			-- Shared with WeaponService: every shot is solved to land on its exact slot.
+			-- Cache for ~8 frames because the terrain-profile sampling costs several raycasts.
+			local windNow = ReplicatedStorage:GetAttribute("Wind") or 0
+			local planKey = string.format("%s|%.2f|%.2f", weapon, tx, windNow)
+			if planKey ~= skyPlanCache.key or now >= skyPlanCache.expiresAt then
+				skyPlanCache.key = planKey
+				skyPlanCache.expiresAt = now + 0.12
+				skyPlanCache.plan = UltimateTargeting.plan(weapon, tx, windNow, skyProbe)
+			end
+			local plan = skyPlanCache.plan
+
+			-- Aim anchor marks where the mouse points; landing ticks/rings below are the
+			-- real predicted positions after wind compensation and per-shot launch offsets.
+			local anchorHit = workspace:Raycast(
+				Vector3.new(tx, spec.startY, Config.PLANE_Z),
+				Vector3.new(0, -(spec.startY - Config.WATER_TOP_Y + 4), 0),
+				ctx.terrainRayParams
+			)
+			local anchorY = if anchorHit then anchorHit.Position.Y else Config.WATER_TOP_Y
+			local barY = anchorY + 1.4
+			local pTop = Vector3.new(tx, spec.startY, zFX)
+			local pBot = Vector3.new(tx, anchorY, zFX)
+			local delta = pBot - pTop
+			skyBeam.Size = Vector3.new(if spec.isPinpoint then 0.95 else 0.55, math.max(1, delta.Magnitude), 0.2)
 			skyBeam.Color = col
 			skyBeam.Transparency = (if spec.isPinpoint then 0.30 else 0.50) - pulse * 0.12
 			skyBeam.CFrame = CFrame.new((pTop + pBot) * 0.5) * CFrame.Angles(0, 0, math.atan2(delta.Y, delta.X) + math.pi * 0.5)
-
-			-- Exact-width horizontal landing spread bracket (in front of island face!)
-			local barY = groundY + 1.4
-			local w = spec.spreadX
-			skySpanBar.Size = Vector3.new(w, if spec.isPinpoint then 0.45 else 0.65, 0.22)
-			skySpanBar.Color = col
-			skySpanBar.Transparency = 0.22
-			skySpanBar.CFrame = CFrame.new(tx, barY, zFX)
-			skyCapL.Size = Vector3.new(0.6, 3.8, 0.22)
-			skyCapL.Color = col
-			skyCapL.Transparency = 0.18
-			skyCapL.CFrame = CFrame.new(tx - w * 0.5, barY + 0.9, zFX)
-			skyCapR.Size = Vector3.new(0.6, 3.8, 0.22)
-			skyCapR.Color = col
-			skyCapR.Transparency = 0.18
-			skyCapR.CFrame = CFrame.new(tx + w * 0.5, barY + 0.9, zFX)
 
 			-- Crisp sculpted 3D Blender target beacon (fallback to primitive chevrons while loading!)
 			local arrowY = barY + 8.5 + math.sin(now * 6) * 0.85
@@ -1050,27 +1053,37 @@ function AimReticle.create(fxFolder: Folder)
 				skyArrowR.CFrame = CFrame.new(tx + 1.35, arrowY, zFX + 0.1) * CFrame.Angles(0, 0, math.rad(42))
 			end
 
-			-- Exact drop positions ticks
-			if spec.count > 1 then
-				for i = 1, spec.count do
-					local t = skyDropTicks[i]
-					if t then
-						local frac = (i - 1) / (spec.count - 1)
-						local ox = tx + (frac - 0.5) * w
-						t.Color = if weapon == "FireRain" then Color3.fromRGB(255, 210, 72)
-							elseif weapon == "IceStorm" then Color3.fromRGB(185, 244, 255)
-							else Color3.fromRGB(255, 232, 138)
-						t.Size = Vector3.new(0.55, 2.4, 0.25)
-						t.Transparency = 0.18
-						t.CFrame = CFrame.new(ox, barY + 1.9 + (if spec.hasPlaneArrow then (i - 1) * 0.15 else 0), zFX + 0.05)
-					end
-				end
-			else
-				-- ThunderBolt pinpoint blast zone ring!
+			if spec.isPinpoint then
+				local shot = plan.shots[1]
+				local lp = if shot then shot.landingPos else Vector3.new(tx, anchorY, Config.PLANE_Z)
 				blastRing.Size = Vector3.new(0.22, Config.THUNDER_BOLT.DAMAGE_RADIUS * 2, Config.THUNDER_BOLT.DAMAGE_RADIUS * 2)
 				blastRing.Color = col
 				blastRing.Transparency = 0.80 + pulse * 0.06
-				blastRing.CFrame = CFrame.new(tx, groundY, zFX - 0.2) * CFrame.Angles(0, math.rad(90), 0)
+				blastRing.CFrame = CFrame.new(lp.X, lp.Y, zFX - 0.2) * CFrame.Angles(0, math.rad(90), 0)
+			else
+				for i, shot in ipairs(plan.shots) do
+					local lp = shot.landingPos
+					local tick = skyDropTicks[i]
+					if tick then
+						local tickCol = if shot.isWater then Color3.fromRGB(118, 222, 255)
+							elseif weapon == "FireRain" then Color3.fromRGB(255, 210, 72)
+							elseif weapon == "IceStorm" then Color3.fromRGB(185, 244, 255)
+							else col
+						tick.Color = tickCol
+						tick.Transparency = 0.18
+						tick.Size = Vector3.new(0.5, 2.0, 0.23)
+						tick.CFrame = CFrame.new(lp.X, lp.Y + 1.55, zFX + 0.05)
+					end
+					local marker = assistMarkers[i]
+					if marker then
+						local mCol = if shot.isWater then Color3.fromRGB(118, 222, 255)
+							elseif weapon == "FireRain" then Color3.fromRGB(255, 190, 92)
+							elseif weapon == "IceStorm" then Color3.fromRGB(168, 240, 255)
+							elseif weapon == "MeteorRain" then Color3.fromRGB(255, 142, 86)
+							else Color3.fromRGB(255, 168, 112)
+						placeMarker(marker, Vector3.new(lp.X, lp.Y, zFX + 0.04), mCol, 0.66, now, i * 0.55, if shot.isWater then 0.16 else 0.02)
+					end
+				end
 			end
 
 			-- Downward chevron sky target marker floating gently above landing zone
@@ -1219,7 +1232,9 @@ function AimReticle.create(fxFolder: Folder)
 		end
 
 		anchor.Position = chPos
-		updateAimAssist(ctx, chPos, col)
+		if mode ~= "sky" then
+			updateAimAssist(ctx, chPos, col)
+		end
 	end
 
 	return {
