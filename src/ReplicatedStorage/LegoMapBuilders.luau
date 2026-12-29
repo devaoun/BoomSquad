@@ -310,8 +310,20 @@ function LegoMapBuilders.populateViewport(vp: ViewportFrame, mapDef: any)
 		fallback.Parent = model
 	end
 
-	-- Water surface slab at Y = -22..-34 so players clearly see the 3 islands & water color!
-	if mapDef.hasWater ~= false then
+	-- Water surface: localized waterZones (e.g. central trench only) OR full ocean slab for island maps!
+	if mapDef.waterZones and #mapDef.waterZones > 0 then
+		for idx, wz in mapDef.waterZones do
+			local w = Instance.new("Part")
+			w.Name = "PreviewWaterZone_" .. idx
+			w.Size = Vector3.new(wz.x1 - wz.x0, wz.topY - wz.bottomY, D + 0.6)
+			w.CFrame = CFrame.new((wz.x0 + wz.x1) * 0.5, (wz.topY + wz.bottomY) * 0.5, 0)
+			w.Color = mapDef.waterColor or Color3.fromRGB(58, 168, 224)
+			w.Material = Enum.Material.Glass
+			w.Transparency = 0.35
+			w.Anchored = true
+			w.Parent = model
+		end
+	elseif mapDef.hasWater ~= false then
 		local water = Instance.new("Part")
 		water.Name = "PreviewWater"
 		water.Size = Vector3.new(math.max(270, halfW * 2.3), 14, D + 6)

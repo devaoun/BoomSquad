@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local MapRegistry = require(ReplicatedStorage.Shared.MapRegistry)
 local ProjectilePhysics = require(ReplicatedStorage.Shared.ProjectilePhysics)
 local UltimateTargeting = require(ReplicatedStorage.Shared.UltimateTargeting)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
@@ -30,6 +31,32 @@ local function ultimateProbe(from: Vector3, delta: Vector3, radius: number): Vec
 	end
 	local hit = workspace:Raycast(from, delta, terrainQueryParams)
 	return if hit then hit.Position else nil
+end
+
+-- Resolves localized waterZones (e.g. central trench at Y=0), global ocean (Y=-22), or dry abyss (Y=-48).
+local function checkBottomOrWater(pos: Vector3): (boolean, number, boolean)
+	local mapDef = TerrainService.getCurrentMap()
+	local waterY = MapRegistry.getWaterSurfaceYAt(mapDef, pos.X)
+	if waterY ~= nil then
+		local wz = MapRegistry.getWaterZoneAt(mapDef, pos.X)
+		if wz then
+			if pos.Y <= wz.topY and pos.Y >= wz.bottomY - 2.5 then
+				return true, wz.topY, true
+			end
+			if pos.Y <= -48 then
+				return true, -48, false
+			end
+			return false, wz.topY, false
+		end
+		if pos.Y <= waterY then
+			return true, waterY, true
+		end
+		return false, waterY, false
+	end
+	if pos.Y <= -48 then
+		return true, -48, false
+	end
+	return false, -48, false
 end
 
 local explosionFXRemote: RemoteEvent? = nil
@@ -936,6 +963,37 @@ local function detonate(hitPos: Vector3, cfg: any, shooter: Player?, isWater: bo
 	local explosionPos = Vector3.new(hitPos.X, hitPos.Y, Config.PLANE_Z)
 	local damageHits = {}
 
+	-- 1) Apply damage, knockback & fire client explosion FX IMMEDIATELY on the exact impact frame (0ms delay!)
+	-- so multi-projectile salvos or CSG crater carving never delay visual detonation!
+	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("GameState") ~= "Match" then
+			continue
+		end
+		local char = player.Character
+		if char then
+			applyBlastToModel(char, explosionPos, cfg, isWater, player.UserId, damageHits, shooter)
+		end
+	end
+
+	local botsFolder = workspace:FindFirstChild("BoomBots")
+	if botsFolder then
+		for _, bot in botsFolder:GetChildren() do
+			if bot:IsA("Model") then
+				applyBlastToModel(bot, explosionPos, cfg, isWater, 0, damageHits, shooter)
+			end
+		end
+	end
+
+	if explosionHook and not isWater then
+		explosionHook(explosionPos, cfg.BLAST_RADIUS, cfg.FX_STYLE)
+	end
+
+	if explosionFXRemote then
+		local expSkinId = (shooter and shooter:GetAttribute("EquippedExplosionSkin")) or "exp_classic"
+		explosionFXRemote:FireAllClients(explosionPos, cfg.BLAST_RADIUS, shooter and shooter.UserId or 0, damageHits, isWater, expSkinId, cfg.FX_STYLE)
+	end
+
+	-- 2) Carve 3D CSG crater right after firing instant blast feedback!
 	if not isWater then
 		local fireOpts = {
 			burning = (cfg.BURN_CRATER == true),
@@ -955,36 +1013,6 @@ local function detonate(hitPos: Vector3, cfg: any, shooter: Player?, isWater: bo
 				shooter = shooter,
 			})
 		end
-	end
-
-	-- Damage & knockback living players inside the Match
-	for _, player in Players:GetPlayers() do
-		if player:GetAttribute("GameState") ~= "Match" then
-			continue
-		end
-		local char = player.Character
-		if char then
-			applyBlastToModel(char, explosionPos, cfg, isWater, player.UserId, damageHits, shooter)
-		end
-	end
-
-	-- Damage & knockback practice bots!
-	local botsFolder = workspace:FindFirstChild("BoomBots")
-	if botsFolder then
-		for _, bot in botsFolder:GetChildren() do
-			if bot:IsA("Model") then
-				applyBlastToModel(bot, explosionPos, cfg, isWater, 0, damageHits, shooter)
-			end
-		end
-	end
-
-	if explosionHook and not isWater then
-		explosionHook(explosionPos, cfg.BLAST_RADIUS, cfg.FX_STYLE)
-	end
-
-	if explosionFXRemote then
-		local expSkinId = (shooter and shooter:GetAttribute("EquippedExplosionSkin")) or "exp_classic"
-		explosionFXRemote:FireAllClients(explosionPos, cfg.BLAST_RADIUS, shooter and shooter.UserId or 0, damageHits, isWater, expSkinId, cfg.FX_STYLE)
 	end
 end
 
@@ -1081,11 +1109,12 @@ local function fireBazooka(player: Player, char: Model, hrp: BasePart, dir2D: Ve
 			end
 
 			pos += step
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBot, botY, isW = checkBottomOrWater(pos)
+			if hitBot then
 				if conn then conn:Disconnect() end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botY, Config.PLANE_Z)
 				fadeProjectile(rocket, myId, wp)
-				detonate(wp, cfg, player, true)
+				detonate(wp, cfg, player, isW)
 				return true
 			elseif math.abs(pos.X) > 220 or elapsed >= cfg.MAX_LIFETIME then
 				if conn then conn:Disconnect() end
@@ -1176,11 +1205,12 @@ local function fireGrenade(player: Player, char: Model, hrp: BasePart, dir2D: Ve
 				spin += vel.X * dt * 0.22
 			end
 
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBot, botY, isW = checkBottomOrWater(pos)
+			if hitBot then
 				if conn then conn:Disconnect() end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botY, Config.PLANE_Z)
 				fadeProjectile(grenade, myId, wp)
-				detonate(wp, cfg, player, true)
+				detonate(wp, cfg, player, isW)
 				return true
 			end
 			return false
@@ -1352,11 +1382,12 @@ local function fireHomingRocket(player: Player, char: Model, hrp: BasePart, dir2
 			end
 
 			pos += step
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBot, botY, isW = checkBottomOrWater(pos)
+			if hitBot then
 				if conn then conn:Disconnect() end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botY, Config.PLANE_Z)
 				fadeProjectile(rocket, myId, wp)
-				detonate(wp, cfg, player, true)
+				detonate(wp, cfg, player, isW)
 				return true
 			elseif math.abs(pos.X) > 220 or elapsed >= cfg.MAX_LIFETIME then
 				if conn then conn:Disconnect() end
@@ -1626,11 +1657,12 @@ local function spawnBouncingSubMunition(startPos: Vector3, startVel: Vector3, co
 			else
 				pos += step
 			end
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBot, botY, isW = checkBottomOrWater(pos)
+			if hitBot then
 				if conn then conn:Disconnect() end
 				orb:SetAttribute("ProjActive", false)
 				orb:Destroy()
-				detonate(Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z), cfg, shooter, true)
+				detonate(Vector3.new(pos.X, botY, Config.PLANE_Z), cfg, shooter, isW)
 				return true
 			elseif elapsed >= maxLife then
 				if conn then conn:Disconnect() end
@@ -1724,11 +1756,13 @@ local function fireSkyShell(player: Player, char: Model, hrp: BasePart, dir2D: V
 			if elapsed >= 0.35 and vel.Y <= 2.0 then
 				doSplit(pos)
 				return true
-			elseif pos.Y <= Config.WATER_TOP_Y then
+			end
+			local hitBot, botY, isW = checkBottomOrWater(pos)
+			if hitBot then
 				if conn then conn:Disconnect() end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botY, Config.PLANE_Z)
 				fadeProjectile(shell, myId, wp)
-				detonate(wp, cfg, player, true)
+				detonate(wp, cfg, player, isW)
 				return true
 			elseif elapsed >= cfg.MAX_LIFETIME then
 				doSplit(pos)
@@ -1820,11 +1854,12 @@ local function fireClusterBomb(player: Player, char: Model, hrp: BasePart, dir2D
 				end
 				spin += vel.X * dt * 0.25
 			end
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBot, botY, isW = checkBottomOrWater(pos)
+			if hitBot then
 				if conn then conn:Disconnect() end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botY, Config.PLANE_Z)
 				fadeProjectile(bomb, myId, wp)
-				detonate(wp, cfg, player, true)
+				detonate(wp, cfg, player, isW)
 				return true
 			end
 			return false
@@ -1894,14 +1929,15 @@ local function fireRubberBomb(player: Player, char: Model, hrp: BasePart, dir2D:
 			end
 			pos += step
 			spin += vel.X * dt * 0.8
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBotRB, botYRB, isWRB = checkBottomOrWater(pos)
+			if hitBotRB then
 				if conn then
 					conn:Disconnect()
 					conn = nil
 				end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botYRB, Config.PLANE_Z)
 				fadeProjectile(bomb, myId, wp)
-				detonate(wp, cfg, player, true)
+				detonate(wp, cfg, player, isWRB)
 				return true
 			end
 			-- Safety fuse only for throws that never touch terrain or water.
@@ -2102,8 +2138,9 @@ local function fireTurboChicken(player: Player, char: Model, hrp: BasePart, dir2
 			lastSyncT = elapsed
 			syncProjNet(chicken, pos, vel, Vector3.zero)
 		end
-		if pos.Y <= Config.WATER_TOP_Y then
-			finish(Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z), true)
+		local hitBotTC, botYTC, isWTC = checkBottomOrWater(pos)
+		if hitBotTC then
+			finish(Vector3.new(pos.X, botYTC, Config.PLANE_Z), isWTC)
 		elseif elapsed >= cfg.MAX_LIFETIME or math.abs(pos.X) > 210 then
 			finish(pos, false)
 		end
@@ -2186,8 +2223,9 @@ local function fireRubberDuck(player: Player, char: Model, hrp: BasePart, dir2D:
 			else
 				pos += step
 			end
-			if pos.Y <= Config.WATER_TOP_Y then
-				finish(Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z), true)
+			local hitBotRD, botYRD, isWRD = checkBottomOrWater(pos)
+			if hitBotRD then
+				finish(Vector3.new(pos.X, botYRD, Config.PLANE_Z), isWRD)
 				return true
 			end
 			return false
@@ -2389,7 +2427,8 @@ local function spawnFirePool(startPos: Vector3, startVel: Vector3, shooter: Play
 				pos += step
 				pool:PivotTo(CFrame.new(pos))
 			end
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBotFP = checkBottomOrWater(pos)
+			if hitBotFP then
 				if conn then conn:Disconnect() end
 				pool:SetAttribute("ProjActive", false)
 				pool:Destroy()
@@ -2605,11 +2644,12 @@ local function fireDrillShell(player: Player, char: Model, hrp: BasePart, dir2D:
 					return true
 				end
 			end
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBotDS, botYDS, isWDS = checkBottomOrWater(pos)
+			if hitBotDS then
 				if conn then conn:Disconnect() end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botYDS, Config.PLANE_Z)
 				fadeProjectile(drill, myId, wp)
-				detonate(wp, cfg, player, true)
+				detonate(wp, cfg, player, isWDS)
 				return true
 			elseif elapsed >= cfg.MAX_LIFETIME then
 				if conn then conn:Disconnect() end
@@ -2683,11 +2723,12 @@ local function fireStickyBomb(player: Player, char: Model, hrp: BasePart, dir2D:
 				pos = Vector3.new(wp.X, wp.Y, Config.PLANE_Z)
 				syncProjNet(bomb, pos, Vector3.zero, Vector3.zero)
 			end
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBot, botY, isW = checkBottomOrWater(pos)
+			if hitBot then
 				if conn then conn:Disconnect() end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botY, Config.PLANE_Z)
 				fadeProjectile(bomb, myId, wp)
-				detonate(wp, cfg, player, true)
+				detonate(wp, cfg, player, isW)
 				return true
 			end
 			return false
@@ -2766,11 +2807,12 @@ local function fireMagnetBomb(player: Player, char: Model, hrp: BasePart, dir2D:
 					end
 				end
 			end
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBot, botY, isW = checkBottomOrWater(pos)
+			if hitBot then
 				if conn then conn:Disconnect() end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botY, Config.PLANE_Z)
 				fadeProjectile(bomb, myId, wp)
-				detonate(wp, cfg, player, true)
+				detonate(wp, cfg, player, isW)
 				return true
 			end
 			return false
@@ -3170,11 +3212,12 @@ local function firePartyBalloon(player: Player, char: Model, hrp: BasePart, dir2
 				return true
 			end
 			pos += step
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBotPB, botYPB, isWPB = checkBottomOrWater(pos)
+			if hitBotPB then
 				if conn then conn:Disconnect() end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botYPB, Config.PLANE_Z)
 				fadeProjectile(balloon, myId, wp)
-				if feedbackFXRemote then
+				if isWPB and feedbackFXRemote then
 					feedbackFXRemote:FireAllClients("splash", wp)
 				end
 				return true
@@ -3230,11 +3273,12 @@ local function fireBouncyPig(player: Player, char: Model, hrp: BasePart, dir2D: 
 			else
 				pos += step
 			end
-			if pos.Y <= Config.WATER_TOP_Y then
+			local hitBotBP, botYBP, isWBP = checkBottomOrWater(pos)
+			if hitBotBP then
 				if conn then conn:Disconnect() end
-				local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(pos.X, botYBP, Config.PLANE_Z)
 				fadeProjectile(pig, myId, wp)
-				detonate(wp, cfg, player, true)
+				detonate(wp, cfg, player, isWBP)
 				return true
 			end
 			return false

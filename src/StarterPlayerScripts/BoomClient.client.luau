@@ -328,15 +328,19 @@ local function spawnFloatingPopup(worldPos: Vector3, text: string, color: Color3
 end
 
 local function spawnWaterSplash(pos: Vector3)
-	if ReplicatedStorage:GetAttribute("CurrentMapHasWater") == false then
+	if ReplicatedStorage:GetAttribute("CurrentMapHasAnyWater") == false then
 		return
 	end
+	local isJam = (ReplicatedStorage:GetAttribute("CurrentMapId") == "match_bakery_picnic")
 	addTrauma(Config.FEEDBACK.TIER_TRAUMA.medium)
-	cinematic:waterSplash(pos)
-	-- Tall white foam plume + turquoise droplets
+	if not isJam then
+		cinematic:waterSplash(pos)
+	end
+	local colA = if isJam then Color3.fromRGB(252, 134, 184) else Color3.fromRGB(232, 252, 255)
+	local colB = if isJam then Color3.fromRGB(204, 24, 96) else Color3.fromRGB(64, 198, 245)
 	for i = 1, 12 do
 		local sz = 2.0 + math.random() * 2.2
-		local col = if i % 2 == 0 then Color3.fromRGB(232, 252, 255) else Color3.fromRGB(64, 198, 245)
+		local col = if i % 2 == 0 then colA else colB
 		local drop = makeFXPart(fxFolder, Vector3.new(sz, sz, sz), col, Enum.Material.SmoothPlastic, Enum.PartType.Ball, 0.08)
 		drop.Position = pos + Vector3.new((math.random() - 0.5) * 4, 0.5, 1.8)
 		local vx = (math.random() - 0.5) * 28
@@ -350,7 +354,11 @@ local function spawnWaterSplash(pos: Vector3)
 			drop:Destroy()
 		end)
 	end
-	spawnFloatingPopup(pos + Vector3.new(0, 8, 2), "ตูม! ตกน้ำ!", Color3.fromRGB(115, 232, 255), 28)
+	if isJam then
+		spawnFloatingPopup(pos + Vector3.new(0, 8, 2), "แผละ! ตกบ่อแยม!", Color3.fromRGB(255, 128, 182), 28)
+	else
+		spawnFloatingPopup(pos + Vector3.new(0, 8, 2), "ตูม! ตกน้ำ!", Color3.fromRGB(115, 232, 255), 28)
+	end
 end
 
 local function spawnIceImpact(pos: Vector3, radius: number, damageHits: any)
@@ -4627,6 +4635,42 @@ RunService.RenderStepped:Connect(function(dt)
 
 	local inMatch = isInMatch()
 	screenGui.Enabled = inMatch
+
+	-- Hide large indoor arena backdrops locally while the player is in the outdoor Village Lobby,
+	-- and reveal them 100% seamlessly the moment the player enters a Match (zero per-frame cost!).
+	do
+		local curBackdrop = workspace:FindFirstChild("WormsBackdrop")
+		if curBackdrop ~= shared._bsVisBackdrop or shared._bsVisInMatch ~= inMatch then
+			shared._bsVisBackdrop = curBackdrop
+			shared._bsVisInMatch = inMatch
+			if shared._bsVisBackdropConn then
+				shared._bsVisBackdropConn:Disconnect()
+				shared._bsVisBackdropConn = nil
+			end
+			if curBackdrop then
+				local ltm = if inMatch then 0 else 1
+				local function applyVis(inst: Instance)
+					if inst:IsA("BasePart") then
+						inst.LocalTransparencyModifier = ltm
+					elseif inst:IsA("LayerCollector") then
+						inst.Enabled = inMatch
+					end
+				end
+				for _, d in curBackdrop:GetDescendants() do
+					applyVis(d)
+				end
+				shared._bsVisBackdropConn = curBackdrop.DescendantAdded:Connect(function(d)
+					local nowVis = isInMatch()
+					if d:IsA("BasePart") then
+						d.LocalTransparencyModifier = if nowVis then 0 else 1
+					elseif d:IsA("LayerCollector") then
+						d.Enabled = nowVis
+					end
+				end)
+			end
+		end
+	end
+
 	if not inMatch then
 		aimReticle.hide()
 		ultCinematics.clear()
@@ -4706,7 +4750,9 @@ RunService.RenderStepped:Connect(function(dt)
 		if foams then
 			for _, child in foams do
 				if child.Parent then
-					child.Position = Vector3.new(0, Config.WATER_TOP_Y + 0.2 + math.sin(now * 2.2) * 0.16, child.Position.Z)
+					local bx = child:GetAttribute("BaseX") or 0
+					local by = child:GetAttribute("BaseY") or (Config.WATER_TOP_Y + 0.2)
+					child.Position = Vector3.new(bx, by + math.sin(now * 2.2 + bx * 0.1) * 0.14, child.Position.Z)
 				end
 			end
 		end
@@ -4767,18 +4813,43 @@ RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
+	local hw = tonumber(ReplicatedStorage:GetAttribute("CurrentMapHalfWidth")) or 0
 	if ultCam then
 		camPan.offset = Vector2.zero
-		desiredFocus = ultCam.focus
+		if hw > 0 then
+			desiredFocus = Vector3.new(
+				math.clamp(ultCam.focus.X, -(hw + 165), hw + 165),
+				math.clamp(ultCam.focus.Y, -44, 168),
+				ultCam.focus.Z
+			)
+		else
+			desiredFocus = ultCam.focus
+		end
 		desiredZ = ultCam.camZ
 		camLerpSpeed = ultCam.lerpSpeed
 	elseif trackedPos then
 		camPan.offset = Vector2.zero
-		desiredFocus = Vector3.new(trackedPos.X, math.max(trackedPos.Y, -8), Config.PLANE_Z)
+		if hw > 0 then
+			desiredFocus = Vector3.new(
+				math.clamp(trackedPos.X, -(hw + 165), hw + 165),
+				math.clamp(trackedPos.Y, -44, 168),
+				Config.PLANE_Z
+			)
+		else
+			desiredFocus = Vector3.new(trackedPos.X, math.max(trackedPos.Y, -8), Config.PLANE_Z)
+		end
 		desiredZ = math.clamp(targetCamZ * 0.92, Config.CAMERA_MIN_Z + 12, 132)
 		camLerpSpeed = 7.5
 	elseif holdPos and now < holdUntil then
-		desiredFocus = Vector3.new(holdPos.X, math.max(holdPos.Y, -8), Config.PLANE_Z)
+		if hw > 0 then
+			desiredFocus = Vector3.new(
+				math.clamp(holdPos.X, -(hw + 165), hw + 165),
+				math.clamp(holdPos.Y, -44, 168),
+				Config.PLANE_Z
+			)
+		else
+			desiredFocus = Vector3.new(holdPos.X, math.max(holdPos.Y, -8), Config.PLANE_Z)
+		end
 	elseif hrp then
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if not camPan.dragging and ((hum and hum.MoveDirection.Magnitude > 0.05) or isJumpCharging) then
@@ -4788,16 +4859,12 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 
-		local hw = tonumber(ReplicatedStorage:GetAttribute("CurrentMapHalfWidth")) or 0
 		local baseX = hrp.Position.X + camPan.offset.X
 		local baseY = math.clamp(hrp.Position.Y, -16, 46) + Config.CAMERA_OFFSET_Y + camPan.offset.Y
 		if hw > 0 then
-			local vpSize = camera.ViewportSize
-			local aspect = vpSize.X / math.max(1, vpSize.Y)
-			local halfViewW = currentCamZ * math.tan(math.rad(Config.CAMERA_FOV * 0.5)) * aspect
-			local maxFocusX = math.max(28, (hw + 26) - halfViewW * 0.80)
+			local maxFocusX = hw + 75
 			local clampedX = math.clamp(baseX, -maxFocusX, maxFocusX)
-			local clampedY = math.clamp(baseY, -14, 48)
+			local clampedY = math.clamp(baseY, -24, 88)
 			-- Keep pan offset clamped so reversing drag responds immediately without deadzone!
 			camPan.offset = Vector2.new(
 				clampedX - hrp.Position.X,

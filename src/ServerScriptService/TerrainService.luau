@@ -483,14 +483,19 @@ local function buildMossDetails(mapDef: any)
 end
 
 local function publishMapAttributes(mapDef: any)
+	local hasGlobalWater = (mapDef.hasWater ~= false)
+	local hasZones = (mapDef.waterZones ~= nil and #mapDef.waterZones > 0)
 	ReplicatedStorage:SetAttribute("CurrentMapId", mapDef.id)
 	ReplicatedStorage:SetAttribute("CurrentMapName", mapDef.name)
 	ReplicatedStorage:SetAttribute("CurrentMapShortName", mapDef.shortName)
-	ReplicatedStorage:SetAttribute("CurrentMapHasWater", mapDef.hasWater ~= false)
+	ReplicatedStorage:SetAttribute("CurrentMapHasWater", hasGlobalWater)
+	ReplicatedStorage:SetAttribute("CurrentMapHasAnyWater", hasGlobalWater or hasZones)
 	ReplicatedStorage:SetAttribute("CurrentMapHalfWidth", mapDef.arenaHalfWidth or 0)
 end
 
 local function applyMapInternal(mapDef: any, rebuildOcean: boolean)
+	-- Always remove any Edit-mode visual preview folder as soon as the live server runs!
+	clearWorkspaceFolder("EditMapPreview")
 	currentMapId = mapDef.id
 	publishMapAttributes(mapDef)
 	-- Clear old map props/details immediately so previous map pieces never linger during CSG build

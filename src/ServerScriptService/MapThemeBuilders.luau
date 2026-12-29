@@ -208,45 +208,231 @@ local function makeSoftSunDisc(folder: Folder, pos: Vector3, radius: number, cor
 	makeEllipse(folder, Vector3.new(radius, radius, 2), pos, coreCol, Enum.Material.SmoothPlastic, 0.22)
 end
 
+local function makeLocalizedWaterZones(folder: Folder, mapDef: any)
+	local d = Config.ISLAND_THICKNESS_Z
+	local waterCol = mapDef.waterColor or Color3.fromRGB(64, 168, 218)
+	local deepCol = mapDef.underwaterColor or Color3.fromRGB(38, 114, 166)
+	for idx, wz in mapDef.waterZones do
+		local w = math.max(1, wz.x1 - wz.x0)
+		local h = math.max(1, wz.topY - wz.bottomY)
+		local cx = (wz.x0 + wz.x1) * 0.5
+		local cy = (wz.topY + wz.bottomY) * 0.5
+		-- Translucent crystal-blue water body flush inside the 2.5D trench (submerged stone steps stay visible!)
+		local body = makeDecor(
+			folder,
+			Vector3.new(w - 0.08, h, d - 0.16),
+			CFrame.new(cx, cy, Config.PLANE_Z),
+			waterCol,
+			Enum.Material.Glass,
+			Enum.PartType.Block,
+			0.44
+		)
+		body.Name = "WaterZoneBody_" .. idx
+		body.Reflectance = 0.18
+		-- Subtle deeper blue tint at the bottom third of the trench
+		makeDecor(
+			folder,
+			Vector3.new(w - 0.12, h * 0.42, d - 0.24),
+			CFrame.new(cx, wz.bottomY + h * 0.21, Config.PLANE_Z),
+			deepCol,
+			Enum.Material.SmoothPlastic,
+			Enum.PartType.Block,
+			0.62
+		)
+	end
+end
+
 -- ==========================================================
 -- BACKDROPS (7 distinct worm-scale diorama backgrounds)
 -- ==========================================================
 function MapThemeBuilders.buildBackdrop(folder: Folder, mapDef: any)
 	local style = mapDef.backdropStyle or "meadow"
-	if mapDef.hasWater ~= false then
+	if mapDef.waterZones and #mapDef.waterZones > 0 then
+		makeLocalizedWaterZones(folder, mapDef)
+	elseif mapDef.hasWater ~= false then
 		makeWaterline(folder, mapDef)
 	end
 
 	if style == "kitchen_feast" then
-		-- Tight Diorama Stage Backdrop (430 x 158 studs at Z = -34):
-		-- Framed tightly around the 300-stud arena (matching the red play-area box!) with zero giant sky/floor slabs.
-		local wallW = 456
-		-- Upper sunlit subway-tile backsplash wall (Y = -2 .. +96)
-		makeDecor(folder, Vector3.new(wallW, 98, 3), CFrame.new(0, 47, -36), Color3.fromRGB(234, 230, 222), Enum.Material.SmoothPlastic)
-		for ty = 8, 86, 12 do
+		-- Full-Room Kitchen Diorama Backdrop (1400 x 620 studs at Z = -36):
+		-- Completely seals the camera frustum across ultrawide screens, max zoom-out, RMB panning, and high rocket arcs
+		-- so ZERO blue skybox ever leaks behind the kitchen (auto-hidden locally while the player is in the outdoor Lobby!).
+		local wallW = 1400
+		-- 1) Upper kitchen plaster wall, ceiling molding & high wall cabinets (Y = 162 .. 360)
+		makeDecor(folder, Vector3.new(wallW, 198, 4), CFrame.new(0, 261, -36.5), Color3.fromRGB(224, 218, 208), Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(wallW, 44, 6), CFrame.new(0, 338, -34.5), Color3.fromRGB(208, 200, 188), Enum.Material.SmoothPlastic)
+		for _, cabX in { -380, -304, -228, 36, 112, 188, 264, 340 } do
+			makeDecor(folder, Vector3.new(72, 96, 10), CFrame.new(cabX, 214, -31.5), Color3.fromRGB(238, 234, 224), Enum.Material.SmoothPlastic)
+			makeDecor(folder, Vector3.new(64, 84, 2), CFrame.new(cabX, 214, -26.2), Color3.fromRGB(226, 220, 210), Enum.Material.SmoothPlastic)
+			makeDecor(folder, Vector3.new(2.2, 12, 2.2), CFrame.new(cabX - 24, 184, -25.0), Color3.fromRGB(168, 142, 96), Enum.Material.Metal)
+		end
+		makeDecor(folder, Vector3.new(wallW, 4, 11), CFrame.new(0, 164, -31.2), Color3.fromRGB(172, 156, 136), Enum.Material.Wood)
+		-- High brushed stainless range hood & chimney centered above the left stove (X = -96)
+		makeDecor(folder, Vector3.new(96, 14, 14), CFrame.new(-96, 170, -29.5), Color3.fromRGB(192, 198, 204), Enum.Material.Metal)
+		makeDecor(folder, Vector3.new(34, 170, 10), CFrame.new(-96, 262, -31.0), Color3.fromRGB(182, 188, 194), Enum.Material.Metal)
+
+		-- 2) Tall sunlit subway-tile backsplash wall (Y = -2 .. +164, full 1400 studs wide — clean behind top HUD!)
+		makeDecor(folder, Vector3.new(wallW, 166, 3), CFrame.new(0, 81, -36), Color3.fromRGB(234, 230, 222), Enum.Material.SmoothPlastic)
+		for ty = 8, 152, 12 do
 			makeDecor(folder, Vector3.new(wallW, 0.75, 1.2), CFrame.new(0, ty, -34.2), Color3.fromRGB(208, 202, 192), Enum.Material.SmoothPlastic)
 		end
-		for tx = -210, 210, 28 do
-			makeDecor(folder, Vector3.new(0.75, 98, 1.2), CFrame.new(tx, 47, -34.2), Color3.fromRGB(210, 204, 194), Enum.Material.SmoothPlastic)
+		for tx = -672, 672, 28 do
+			makeDecor(folder, Vector3.new(0.75, 166, 1.2), CFrame.new(tx, 81, -34.2), Color3.fromRGB(210, 204, 194), Enum.Material.SmoothPlastic)
 		end
-		-- Distant warm wooden countertop ledge (Y = -8 .. -1)
+
+		-- 3) Distant warm wooden countertop ledge (Y = -8 .. -1, full width)
 		makeDecor(folder, Vector3.new(wallW, 7, 10), CFrame.new(0, -4.5, -31), Color3.fromRGB(196, 162, 120), Enum.Material.Wood)
-		-- Lower shadowed kitchen cabinets covering bottom camera view (Y = -76 .. -8)
-		makeDecor(folder, Vector3.new(wallW, 68, 4), CFrame.new(0, -42, -35), Color3.fromRGB(72, 60, 50), Enum.Material.SmoothPlastic)
-		for cx = -150, 150, 75 do
-			makeDecor(folder, Vector3.new(64, 48, 2), CFrame.new(cx, -37, -32.5), Color3.fromRGB(88, 74, 62), Enum.Material.Wood)
-			makeDecor(folder, Vector3.new(2.2, 11, 2), CFrame.new(cx + 23, -23, -31.2), Color3.fromRGB(168, 142, 96), Enum.Material.Metal)
+
+		-- 4) Lower shadowed kitchen cabinets & deep floor wall sealing bottom camera view (Y = -260 .. -8)
+		makeDecor(folder, Vector3.new(wallW, 124, 4), CFrame.new(0, -70, -35), Color3.fromRGB(72, 60, 50), Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(wallW, 128, 5), CFrame.new(0, -196, -36), Color3.fromRGB(48, 38, 32), Enum.Material.SmoothPlastic)
+		for cx = -600, 600, 75 do
+			makeDecor(folder, Vector3.new(64, 82, 2), CFrame.new(cx, -56, -32.5), Color3.fromRGB(88, 74, 62), Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(2.2, 12, 2), CFrame.new(cx + 23, -25, -31.2), Color3.fromRGB(168, 142, 96), Enum.Material.Metal)
 		end
-		-- Distant stove range & knobs framed neatly behind Left side (X = -96)
+
+		-- 5) Distant kitchen fixtures along rear countertop (stove, sink/faucet, flanking canister & pot silhouettes)
 		makeDecor(folder, Vector3.new(78, 12, 8), CFrame.new(-96, 4, -30), Color3.fromRGB(194, 196, 200), Enum.Material.Metal)
 		for _, kx in { -122, -105, -88, -71 } do
 			makeDecor(folder, Vector3.new(4, 6.2, 6.2), CFrame.new(kx, 4, -25.5) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(122, 124, 128), Enum.Material.Metal, Enum.PartType.Cylinder)
 		end
-		-- Distant stainless steel sink & gooseneck faucet framed neatly behind Right side (X = +94)
 		makeDecor(folder, Vector3.new(76, 6, 12), CFrame.new(92, 1.5, -30), Color3.fromRGB(178, 184, 190), Enum.Material.Metal)
 		makeDecor(folder, Vector3.new(7, 38, 7), CFrame.new(106, 21, -31), Color3.fromRGB(196, 202, 208), Enum.Material.Metal)
 		makeDecor(folder, Vector3.new(26, 6.2, 6.2), CFrame.new(94, 38, -31), Color3.fromRGB(196, 202, 208), Enum.Material.Metal)
 		makeDecor(folder, Vector3.new(5.8, 10, 5.8), CFrame.new(82, 33, -31), Color3.fromRGB(184, 190, 196), Enum.Material.Metal)
+		-- Outer counter accents when panning wide left/right
+		makeDecor(folder, Vector3.new(26, 34, 26), CFrame.new(-228, 16, -30) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(204, 196, 182), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(30, 6, 30), CFrame.new(-228, 35, -30) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(156, 120, 84), Enum.Material.Wood, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(44, 28, 12), CFrame.new(232, 13, -30), Color3.fromRGB(178, 140, 98), Enum.Material.Wood)
+		return
+	end
+
+	if style == "mossy_stump_voxel" then
+		-- Post-Rain Voxel Backyard Garden Horizon (1400 studs wide at Z = -54..-88):
+		-- Left boxwood voxel hedge with pink rosebuds + Right wooden plank fence + Sunny lawn & drifting cubic voxel clouds!
+		local spanW = 1400
+		-- Distant sunlit backyard lawn & deep earth band below waterline (seals bottom horizon cleanly)
+		makeDecor(folder, Vector3.new(spanW, 28, 6), CFrame.new(0, -10, -58), Color3.fromRGB(124, 176, 92), Enum.Material.Grass)
+		makeDecor(folder, Vector3.new(spanW, 190, 6), CFrame.new(0, -118, -60), Color3.fromRGB(58, 72, 54), Enum.Material.Slate)
+
+		-- Left-Center Voxel Boxwood Garden Hedge (X = -700 .. -6, Y = 2 .. 25)
+		makeDecor(folder, Vector3.new(694, 24, 8), CFrame.new(-353, 13, -54), Color3.fromRGB(88, 142, 70), Enum.Material.LeafyGrass)
+		for hx = -320, -24, 36 do
+			makeDecor(folder, Vector3.new(22, 6, 9), CFrame.new(hx, 23, -53.5), Color3.fromRGB(102, 158, 80), Enum.Material.LeafyGrass)
+		end
+		-- Tiny voxel rosebush flower clusters tucked along the hedge (matching Concept D!)
+		for _, fx in { -44, -36, -28, -124, -132 } do
+			makeDecor(folder, Vector3.new(3.2, 3.2, 2.5), CFrame.new(fx, 8 + (math.abs(fx) % 7), -49.5), Color3.fromRGB(228, 118, 134), Enum.Material.SmoothPlastic)
+		end
+
+		-- Right-Center Voxel Backyard Wooden Plank Fence (X = -6 .. +700, Y = 2 .. 24)
+		makeDecor(folder, Vector3.new(706, 22, 4), CFrame.new(347, 12, -55), Color3.fromRGB(178, 154, 126), Enum.Material.WoodPlanks)
+		makeDecor(folder, Vector3.new(706, 2.4, 5.2), CFrame.new(347, 18.5, -54.2), Color3.fromRGB(154, 130, 102), Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(706, 2.4, 5.2), CFrame.new(347, 7.5, -54.2), Color3.fromRGB(154, 130, 102), Enum.Material.Wood)
+		for px = -4, 420, 18 do
+			makeDecor(folder, Vector3.new(2.6, 24.5, 5.6), CFrame.new(px, 12.8, -54.0), Color3.fromRGB(146, 122, 96), Enum.Material.Wood)
+		end
+
+		-- Soft distant voxel tree & bush silhouettes behind the fence/hedge (Z = -86)
+		for _, bt in { { -188, 32, 54, 34 }, { -92, 29, 44, 28 }, { 48, 30, 48, 30 }, { 176, 34, 58, 36 }, { 268, 28, 46, 28 } } do
+			makeDecor(folder, Vector3.new(bt[3], bt[4], 10), CFrame.new(bt[1], bt[2], -86), Color3.fromRGB(134, 174, 118), Enum.Material.LeafyGrass)
+			makeDecor(folder, Vector3.new(bt[3] * 0.62, bt[4] * 0.55, 10), CFrame.new(bt[1] + 4, bt[2] + bt[4] * 0.45, -86), Color3.fromRGB(148, 186, 130), Enum.Material.LeafyGrass)
+		end
+
+		-- Crisp stepped cubic white Voxel Clouds drifting with the wind in the open sky!
+		local cloudWhite = Color3.fromRGB(248, 251, 255)
+		local cloudShade = Color3.fromRGB(218, 228, 240)
+		for _, cl in {
+			{ -178, 76, -84, 1.35, 0.75 },
+			{ -64, 58, -96, 0.85, 0.55 },
+			{ 18, 82, -88, 1.15, 0.85 },
+			{ 126, 74, -82, 1.40, 0.70 },
+			{ 232, 60, -94, 0.95, 0.60 },
+		} do
+			local cm = Instance.new("Model")
+			cm.Name = "Cloud"
+			cm:SetAttribute("DriftFactor", cl[5])
+			cm.Parent = folder
+			local s = cl[4]
+			makeDecor(cm, Vector3.new(42 * s, 7.5 * s, 10), CFrame.new(cl[1], cl[2], cl[3]), cloudWhite, Enum.Material.SmoothPlastic)
+			makeDecor(cm, Vector3.new(24 * s, 7.0 * s, 10), CFrame.new(cl[1] - 3 * s, cl[2] + 7.0 * s, cl[3]), cloudWhite, Enum.Material.SmoothPlastic)
+			makeDecor(cm, Vector3.new(42 * s, 2.2 * s, 10.2), CFrame.new(cl[1], cl[2] - 3.2 * s, cl[3]), cloudShade, Enum.Material.SmoothPlastic)
+		end
+		return
+	end
+
+	if style == "bakery_picnic" then
+		-- Full-Frustum Pastel Patisserie Window & Bakery Kitchen Backdrop (1400 x 620 studs at Z = -38..-76):
+		-- Matches Concept C: Open pastel sky window framed by warm sunlit side window walls, cream bakery counter & lower
+		-- cabinet doors (sealing the bottom view completely!), wooden rolling pin, glass pastel-powder jars & stepped pink clouds!
+		local wallW = 1400
+		-- 1) Soft pastel morning sky backdrop canvas behind the wide bakery window (seals high camera angles cleanly!)
+		makeDecor(folder, Vector3.new(wallW, 380, 4), CFrame.new(0, 178, -78), Color3.fromRGB(214, 236, 250), Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(wallW, 96, 4), CFrame.new(0, 34, -76), Color3.fromRGB(238, 244, 248), Enum.Material.SmoothPlastic)
+
+		-- 2) Warm cream bakery countertop & lower wooden cabinet doors (Y = -260 .. +2 across full 1400 studs!)
+		makeDecor(folder, Vector3.new(wallW, 8, 12), CFrame.new(0, -2, -42), Color3.fromRGB(238, 214, 182), Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(wallW, 118, 5), CFrame.new(0, -65, -45), Color3.fromRGB(228, 218, 204), Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(wallW, 136, 6), CFrame.new(0, -192, -46), Color3.fromRGB(194, 180, 164), Enum.Material.SmoothPlastic)
+		for cx = -560, 560, 80 do
+			makeDecor(folder, Vector3.new(68, 86, 2.2), CFrame.new(cx, -58, -42.2), Color3.fromRGB(238, 230, 218), Enum.Material.SmoothPlastic)
+			makeDecor(folder, Vector3.new(2.4, 14, 2.4), CFrame.new(cx + 25, -34, -40.8), Color3.fromRGB(204, 174, 132), Enum.Material.Metal)
+		end
+
+		-- 3) Sunlit Left & Right Bakery Window Walls & Mullions (X <= -152 and X >= +152)
+		local creamWall = Color3.fromRGB(244, 232, 216)
+		local trimWood = Color3.fromRGB(218, 192, 160)
+		local glassSun = Color3.fromRGB(255, 250, 238)
+		makeDecor(folder, Vector3.new(548, 370, 6), CFrame.new(-426, 178, -44), creamWall, Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(548, 370, 6), CFrame.new(426, 178, -44), creamWall, Enum.Material.SmoothPlastic)
+		-- Left & Right sunlit window panes + wooden cross mullions
+		for _, side in { -1, 1 } do
+			local wx = side * 198
+			makeDecor(folder, Vector3.new(72, 92, 2.5), CFrame.new(wx, 52, -40.5), glassSun, Enum.Material.SmoothPlastic, Enum.PartType.Block, 0.08)
+			makeDecor(folder, Vector3.new(78, 5, 4), CFrame.new(wx, 98, -39.8), trimWood, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(78, 5, 4), CFrame.new(wx, 6, -39.8), trimWood, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(4, 92, 4), CFrame.new(wx, 52, -39.8), trimWood, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(72, 4, 4), CFrame.new(wx, 52, -39.8), trimWood, Enum.Material.Wood)
+		end
+
+		-- 4) Patisserie Counter Props behind the Arena (Wooden Rolling Pin, Pastel Sugar Glass Jars & Mixing Bowls!)
+		-- Wooden Rolling Pin (left-center counter X = -44)
+		makeDecor(folder, Vector3.new(44, 11, 11), CFrame.new(-44, 7.5, -40) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(224, 188, 142), Enum.Material.Wood, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(62, 4.2, 4.2), CFrame.new(-44, 7.5, -40) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(198, 158, 112), Enum.Material.Wood, Enum.PartType.Cylinder)
+		-- Left Glass Apothecary Jars filled with Mint & Strawberry Icing Sugar!
+		makeDecor(folder, Vector3.new(46, 30, 30), CFrame.new(-118, 25, -41) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(232, 242, 246), Enum.Material.Glass, Enum.PartType.Cylinder, 0.42)
+		makeDecor(folder, Vector3.new(28, 27, 27), CFrame.new(-118, 16, -41) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(206, 232, 224), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(5, 32, 32), CFrame.new(-118, 50, -41) * CFrame.Angles(0, 0, math.rad(90)), trimWood, Enum.Material.Wood, Enum.PartType.Cylinder)
+
+		makeDecor(folder, Vector3.new(34, 24, 24), CFrame.new(-84, 19, -40) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(232, 242, 246), Enum.Material.Glass, Enum.PartType.Cylinder, 0.42)
+		makeDecor(folder, Vector3.new(20, 21, 21), CFrame.new(-84, 12, -40) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(246, 206, 218), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(4, 25, 25), CFrame.new(-84, 38, -40) * CFrame.Angles(0, 0, math.rad(90)), trimWood, Enum.Material.Wood, Enum.PartType.Cylinder)
+
+		-- Right Glass Vanilla Flour Jar & Pastel Ceramic canisters
+		makeDecor(folder, Vector3.new(48, 30, 30), CFrame.new(114, 26, -41) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(232, 242, 246), Enum.Material.Glass, Enum.PartType.Cylinder, 0.42)
+		makeDecor(folder, Vector3.new(32, 27, 27), CFrame.new(114, 18, -41) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(248, 238, 208), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(5, 32, 32), CFrame.new(114, 52, -41) * CFrame.Angles(0, 0, math.rad(90)), trimWood, Enum.Material.Wood, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(18, 22, 14), CFrame.new(32, 11, -40), Color3.fromRGB(204, 224, 234), Enum.Material.SmoothPlastic)
+
+		-- 5) Stepped Pastel Blush-Pink Clouds drifting gently across the bakery window sky (exact match to Concept C!)
+		local pinkCloud = Color3.fromRGB(252, 234, 238)
+		local pinkShade = Color3.fromRGB(238, 212, 220)
+		for _, cl in {
+			{ -118, 72, -52, 1.35, 0.70 },
+			{ -46, 52, -62, 0.78, 0.50 },
+			{ 48, 50, -62, 0.74, 0.55 },
+			{ 122, 70, -52, 1.35, 0.68 },
+		} do
+			local cm = Instance.new("Model")
+			cm.Name = "Cloud"
+			cm:SetAttribute("DriftFactor", cl[5])
+			cm.Parent = folder
+			local s = cl[4]
+			makeDecor(cm, Vector3.new(46 * s, 6.5 * s, 8), CFrame.new(cl[1], cl[2], cl[3]), pinkCloud, Enum.Material.SmoothPlastic)
+			makeDecor(cm, Vector3.new(30 * s, 6.5 * s, 8), CFrame.new(cl[1], cl[2] + 6.2 * s, cl[3]), pinkCloud, Enum.Material.SmoothPlastic)
+			makeDecor(cm, Vector3.new(16 * s, 6.0 * s, 8), CFrame.new(cl[1] - 2 * s, cl[2] + 12.0 * s, cl[3]), pinkCloud, Enum.Material.SmoothPlastic)
+			makeDecor(cm, Vector3.new(46 * s, 2.0 * s, 8.2), CFrame.new(cl[1], cl[2] - 2.8 * s, cl[3]), pinkShade, Enum.Material.SmoothPlastic)
+		end
 		return
 	end
 
@@ -989,6 +1175,65 @@ function MapThemeBuilders.buildSurfaceDetails(folder: Folder, propsFolder: Folde
 				local onTop = rng:NextNumber() > 0.45
 				local dy = if onTop then 0.12 else -rng:NextNumber(0.4, 2.0)
 				makeDetailPatch(folder, Vector3.new(rng:NextNumber(0.8, 1.9), rng:NextNumber(0.22, 0.45), 0.35), CFrame.new(x, y + dy, depthFront + 0.14) * CFrame.Angles(0, 0, rng:NextNumber(-0.4, 0.4)), chipCols[rng:NextInteger(1, #chipCols)], Enum.Material.Wood)
+			end
+		end
+
+	elseif style == "voxel_garden" then
+		-- Cubic 1:1 voxel grass sprouts, moss cubes & post-rain pebbles across the 300-stud Voxel Garden!
+		local hw = (mapDef.arenaHalfWidth or 150) - 5
+		local voxCols = {
+			Color3.fromRGB(106, 194, 74),
+			Color3.fromRGB(84, 166, 58),
+			Color3.fromRGB(154, 162, 156),
+			Color3.fromRGB(242, 214, 92),
+		}
+		for i = 1, 46 do
+			local x = -hw + (i - 0.5) * ((hw * 2) / 46) + rng:NextNumber(-1.8, 1.8)
+			-- Skip the two open rainwater trenches (-34..-12 and +12..+34)
+			local inWaterGap = (x > -34.5 and x < -11.5) or (x > 11.5 and x < 34.5)
+			if not inWaterGap then
+				local y = findSurfaceY(x, 60)
+				if y and y > -4 then
+					local sz = rng:NextNumber(0.85, 1.35)
+					local col = voxCols[rng:NextInteger(1, #voxCols)]
+					local p = makeDetailPatch(
+						folder,
+						Vector3.new(sz, sz, sz),
+						CFrame.new(x, y + sz * 0.46, rng:NextNumber(-3.4, 3.4)),
+						col,
+						Enum.Material.SmoothPlastic,
+						Enum.PartType.Block
+					)
+					p.TopSurface = Enum.SurfaceType.Smooth
+				end
+			end
+		end
+
+	elseif style == "candy_sprinkles" then
+		-- Colorful pastel sugar sprinkles & cookie crumbs across the 300-stud Bakery Arena!
+		local hw = (mapDef.arenaHalfWidth or 150) - 5
+		local spCols = {
+			Color3.fromRGB(255, 128, 178),
+			Color3.fromRGB(108, 224, 246),
+			Color3.fromRGB(255, 218, 86),
+			Color3.fromRGB(156, 234, 184),
+			Color3.fromRGB(204, 162, 252),
+			Color3.fromRGB(255, 248, 242),
+		}
+		for i = 1, 52 do
+			local x = -hw + (i - 0.5) * ((hw * 2) / 52) + rng:NextNumber(-1.6, 1.6)
+			local y = findSurfaceY(x, 60)
+			if y and y > 2.5 then
+				local col = spCols[rng:NextInteger(1, #spCols)]
+				local p = makeDetailPatch(
+					folder,
+					Vector3.new(1.55, 0.42, 0.52),
+					CFrame.new(x, y + 0.18, rng:NextNumber(-3.4, 3.4)) * CFrame.Angles(0, rng:NextNumber(-1.5, 1.5), 0),
+					col,
+					Enum.Material.SmoothPlastic,
+					Enum.PartType.Block
+				)
+				p.TopSurface = Enum.SurfaceType.Smooth
 			end
 		end
 	end

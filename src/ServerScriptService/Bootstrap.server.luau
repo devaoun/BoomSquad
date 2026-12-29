@@ -538,7 +538,12 @@ do
 
 			if player:GetAttribute("GameState") == "Match" then
 				local pos = hrp.Position
-				if pos.Y <= deathY then
+				local wz = MapRegistry.getWaterZoneAt(curMap, pos.X, pos.Y + 0.6)
+				if wz and pos.Y <= wz.topY - 0.5 then
+					humanoid.Health = 0
+					feedbackFXRemote:FireAllClients("splash", Vector3.new(pos.X, wz.topY, Config.PLANE_Z))
+					continue
+				elseif pos.Y <= deathY then
 					humanoid.Health = 0
 					if hasWater then
 						feedbackFXRemote:FireAllClients("splash", Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z))

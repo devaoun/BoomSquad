@@ -1,6 +1,8 @@
 -- Single source of truth for Boom Squad maps.
 -- Currently holds 6 Style Showcase Maps (Practice Room ONLY — not used in competitive matches).
--- Real Match Maps (~400 studs, distinct worm-scale layouts) will be added one by one.
+-- Real Match Maps (~300 studs, distinct worm-scale layouts) are added one by one.
+
+local Config = require(script.Parent:WaitForChild("Config"))
 
 export type SurfaceOverride = {
 	Material: Enum.Material,
@@ -42,6 +44,13 @@ export type PropPlacement = {
 	foreground: boolean?,
 }
 
+export type WaterZoneSpec = {
+	x0: number,
+	x1: number,
+	topY: number,
+	bottomY: number,
+}
+
 export type MapDef = {
 	id: string,
 	order: number,
@@ -80,13 +89,14 @@ export type MapDef = {
 	backdropStyle: string,
 	isStyleShowcase: boolean?,
 	hasWater: boolean?,
+	waterZones: { WaterZoneSpec }?,
 	arenaHalfWidth: number?,
 	spawnProfiles: { [string]: { xs: { number }, ys: { number }? } }?,
 }
 
 local MapRegistry = {}
 
-MapRegistry.DEFAULT_MAP_ID = "match_kitchen_feast"
+MapRegistry.DEFAULT_MAP_ID = "match_bakery_picnic"
 
 local function makeLighting(opts: {
 	clock: number,
@@ -215,6 +225,111 @@ local MAPS: { MapDef } = {
 		),
 		detailStyle = "crumbs",
 		backdropStyle = "kitchen_feast",
+	},
+
+	-- M2. Mossy Stump & Rain Trench (Concept D · Voxel Cube Craft · 300 studs · Gap Arena · Localized Central Water Trenches)
+	{
+		id = "match_mossy_stump_trench",
+		order = 2,
+		name = "ตอไม้โพรงยักษ์ & ร่องน้ำหินมอส (Mossy Stump & Rain Trench)",
+		shortName = "ตอไม้ร่องน้ำ",
+		themeTag = "Match · 300s",
+		desc = "สวนว็อกเซลหลังฝน 300 studs (มีน้ำเฉพาะร่องคู่ตรงกลาง) · เห็ดแดง/ซุ้มกระถางดินเผา ซ้าย · เสาหินมอสคั่นร่องน้ำกลาง · ป้อมตอไม้โอ๊กกลวง/หอยทากว็อกเซล ขวา",
+		isStyleShowcase = false,
+		hasWater = false,
+		waterZones = {
+			{ x0 = -34, x1 = -12, topY = 0.0, bottomY = -14.5 },
+			{ x0 = 12, x1 = 34, topY = 0.0, bottomY = -14.5 },
+		},
+		arenaHalfWidth = 150,
+		accent = Color3.fromRGB(96, 184, 68),
+		swatchTop = Color3.fromRGB(96, 176, 64),
+		swatchBody = Color3.fromRGB(138, 96, 58),
+		swatchBg = Color3.fromRGB(186, 224, 248),
+		waterColor = Color3.fromRGB(58, 152, 206),
+		waterTransparency = 0.22,
+		waterReflectance = 0.42,
+		foamColor = Color3.fromRGB(228, 246, 255),
+		foamTransparency = 0.18,
+		underwaterColor = Color3.fromRGB(38, 108, 158),
+		lighting = makeLighting({
+			clock = 11.2, brightness = 2.60, softness = 0.22,
+			ambient = Color3.fromRGB(128, 136, 138), outdoor = Color3.fromRGB(182, 192, 196),
+			atmoColor = Color3.fromRGB(196, 228, 252), atmoDecay = Color3.fromRGB(148, 192, 232),
+			density = 0.11, offset = 0.18, haze = 0.16,
+			tint = Color3.fromRGB(254, 252, 248), contrast = 0.09, sat = 0.13,
+		}),
+		topY = flatTop, bottomY = flatBottom, islets = {}, tunnels = {}, props = {},
+		playerSpawnXs = { -132, 136, -80, 84, -46, 46, -114, 0 },
+		playerSpawnYs = { 46, 36, 36, 34, 14, 18, 22, 14 },
+		spawnProfiles = {
+			team_1v1 = { xs = { -80, 84 }, ys = { 36, 34 } },
+			team_2v2 = { xs = { -80, -46, 46, 84 }, ys = { 36, 14, 18, 34 } },
+			team_4v4 = { xs = { -132, -114, -80, -46, 0, 46, 84, 136 }, ys = { 46, 22, 36, 14, 14, 18, 34, 36 } },
+			solo_4 = { xs = { -114, -46, 46, 118 }, ys = { 22, 14, 18, 24 } },
+			solo_8 = { xs = { -132, -114, -80, -46, 0, 46, 84, 136 }, ys = { 46, 22, 36, 14, 14, 18, 34, 36 } },
+		},
+		mineXs = { -114, -52, -4, 42, 84, 118 },
+		mineStarts = { 22, 16, 14, 16, 34, 22 },
+		botSpawns = makeBots(
+			{ "บอทเห็ดบล็อกแดง #1", "บอทซุ้มกระถาง #2", "บอทเสาหินมอส #3", "บอทตอไม้กลวง #4", "บอทหอยทากว็อกเซล #5" },
+			{ -132, -80, 0, 84, 136 },
+			{ 46, 36, 14, 34, 36 }
+		),
+		detailStyle = "voxel_garden",
+		backdropStyle = "mossy_stump_voxel",
+	},
+
+	-- M3. Sweet Bakery & Chocolate Bar Bridge (Concept C · Candy & Bakery · 300 studs · Destructible Bridge + Localized Jam Basin)
+	{
+		id = "match_bakery_picnic",
+		order = 3,
+		name = "เบเกอรี่หวานฉ่ำ & สะพานช็อกโกแลต (Sweet Bakery & Jam Bridge)",
+		shortName = "เบเกอรี่แยม",
+		themeTag = "Match · 300s",
+		desc = "ร้านเบเกอรี่พาสเทล 300 studs · เวเฟอร์โพรงลับ/คัพเค้กเชอร์รี/มาการอง ซ้าย · สะพานช็อกโกแลตบาร์ยิงพังได้ข้ามบ่อแยมเบอร์รี กลาง · เค้กช็อกโกแลต/โดนัทชมพูยิงลอดรูได้/เยลลี่ส้ม/มาร์ชเมลโลว์ ขวา",
+		isStyleShowcase = false,
+		hasWater = false,
+		waterZones = {
+			{ x0 = -34, x1 = 34, topY = -8.5, bottomY = -22.5 },
+		},
+		arenaHalfWidth = 150,
+		accent = Color3.fromRGB(252, 122, 174),
+		swatchTop = Color3.fromRGB(252, 166, 196),
+		swatchBody = Color3.fromRGB(112, 66, 42),
+		swatchBg = Color3.fromRGB(244, 232, 216),
+		waterColor = Color3.fromRGB(204, 24, 96),
+		waterTransparency = 0.24,
+		waterReflectance = 0.44,
+		foamColor = Color3.fromRGB(252, 134, 184),
+		foamTransparency = 0.20,
+		underwaterColor = Color3.fromRGB(128, 12, 58),
+		lighting = makeLighting({
+			clock = 10.8, brightness = 2.62, softness = 0.28,
+			ambient = Color3.fromRGB(146, 136, 138), outdoor = Color3.fromRGB(198, 188, 190),
+			atmoColor = Color3.fromRGB(246, 236, 240), atmoDecay = Color3.fromRGB(224, 202, 212),
+			density = 0.11, offset = 0.18, haze = 0.18,
+			tint = Color3.fromRGB(255, 250, 248), contrast = 0.09, sat = 0.14,
+		}),
+		topY = flatTop, bottomY = flatBottom, islets = {}, tunnels = {}, props = {},
+		playerSpawnXs = { -136, 136, -75, 68, -46, 46, -104, 0 },
+		playerSpawnYs = { 28, 36, 28, 44, 16, 14, 46, 16 },
+		spawnProfiles = {
+			team_1v1 = { xs = { -75, 68 }, ys = { 28, 44 } },
+			team_2v2 = { xs = { -104, -46, 46, 102 }, ys = { 46, 16, 14, 24 } },
+			team_4v4 = { xs = { -136, -104, -75, -46, 46, 68, 102, 136 }, ys = { 28, 46, 28, 16, 14, 44, 24, 36 } },
+			solo_4 = { xs = { -136, -46, 46, 136 }, ys = { 28, 16, 14, 36 } },
+			solo_8 = { xs = { -136, -104, -75, -46, 0, 46, 68, 136 }, ys = { 28, 46, 28, 16, 16, 14, 44, 36 } },
+		},
+		mineXs = { -126, -54, -12, 12, 50, 118 },
+		mineStarts = { 26, 18, 14, 14, 16, 30 },
+		botSpawns = makeBots(
+			{ "บอทเวเฟอร์ซ้าย #1", "บอทยอดคัพเค้ก #2", "บอทสะพานช็อกโกแลต #3", "บอทยอดโดนัทชมพู #4", "บอทมาร์ชเมลโลว์ #5" },
+			{ -136, -104, 0, 68, 136 },
+			{ 28, 46, 16, 44, 36 }
+		),
+		detailStyle = "candy_sprinkles",
+		backdropStyle = "bakery_picnic",
 	},
 
 	-- ==========================================================
@@ -500,6 +615,37 @@ end
 
 function MapRegistry.exists(mapId: string?): boolean
 	return mapId ~= nil and BY_ID[mapId] ~= nil
+end
+
+function MapRegistry.getWaterZoneAt(mapDef: MapDef?, x: number, y: number?): WaterZoneSpec?
+	if not mapDef or not mapDef.waterZones then
+		return nil
+	end
+	for _, z in mapDef.waterZones do
+		if x >= z.x0 and x <= z.x1 then
+			if y == nil or (y <= z.topY and y >= z.bottomY - 2.5) then
+				return z
+			end
+		end
+	end
+	return nil
+end
+
+function MapRegistry.getWaterSurfaceYAt(mapDef: MapDef?, x: number): number?
+	if not mapDef then
+		return Config.WATER_TOP_Y
+	end
+	if mapDef.waterZones then
+		for _, z in mapDef.waterZones do
+			if x >= z.x0 and x <= z.x1 then
+				return z.topY
+			end
+		end
+	end
+	if mapDef.hasWater ~= false then
+		return Config.WATER_TOP_Y
+	end
+	return nil
 end
 
 return MapRegistry

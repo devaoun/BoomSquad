@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local MapRegistry = require(ReplicatedStorage.Shared.MapRegistry)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local TerrainService = require(script.Parent.TerrainService)
 local WeaponService = require(script.Parent.WeaponService)
@@ -490,7 +491,14 @@ function MapHazardService.init(fbRemote: RemoteEvent)
 				continue
 			end
 			local bPos = b.hrp.Position
-			if bPos.Y <= deathY then
+			local bwz = MapRegistry.getWaterZoneAt(curMap, bPos.X, bPos.Y + 0.6)
+			if bwz and bPos.Y <= bwz.topY - 0.5 then
+				b.hum.Health = 0
+				if feedbackFXRemote then
+					feedbackFXRemote:FireAllClients("splash", Vector3.new(bPos.X, bwz.topY, Config.PLANE_Z))
+				end
+				continue
+			elseif bPos.Y <= deathY then
 				b.hum.Health = 0
 				if hasWater and feedbackFXRemote then
 					feedbackFXRemote:FireAllClients("splash", Vector3.new(bPos.X, Config.WATER_TOP_Y, Config.PLANE_Z))
@@ -525,7 +533,16 @@ function MapHazardService.init(fbRemote: RemoteEvent)
 					entry.settledCarveVer = -1
 					entry.vy -= 56 * dt
 					local nextY = pos.Y + entry.vy * dt
-					if nextY <= deathY then
+					local mwz = MapRegistry.getWaterZoneAt(curMap, pos.X, nextY)
+					if mwz and nextY <= mwz.topY - 0.3 then
+						entry.detonated = true
+						entry.model:Destroy()
+						table.remove(mines, i)
+						if feedbackFXRemote then
+							feedbackFXRemote:FireAllClients("splash", Vector3.new(pos.X, mwz.topY, Config.PLANE_Z))
+						end
+						continue
+					elseif nextY <= deathY then
 						entry.detonated = true
 						entry.model:Destroy()
 						table.remove(mines, i)

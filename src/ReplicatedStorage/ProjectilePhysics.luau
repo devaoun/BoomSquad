@@ -369,6 +369,8 @@ function ProjectilePhysics.resolveBounce(
 end
 
 -- Exact shared muzzle spawn check (identical filter semantics for both server & client!)
+-- Guards against prone belly-crawl origins starting slightly embedded inside a slope/step,
+-- which would otherwise make Roblox Spherecast ignore that block and tunnel through it.
 function ProjectilePhysics.resolveSpawnPos(
 	origin: Vector3,
 	dir2D: Vector2,
@@ -377,14 +379,39 @@ function ProjectilePhysics.resolveSpawnPos(
 	rayParams: RaycastParams
 ): (Vector3, RaycastResult?)
 	local d = Vector3.new(dir2D.X, dir2D.Y, 0)
-	local hit = workspace:Spherecast(origin, math.max(0.35, radius * 0.85), d * dist, rayParams)
+	local rCast = math.max(0.35, radius * 0.85)
+	local effOrigin = origin
+
+	-- Vertical guard from worm's elevated core down to muzzle origin: if origin is buried inside a block/slope,
+	-- lift effOrigin right above that surface before casting outward!
+	local guardStart = origin + Vector3.new(0, 1.45, 0)
+	local guardHit = workspace:Raycast(guardStart, Vector3.new(0, -(1.45 + rCast * 0.5), 0), rayParams)
+	if guardHit and guardHit.Position.Y >= origin.Y - rCast * 0.45 then
+		if dir2D.Y < -0.15 then
+			-- Aiming directly downward into the block our chest is resting on -> immediate point-blank hit!
+			local gn = Vector3.new(guardHit.Normal.X, guardHit.Normal.Y, 0)
+			local gnUnit = if gn.Magnitude > 0.01 then gn.Unit else Vector3.new(0, 1, 0)
+			local safePos = Vector3.new(guardHit.Position.X, guardHit.Position.Y, Config.PLANE_Z) + gnUnit * (radius + 0.16)
+			return safePos, guardHit
+		end
+		effOrigin = Vector3.new(origin.X, guardHit.Position.Y + rCast + 0.08, Config.PLANE_Z)
+	end
+
+	local sphereHit = workspace:Spherecast(effOrigin, rCast, d * dist, rayParams)
+	-- Companion 0-radius center Raycast catches walls within [0.01 .. rCast] studs of effOrigin
+	-- where Roblox's Spherecast would otherwise start overlapping the wall and ignore it!
+	local rayHit = workspace:Raycast(effOrigin, d * dist, rayParams)
+	local hit: RaycastResult? = sphereHit
+	if rayHit and (not sphereHit or rayHit.Distance < sphereHit.Distance) then
+		hit = rayHit
+	end
 	if hit then
 		local n = Vector3.new(hit.Normal.X, hit.Normal.Y, 0)
 		local nUnit = if n.Magnitude > 0.01 then n.Unit else -d.Unit
 		local safePos = Vector3.new(hit.Position.X, hit.Position.Y, Config.PLANE_Z) + nUnit * (radius + 0.16)
 		return safePos, hit
 	end
-	return origin + d * dist, nil
+	return effOrigin + d * dist, nil
 end
 
 -- Shared TwinRocket launch offsets & directions (index 1 => side -1, index 2 => side +1)

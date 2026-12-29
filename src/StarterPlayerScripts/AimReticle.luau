@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local MapRegistry = require(Shared:WaitForChild("MapRegistry"))
 local ProjectilePhysics = require(Shared:WaitForChild("ProjectilePhysics"))
 local UltimateTargeting = require(Shared:WaitForChild("UltimateTargeting"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -681,21 +682,22 @@ function AimReticle.create(fxFolder: Folder)
 			pos = pos + step
 			arcDist += stepLen
 
-			local mapHasWater = ReplicatedStorage:GetAttribute("CurrentMapHasWater") ~= false
-			if mapHasWater and pos.Y <= Config.WATER_TOP_Y and prevPos.Y > Config.WATER_TOP_Y then
-				local frac = (prevPos.Y - Config.WATER_TOP_Y) / math.max(0.001, prevPos.Y - pos.Y)
+			local activeMapDef = MapRegistry.get(ReplicatedStorage:GetAttribute("CurrentMapId"))
+			local waterY = MapRegistry.getWaterSurfaceYAt(activeMapDef, pos.X)
+			if waterY ~= nil and pos.Y <= waterY and prevPos.Y > waterY then
+				local frac = (prevPos.Y - waterY) / math.max(0.001, prevPos.Y - pos.Y)
 				local wx = prevPos.X + (pos.X - prevPos.X) * frac
-				local wp = Vector3.new(wx, Config.WATER_TOP_Y, Config.PLANE_Z)
+				local wp = Vector3.new(wx, waterY, Config.PLANE_Z)
 				arcDist += Vector2.new(wp.X - prevPos.X, wp.Y - prevPos.Y).Magnitude - stepLen
 				table.insert(xs, wx)
-				table.insert(ys, Config.WATER_TOP_Y)
+				table.insert(ys, waterY)
 				table.insert(angs, math.atan2(vel.Y, vel.X))
 				table.insert(dists, arcDist)
 				pos = wp
 				impactPos = wp
 				impactIsWater = true
 				break
-			elseif not mapHasWater and pos.Y <= -48 then
+			elseif waterY == nil and pos.Y <= -48 then
 				break
 			end
 
