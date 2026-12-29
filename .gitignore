@@ -22,5 +22,7 @@ places/*.rbxlx
 # Optional local env files
 # .env
 
-# Blender backup files
+# Blender backup & unused local map prototype exports
 *.blend1
+__pycache__/
+assets/maps/

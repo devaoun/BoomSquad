@@ -151,7 +151,7 @@ end
 -- Base cinematic explosion layers. The caller still owns the bright core sphere,
 -- the shockwave ring, skin-specific shape bursts and damage popups.
 function CinematicVFX:explosion(pos: Vector3, radius: number, expDef: any, dense: boolean?)
-	local scale = math.clamp(radius / 10, 0.65, 2.4)
+	local scale = math.clamp(radius / 9.5, 0.42, 2.0)
 	local motion = if GuiService.ReducedMotionEnabled then 0.35 elseif dense then 0.55 else 1
 	local core = expDef.Core or Color3.fromRGB(255, 244, 200)
 	local mid = expDef.Mid or Color3.fromRGB(255, 120, 32)

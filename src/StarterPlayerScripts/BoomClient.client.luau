@@ -9,6 +9,7 @@ local GuiService = game:GetService("GuiService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+local LegoMapBuilders = require(Shared:WaitForChild("LegoMapBuilders"))
 local WeaponModels = require(Shared:WaitForChild("WeaponModels"))
 local LobbyConfig = require(Shared:WaitForChild("LobbyConfig"))
 local FinisherEffects = require(Shared:WaitForChild("FinisherEffects"))
@@ -426,28 +427,46 @@ local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: a
 		zoomPunch = math.max(zoomPunch, 7.5)
 	end
 
-	-- 1) Flash core (subtle when ReducedMotionEnabled)
+	-- 1) Exact 1:1 circular fireball core matching carved crater diameter (2 * radius)!
 	if not GuiService.ReducedMotionEnabled then
-		local core = makeFXPart(fxFolder, Vector3.new(2, 2, 2), coreCol, Enum.Material.Neon, Enum.PartType.Ball, 0)
-		core.Position = pos + Vector3.new(0, 0, 1.6)
-		TweenService:Create(core, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Size = Vector3.new(radius * 2.2, radius * 2.2, radius * 1.4),
+		local diam = radius * 2.0
+		local core = makeFXPart(fxFolder, Vector3.new(diam * 0.45, diam * 0.45, diam * 0.45), coreCol, Enum.Material.Neon, Enum.PartType.Ball, 0.04)
+		core.Position = pos + Vector3.new(0, 0, Config.ISLAND_THICKNESS_Z * 0.5 + 0.3)
+		TweenService:Create(core, TweenInfo.new(0.09, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Size = Vector3.new(diam, diam, diam * 0.85),
 			Color = midCol,
-			Transparency = 1,
+			Transparency = 0.08,
 		}):Play()
-		task.delay(0.32, function()
+		task.delay(0.11, function()
+			if core.Parent then
+				TweenService:Create(core, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+					Size = Vector3.new(diam * 0.92, diam * 0.92, diam * 0.72),
+					Transparency = 1,
+				}):Play()
+			end
+		end)
+		task.delay(0.33, function()
 			core:Destroy()
 		end)
 	end
 
-	-- 2) Crisp expanding shockwave ring
-	local ring = makeFXPart(fxFolder, Vector3.new(0.55, 2, 2), ringCol, Enum.Material.Neon, Enum.PartType.Cylinder, 0.08)
-	ring.CFrame = CFrame.new(pos + Vector3.new(0, 0, 2.2)) * CFrame.Angles(0, math.rad(90), 0)
-	TweenService:Create(ring, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.2, radius * 3.3, radius * 3.3),
-		Transparency = 1,
+	-- 2) Crisp circular crater-rim ring snapping straight to exact crater diameter (2 * radius), then gentle shockwave fade
+	local craterDiam = radius * 2.0
+	local ring = makeFXPart(fxFolder, Vector3.new(0.55, craterDiam * 0.6, craterDiam * 0.6), ringCol, Enum.Material.Neon, Enum.PartType.Cylinder, 0.04)
+	ring.CFrame = CFrame.new(pos + Vector3.new(0, 0, Config.ISLAND_THICKNESS_Z * 0.5 + 0.55)) * CFrame.Angles(0, math.rad(90), 0)
+	TweenService:Create(ring, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.45, craterDiam, craterDiam),
+		Transparency = 0.06,
 	}):Play()
-	task.delay(0.46, function()
+	task.delay(0.13, function()
+		if ring.Parent then
+			TweenService:Create(ring, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Size = Vector3.new(0.18, craterDiam * 1.25, craterDiam * 1.25),
+				Transparency = 1,
+			}):Play()
+		end
+	end)
+	task.delay(0.40, function()
 		ring:Destroy()
 	end)
 
@@ -1063,22 +1082,24 @@ local actionRow = Instance.new("Frame")
 actionRow.Name = "ActionRow"
 actionRow.AnchorPoint = Vector2.new(1, 0)
 actionRow.Position = UDim2.fromScale(1, 0)
-actionRow.Size = UDim2.fromOffset(368, 44)
+actionRow.Size = UDim2.fromOffset(370, 44)
 actionRow.BackgroundTransparency = 1
 actionRow.Parent = topBar
 
 local actionList = Instance.new("UIListLayout")
 actionList.FillDirection = Enum.FillDirection.Horizontal
 actionList.HorizontalAlignment = Enum.HorizontalAlignment.Right
-actionList.Padding = UDim.new(0, 8)
+actionList.SortOrder = Enum.SortOrder.LayoutOrder
+actionList.Padding = UDim.new(0, 6)
 actionList.Parent = actionRow
 
 local lobbyBackBtn = Instance.new("TextButton")
 lobbyBackBtn.Name = "BackToLobbyBtn"
-lobbyBackBtn.Size = UDim2.fromOffset(92, 42)
+lobbyBackBtn.LayoutOrder = 2
+lobbyBackBtn.Size = UDim2.fromOffset(76, 40)
 lobbyBackBtn.BackgroundColor3 = Color3.fromRGB(36, 128, 224)
 lobbyBackBtn.Font = UITheme.Fonts.Body
-lobbyBackBtn.TextSize = 17
+lobbyBackBtn.TextSize = 16
 lobbyBackBtn.TextColor3 = UITheme.Colors.TextPrimary
 lobbyBackBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
 lobbyBackBtn.TextStrokeTransparency = 0.72
@@ -1092,10 +1113,11 @@ end)
 
 local motionBtn = Instance.new("TextButton")
 motionBtn.Name = "MotionToggle"
-motionBtn.Size = UDim2.fromOffset(106, 42)
+motionBtn.LayoutOrder = 3
+motionBtn.Size = UDim2.fromOffset(82, 40)
 motionBtn.BackgroundColor3 = UITheme.Colors.SurfaceElevated
 motionBtn.Font = UITheme.Fonts.Body
-motionBtn.TextSize = 17
+motionBtn.TextSize = 15
 motionBtn.TextColor3 = UITheme.Colors.TextPrimary
 motionBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
 motionBtn.TextStrokeTransparency = 0.72
@@ -1125,20 +1147,359 @@ refreshMotionBtn()
 
 local resetBtn = Instance.new("TextButton")
 resetBtn.Name = "ResetBtn"
-resetBtn.Size = UDim2.fromOffset(146, 42)
+resetBtn.LayoutOrder = 4
+resetBtn.Size = UDim2.fromOffset(102, 40)
 resetBtn.BackgroundColor3 = UITheme.Colors.Danger
 resetBtn.Font = UITheme.Fonts.Body
-resetBtn.TextSize = 18
+resetBtn.TextSize = 15
 resetBtn.TextColor3 = UITheme.Colors.TextPrimary
 resetBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
 resetBtn.TextStrokeTransparency = 0.72
-resetBtn.Text = "รีเซ็ตเกาะ + ลม"
+resetBtn.Text = "รีเซ็ตเกาะ"
 resetBtn.AutoButtonColor = true
 resetBtn.Parent = actionRow
 UITheme.addCorner(resetBtn, UITheme.Radii.Small)
 resetBtn.Activated:Connect(function()
 	resetRemote:FireServer()
 end)
+
+-- Map Selector UI (wrapped in do...end to stay well under Luau's 200-local limit)
+do
+	local MapRegistry = require(Shared:WaitForChild("MapRegistry"))
+	local setMapRemote = remotes:WaitForChild(Config.REMOTE_SET_MAP) :: RemoteEvent
+
+	local function refreshTitleBadge()
+		local mName = ReplicatedStorage:GetAttribute("CurrentMapName")
+		local label = if typeof(mName) == "string" and mName ~= "" then mName else (Config.MAP_LABEL or "ห้องซ้อม")
+		titleText.Text = Config.GAME_TITLE .. " · " .. label
+	end
+	ReplicatedStorage:GetAttributeChangedSignal("CurrentMapName"):Connect(refreshTitleBadge)
+	refreshTitleBadge()
+
+	local mapBtn = Instance.new("TextButton")
+	mapBtn.Name = "MapSelectBtn"
+	mapBtn.LayoutOrder = 1
+	mapBtn.Size = UDim2.fromOffset(82, 40)
+	mapBtn.BackgroundColor3 = Color3.fromRGB(68, 128, 76)
+	mapBtn.Font = UITheme.Fonts.Body
+	mapBtn.TextSize = 15
+	mapBtn.TextColor3 = UITheme.Colors.TextPrimary
+	mapBtn.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
+	mapBtn.TextStrokeTransparency = 0.72
+	mapBtn.Text = "เลือกแมพ"
+	mapBtn.AutoButtonColor = true
+	mapBtn.Parent = actionRow
+	UITheme.addCorner(mapBtn, UITheme.Radii.Small)
+	UITheme.addStroke(mapBtn, Color3.fromRGB(168, 212, 148), 1.4, 0.35)
+
+	local overlay = Instance.new("TextButton")
+	overlay.Name = "MapPickerOverlay"
+	overlay.Size = UDim2.fromScale(1, 1)
+	overlay.BackgroundColor3 = Color3.fromRGB(8, 12, 14)
+	overlay.BackgroundTransparency = 0.42
+	overlay.Text = ""
+	overlay.AutoButtonColor = false
+	overlay.Visible = false
+	overlay.ZIndex = 60
+	overlay.Parent = hudRoot
+
+	local panel = Instance.new("Frame")
+	panel.Name = "MapPickerPanel"
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.Position = UDim2.fromScale(0.5, 0.5)
+	panel.Size = UDim2.new(0.94, 0, 0.84, 0)
+	panel.BackgroundColor3 = UITheme.Colors.Surface
+	panel.BackgroundTransparency = 0.04
+	panel.ZIndex = 61
+	panel.Parent = overlay
+	UITheme.addCorner(panel, UITheme.Radii.Large)
+	UITheme.addStroke(panel, UITheme.Colors.StrokeGold, 1.8, 0.35)
+
+	local panelConstraint = Instance.new("UISizeConstraint")
+	panelConstraint.MaxSize = Vector2.new(880, 580)
+	panelConstraint.MinSize = Vector2.new(300, 320)
+	panelConstraint.Parent = panel
+
+	local header = Instance.new("Frame")
+	header.Name = "Header"
+	header.Size = UDim2.new(1, -28, 0, 82)
+	header.Position = UDim2.fromOffset(14, 10)
+	header.BackgroundTransparency = 1
+	header.ZIndex = 62
+	header.Parent = panel
+
+	local allMaps = MapRegistry.getAll()
+	local styleCount, legoCount = 0, 0
+	for _, m in allMaps do
+		if m.mapGroup == "style" then styleCount += 1 else legoCount += 1 end
+	end
+
+	local heading = Instance.new("TextLabel")
+	heading.Size = UDim2.new(1, -90, 0, 38)
+	heading.BackgroundTransparency = 1
+	heading.Font = UITheme.Fonts.Display
+	heading.TextSize = 21
+	heading.TextXAlignment = Enum.TextXAlignment.Left
+	heading.TextColor3 = UITheme.Colors.AccentGold
+	heading.Text = string.format("เลือกสนามรบ & รูปแบบศิลปะ (%d ด่าน)", #allMaps)
+	heading.ZIndex = 62
+	heading.Parent = header
+
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.Name = "CloseMapPicker"
+	closeBtn.AnchorPoint = Vector2.new(1, 0)
+	closeBtn.Position = UDim2.new(1, 0, 0, 2)
+	closeBtn.Size = UDim2.fromOffset(78, 36)
+	closeBtn.BackgroundColor3 = UITheme.Colors.SurfaceElevated
+	closeBtn.Font = UITheme.Fonts.Body
+	closeBtn.TextSize = 16
+	closeBtn.TextColor3 = UITheme.Colors.TextPrimary
+	closeBtn.Text = "ปิด"
+	closeBtn.ZIndex = 62
+	closeBtn.Parent = header
+	UITheme.addCorner(closeBtn, UITheme.Radii.Small)
+
+	-- Quick Category Filter Tabs: All (20) | 10 New Styles | 10 Lego Maps
+	local filterBar = Instance.new("Frame")
+	filterBar.Name = "MapFilterBar"
+	filterBar.Position = UDim2.fromOffset(0, 44)
+	filterBar.Size = UDim2.new(1, 0, 0, 34)
+	filterBar.BackgroundTransparency = 1
+	filterBar.ZIndex = 62
+	filterBar.Parent = header
+
+	local filterLayout = Instance.new("UIListLayout")
+	filterLayout.FillDirection = Enum.FillDirection.Horizontal
+	filterLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	filterLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	filterLayout.Padding = UDim.new(0, 8)
+	filterLayout.Parent = filterBar
+
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Name = "MapGrid"
+	scroll.Position = UDim2.fromOffset(14, 96)
+	scroll.Size = UDim2.new(1, -28, 1, -110)
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.ScrollBarThickness = 6
+	scroll.CanvasSize = UDim2.fromOffset(0, 0)
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.ZIndex = 62
+	scroll.Parent = panel
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 4)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.PaddingLeft = UDim.new(0, 4)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.Parent = scroll
+
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize = UDim2.fromOffset(264, 174)
+	grid.CellPadding = UDim2.fromOffset(10, 10)
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = scroll
+
+	local cardStrokes: { [string]: UIStroke } = {}
+	local cardTags: { [string]: TextLabel } = {}
+	local cardFrames: { [string]: { card: TextButton, group: string } } = {}
+	local previewSlots: { { vp: ViewportFrame, def: any } } = {}
+	local previewsBuilt = false
+	local activeFilter = "all"
+	local filterBtns: { [string]: TextButton } = {}
+
+	local function applyMapFilter(mode: string)
+		activeFilter = mode
+		scroll.CanvasPosition = Vector2.zero
+		for key, fb in filterBtns do
+			local sel = (key == mode)
+			fb.BackgroundColor3 = if sel then UITheme.Colors.AccentGold else UITheme.Colors.SurfaceElevated
+			fb.TextColor3 = if sel then Color3.fromRGB(20, 18, 14) else UITheme.Colors.TextPrimary
+		end
+		for _, entry in cardFrames do
+			entry.card.Visible = (mode == "all") or (entry.group == mode)
+		end
+	end
+
+	local filterSpecs = {
+		{ key = "all", label = string.format("ทั้งหมด (%d)", #allMaps), w = 124 },
+		{ key = "style", label = string.format("10 สไตล์ใหม่ (%d)", styleCount), w = 156 },
+		{ key = "lego", label = string.format("สไตล์ Lego (%d)", legoCount), w = 144 },
+	}
+	for idx, fs in filterSpecs do
+		local fb = Instance.new("TextButton")
+		fb.Name = "Filter_" .. fs.key
+		fb.LayoutOrder = idx
+		fb.Size = UDim2.fromOffset(fs.w, 30)
+		fb.BackgroundColor3 = if fs.key == "all" then UITheme.Colors.AccentGold else UITheme.Colors.SurfaceElevated
+		fb.Font = UITheme.Fonts.Display
+		fb.TextSize = 14
+		fb.TextColor3 = if fs.key == "all" then Color3.fromRGB(20, 18, 14) else UITheme.Colors.TextPrimary
+		fb.Text = fs.label
+		fb.AutoButtonColor = true
+		fb.ZIndex = 63
+		fb.Parent = filterBar
+		UITheme.addCorner(fb, UITheme.Radii.Pill)
+		UITheme.addStroke(fb, UITheme.Colors.StrokeGold, 1.2, 0.45)
+		filterBtns[fs.key] = fb
+		fb.Activated:Connect(function()
+			applyMapFilter(fs.key)
+		end)
+	end
+
+	local function ensurePreviewsBuilt()
+		if previewsBuilt then
+			return
+		end
+		previewsBuilt = true
+		for _, slot in previewSlots do
+			LegoMapBuilders.populateViewport(slot.vp, slot.def)
+		end
+	end
+
+	local function refreshMapSelection()
+		local activeId = ReplicatedStorage:GetAttribute("CurrentMapId")
+		for id, stroke in cardStrokes do
+			local selected = (id == activeId)
+			stroke.Color = if selected then UITheme.Colors.AccentGold else UITheme.Colors.Stroke
+			stroke.Thickness = if selected then 2.8 else 1.2
+			stroke.Transparency = if selected then 0.0 else 0.55
+			local badge = cardTags[id]
+			if badge then
+				badge.Text = if selected then "กำลังเล่น" else badge:GetAttribute("DefaultTag")
+				badge.TextColor3 = if selected then UITheme.Colors.AccentGold else UITheme.Colors.TextMuted
+			end
+		end
+	end
+
+	local function setPickerOpen(open: boolean)
+		overlay.Visible = open
+		if open then
+			ensurePreviewsBuilt()
+			refreshMapSelection()
+		end
+	end
+
+	local function updateGridCols()
+		local w = scroll.AbsoluteSize.X - 14
+		local cols = if w < 460 then 1 elseif w < 720 then 2 else 3
+		local cellW = math.floor((math.max(240, w) - (cols - 1) * 10) / cols)
+		grid.CellSize = UDim2.fromOffset(cellW, 174)
+	end
+	scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateGridCols)
+
+	for _, def in allMaps do
+		local card = Instance.new("TextButton")
+		card.Name = "MapCard_" .. def.id
+		card.LayoutOrder = def.order
+		card.BackgroundColor3 = UITheme.Colors.SurfaceElevated
+		card.AutoButtonColor = true
+		card.Text = ""
+		card.ZIndex = 63
+		card.Parent = scroll
+		UITheme.addCorner(card, UITheme.Radii.Medium)
+		local st = UITheme.addStroke(card, UITheme.Colors.Stroke, 1.2, 0.55)
+		cardStrokes[def.id] = st
+		cardFrames[def.id] = { card = card, group = def.mapGroup or "lego" }
+
+		-- Live 3D preview of the ACTUAL built Lego worm-scale map!
+		local previewVp = Instance.new("ViewportFrame")
+		previewVp.Name = "MapPreviewViewport"
+		previewVp.Position = UDim2.fromOffset(8, 8)
+		previewVp.Size = UDim2.new(1, -16, 0, 92)
+		previewVp.BackgroundColor3 = def.swatchBg
+		previewVp.BorderSizePixel = 0
+		previewVp.ClipsDescendants = true
+		previewVp.ZIndex = 64
+		previewVp.Parent = card
+		UITheme.addCorner(previewVp, UITheme.Radii.Small)
+		UITheme.addStroke(previewVp, def.accent, 1.0, 0.55)
+		table.insert(previewSlots, { vp = previewVp, def = def })
+
+		local numBadge = Instance.new("TextLabel")
+		numBadge.Position = UDim2.fromOffset(14, 14)
+		numBadge.Size = UDim2.fromOffset(32, 20)
+		numBadge.BackgroundColor3 = Color3.fromRGB(14, 18, 24)
+		numBadge.BackgroundTransparency = 0.20
+		numBadge.Font = UITheme.Fonts.Display
+		numBadge.TextSize = 12
+		numBadge.TextColor3 = UITheme.Colors.AccentGold
+		numBadge.Text = string.format("#%d", def.order)
+		numBadge.ZIndex = 66
+		numBadge.Parent = card
+		UITheme.addCorner(numBadge, UITheme.Radii.Small)
+
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Position = UDim2.fromOffset(10, 104)
+		nameLbl.Size = UDim2.new(1, -106, 0, 22)
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Font = UITheme.Fonts.Display
+		nameLbl.TextSize = 15
+		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nameLbl.TextColor3 = UITheme.Colors.TextPrimary
+		nameLbl.Text = def.name
+		nameLbl.ZIndex = 64
+		nameLbl.Parent = card
+
+		local tagLbl = Instance.new("TextLabel")
+		tagLbl.AnchorPoint = Vector2.new(1, 0)
+		tagLbl.Position = UDim2.new(1, -10, 0, 106)
+		tagLbl.Size = UDim2.fromOffset(92, 18)
+		tagLbl.BackgroundTransparency = 1
+		tagLbl.Font = UITheme.Fonts.Body
+		tagLbl.TextSize = 12
+		tagLbl.TextXAlignment = Enum.TextXAlignment.Right
+		tagLbl.TextColor3 = UITheme.Colors.TextMuted
+		tagLbl.Text = def.themeTag
+		tagLbl:SetAttribute("DefaultTag", def.themeTag)
+		tagLbl.ZIndex = 64
+		tagLbl.Parent = card
+		cardTags[def.id] = tagLbl
+
+		local descLbl = Instance.new("TextLabel")
+		descLbl.Position = UDim2.fromOffset(10, 128)
+		descLbl.Size = UDim2.new(1, -20, 0, 38)
+		descLbl.BackgroundTransparency = 1
+		descLbl.Font = UITheme.Fonts.Body
+		descLbl.TextSize = 13
+		descLbl.TextWrapped = true
+		descLbl.TextXAlignment = Enum.TextXAlignment.Left
+		descLbl.TextYAlignment = Enum.TextYAlignment.Top
+		descLbl.TextColor3 = UITheme.Colors.TextMuted
+		descLbl.Text = def.desc
+		descLbl.ZIndex = 64
+		descLbl.Parent = card
+
+		card.Activated:Connect(function()
+			setMapRemote:FireServer(def.id)
+			setPickerOpen(false)
+		end)
+	end
+
+	mapBtn.Activated:Connect(function()
+		setPickerOpen(not overlay.Visible)
+		updateGridCols()
+	end)
+	closeBtn.Activated:Connect(function()
+		setPickerOpen(false)
+	end)
+	overlay.Activated:Connect(function()
+		setPickerOpen(false)
+	end)
+	UserInputService.InputBegan:Connect(function(input, gp)
+		if not gp and overlay.Visible and input.KeyCode == Enum.KeyCode.Escape then
+			setPickerOpen(false)
+		end
+	end)
+	ReplicatedStorage:GetAttributeChangedSignal("CurrentMapId"):Connect(refreshMapSelection)
+	player:GetAttributeChangedSignal("GameState"):Connect(function()
+		if not isInMatch() then
+			setPickerOpen(false)
+		end
+	end)
+	refreshMapSelection()
+end
 
 -- Bottom Dock: Weapon Bar + Charge Gauge + Contextual Hint
 local bottomDock = Instance.new("Frame")

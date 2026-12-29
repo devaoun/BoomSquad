@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local LobbyConfig = require(Shared:WaitForChild("LobbyConfig"))
 local MossySurfaceStyle = require(Shared:WaitForChild("MossySurfaceStyle"))
+local MapRegistry = require(Shared:WaitForChild("MapRegistry"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WeaponModels = require(Shared:WaitForChild("WeaponModels"))
 local SkinShowcaseModal = require(script.Parent:WaitForChild("SkinShowcaseModal"))
@@ -2780,7 +2781,9 @@ local function applyLightingMood(inLobby: boolean)
 		sunRays.Intensity = 0.14
 		sunRays.Spread = 0.55
 	else
-		local preset = MossySurfaceStyle.Lighting
+		local activeMapId = ReplicatedStorage:GetAttribute("CurrentMapId")
+		local activeMap = MapRegistry.get(if typeof(activeMapId) == "string" then activeMapId else nil)
+		local preset = (activeMap and activeMap.lighting) or MossySurfaceStyle.Lighting
 		Lighting.ClockTime = preset.ClockTime
 		Lighting.GeographicLatitude = preset.GeographicLatitude
 		Lighting.Brightness = preset.Brightness
@@ -2827,6 +2830,11 @@ end
 root:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyResponsive)
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyResponsive)
 player:GetAttributeChangedSignal("GameState"):Connect(applyGameState)
+ReplicatedStorage:GetAttributeChangedSignal("CurrentMapId"):Connect(function()
+	if player:GetAttribute("GameState") == "Match" then
+		applyLightingMood(false)
+	end
+end)
 player:GetAttributeChangedSignal("QueuedMode"):Connect(function()
 	refreshQueueHUD()
 	if activeModal == "Play" then

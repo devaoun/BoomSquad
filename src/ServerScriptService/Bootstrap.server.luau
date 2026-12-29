@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local LobbyConfig = require(ReplicatedStorage.Shared.LobbyConfig)
+local MapRegistry = require(ReplicatedStorage.Shared.MapRegistry)
 local TerrainService = require(script.Parent.TerrainService)
 local WeaponService = require(script.Parent.WeaponService)
 local MapHazardService = require(script.Parent.MapHazardService)
@@ -33,6 +34,7 @@ local fireRemote = ensureRemote(Config.REMOTE_FIRE)
 local selectWeaponRemote = ensureRemote(Config.REMOTE_SELECT_WEAPON)
 local resetRemote = ensureRemote(Config.REMOTE_RESET)
 local setWindRemote = ensureRemote(Config.REMOTE_SET_WIND)
+local setMapRemote = ensureRemote(Config.REMOTE_SET_MAP)
 local explosionFXRemote = ensureRemote(Config.REMOTE_EXPLOSION_FX)
 local feedbackFXRemote = ensureRemote(Config.REMOTE_FEEDBACK_FX)
 local rocketStateRemote = ensureRemote(Config.REMOTE_ROCKET_STATE)
@@ -90,13 +92,17 @@ spawnRayParams.FilterType = Enum.RaycastFilterType.Include
 spawnRayParams.FilterDescendantsInstances = { TerrainService.getIslandFolder() }
 spawnRayParams.IgnoreWater = true
 
-local spawnXs = { -44, 44, -84, 84, 14 }
 local nextSpawnIndex = 1
 
 local function getSpawnPosition(): Vector3
-	local x = spawnXs[nextSpawnIndex]
-	nextSpawnIndex = (nextSpawnIndex % #spawnXs) + 1
-	local hit = workspace:Raycast(Vector3.new(x, 65, Config.PLANE_Z), Vector3.new(0, -100, 0), spawnRayParams)
+	local mapDef = TerrainService.getCurrentMap()
+	local xs = mapDef.playerSpawnXs or { -44, 44, -84, 84, 14 }
+	local ys = mapDef.playerSpawnYs
+	local idx = ((nextSpawnIndex - 1) % #xs) + 1
+	local x = xs[idx]
+	local startY = (ys and ys[idx]) or 105
+	nextSpawnIndex = (nextSpawnIndex % #xs) + 1
+	local hit = workspace:Raycast(Vector3.new(x, startY, Config.PLANE_Z), Vector3.new(0, -(startY + 40), 0), spawnRayParams)
 	local y = if hit then hit.Position.Y + 4.5 else Config.SPAWN_Y
 	return Vector3.new(x, y, Config.PLANE_Z)
 end
@@ -603,4 +609,43 @@ setWindRemote.OnServerEvent:Connect(function(player, targetLevel)
 	local sign = if lvl < 0 then -1 elseif lvl > 0 then 1 else 0
 	local mag = Config.WIND.LEVEL_ACCELS[math.abs(lvl)] or 0
 	ReplicatedStorage:SetAttribute("Wind", sign * mag)
+end)
+
+-- Server-validated map switcher for the 7 worm-scale diorama maps
+local lastMapSwitchTime = 0
+setMapRemote.OnServerEvent:Connect(function(_player, mapId)
+	if typeof(mapId) ~= "string" or not MapRegistry.exists(mapId) then
+		return
+	end
+	local now = os.clock()
+	if now - lastMapSwitchTime < 0.75 then
+		return
+	end
+	lastMapSwitchTime = now
+	if mapId == TerrainService.getCurrentMapId() then
+		return
+	end
+	rollWind()
+	WeaponService.clearActiveHazards()
+	if not TerrainService.setMap(mapId) then
+		return
+	end
+	MapHazardService.reset()
+	nextSpawnIndex = 1
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("GameState") == "Match" then
+			local char = p.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if hrp and hum and hum.Health > 0 then
+				hum.Health = hum.MaxHealth
+				hrp.CFrame = CFrame.new(getSpawnPosition())
+				hrp.AssemblyLinearVelocity = Vector3.zero
+			else
+				task.spawn(function()
+					p:LoadCharacterAsync()
+				end)
+			end
+		end
+	end
 end)

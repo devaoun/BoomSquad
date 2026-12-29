@@ -144,8 +144,8 @@ local function spawnMineAt(pos: Vector3, graceSeconds: number?, skinDef: any?)
 	})
 end
 
-local function spawnMine(x: number)
-	local gy = findSurfaceY(x, 24) or findSurfaceY(x, 60)
+local function spawnMine(x: number, startY: number?)
+	local gy = if startY then findSurfaceY(x, startY) else (findSurfaceY(x, 24) or findSurfaceY(x, 60) or findSurfaceY(x, 96))
 	if not gy then
 		return
 	end
@@ -397,10 +397,13 @@ function MapHazardService.reset()
 		gravesFolder:ClearAllChildren()
 	end
 
-	for _, x in Config.LANDMINE.SPAWN_XS do
-		spawnMine(x)
+	local mapDef = TerrainService.getCurrentMap()
+	local mineList = mapDef.mineXs or Config.LANDMINE.SPAWN_XS
+	local mineStarts = mapDef.mineStarts
+	for i, x in mineList do
+		spawnMine(x, if mineStarts then mineStarts[i] else nil)
 	end
-	for _, spec in Config.BOTS.SPAWNS do
+	for _, spec in (mapDef.botSpawns or Config.BOTS.SPAWNS) do
 		spawnBot(spec)
 	end
 end

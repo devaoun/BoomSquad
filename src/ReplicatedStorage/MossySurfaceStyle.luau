@@ -138,9 +138,9 @@ local function applyMeshPartPBR(part: MeshPart, assets: any): boolean
 	return true
 end
 
--- Apply the canonical Mossy PBR recipe to one terrain part.
+-- Apply the canonical Mossy PBR recipe (or an optional per-map surface override) to one terrain part.
 -- kind = "Turf" | "Soil" | "Rock". Returns true when a part was styled.
-function MossySurfaceStyle.applyTerrainPart(part: BasePart, kind: string?): boolean
+function MossySurfaceStyle.applyTerrainPart(part: BasePart, kind: string?, overrides: { [string]: any }?): boolean
 	if not part or not part:IsA("BasePart") then
 		return false
 	end
@@ -148,9 +148,32 @@ function MossySurfaceStyle.applyTerrainPart(part: BasePart, kind: string?): bool
 	if not style then
 		return false
 	end
+	local ov = overrides and overrides[kind] or nil
 	local assets = MossySurfaceStyle.Assets[kind]
 	part:SetAttribute(MossySurfaceStyle.Attribute, kind)
 	removeMossyChildren(part)
+
+	-- Per-map material/color override without Mossy texture (e.g. wood, cheese, picnic cloth, brick).
+	if ov then
+		if part:IsA("UnionOperation") then
+			part.UsePartColor = true
+		end
+		part.Material = ov.Material or style.Material
+		part.Color = ov.PartColor or style.PartColor
+		if ov.UseMossyTexture and assets and assets.Color ~= "" then
+			for i, face in ipairs(style.Faces) do
+				local texture = Instance.new("Texture")
+				texture.Name = "Mossy" .. kind .. "Texture" .. i
+				texture.Face = face
+				texture.Texture = assets.Color
+				texture.StudsPerTileU = ov.TileU or style.TileU
+				texture.StudsPerTileV = ov.TileV or style.TileV
+				texture.Transparency = 0
+				texture.Parent = part
+			end
+		end
+		return true
+	end
 
 	-- Future-proof true PBR path for maps built from UV-mapped MeshParts.
 	if part:IsA("MeshPart") and applyMeshPartPBR(part, assets) then
@@ -158,6 +181,9 @@ function MossySurfaceStyle.applyTerrainPart(part: BasePart, kind: string?): bool
 	end
 
 	-- CSG terrain path: tiled color map + built-in material for normal / roughness detail.
+	if part:IsA("UnionOperation") then
+		part.UsePartColor = true
+	end
 	part.Material = style.Material
 	part.Color = style.PartColor
 	if assets.Color ~= "" then
@@ -191,12 +217,12 @@ local function inferSurfaceKind(part: BasePart): string
 	return "Soil"
 end
 
-function MossySurfaceStyle.applyTerrainFolder(folder: Folder): number
+function MossySurfaceStyle.applyTerrainFolder(folder: Folder, overrides: { [string]: any }?): number
 	local count = 0
 	for _, child in ipairs(folder:GetChildren()) do
 		if child:IsA("BasePart") then
 			local kind = inferSurfaceKind(child)
-			if MossySurfaceStyle.applyTerrainPart(child, kind) then
+			if MossySurfaceStyle.applyTerrainPart(child, kind, overrides) then
 				count += 1
 			end
 		end
