@@ -7,6 +7,7 @@
 - **Collaboration:** Safe `git pull` on start; split feature work across separate files or branches when multiple developers push simultaneously.
 - **Security:** Keep damage, turns, currency, economy, and explosion positions validated server-side.
 - **IP Safety:** Do not copy Team17 / *Worms* assets, names, or audio.
+- **Map Authoring Pipeline:** Read and follow `docs/IMAGE_TO_MAP_PIPELINE.md` whenever generating map concepts or building real **Match Maps** (4 distinct concepts first, 300-stud flush `Z=0` CSG geometry, curved `disc`/`arch` silhouettes + `IsBarrelDeco` cross-section details, tight diorama frustum backdrop, and `hasWater` rules).
 - **Default Skills (always apply for this project):**
   - **Graphics & Visuals:** Read and follow `game-visuals` (`~/.gemini/config/skills/game-visuals/SKILL.md`) for lighting, materials, particles, atmosphere, and readability.
   - **Game Feel & Juice:** Read and follow `game-feel` (`~/.gemini/config/skills/game-feel/SKILL.md`) for screen shake, hit-stop, knockback, squash/stretch, and punchy feedback.

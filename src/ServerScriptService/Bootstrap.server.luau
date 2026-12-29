@@ -94,10 +94,11 @@ spawnRayParams.IgnoreWater = true
 
 local nextSpawnIndex = 1
 
-local function getSpawnPosition(): Vector3
+local function getSpawnPosition(modeId: string?): Vector3
 	local mapDef = TerrainService.getCurrentMap()
-	local xs = mapDef.playerSpawnXs or { -44, 44, -84, 84, 14 }
-	local ys = mapDef.playerSpawnYs
+	local profile = (modeId and mapDef.spawnProfiles and mapDef.spawnProfiles[modeId]) or nil
+	local xs = (profile and profile.xs) or mapDef.playerSpawnXs or { -44, 44, -84, 84, 14 }
+	local ys = (profile and profile.ys) or mapDef.playerSpawnYs
 	local idx = ((nextSpawnIndex - 1) % #xs) + 1
 	local x = xs[idx]
 	local startY = (ys and ys[idx]) or 105
@@ -418,7 +419,7 @@ local function placeInMatch(player: Player, modeId: string?)
 		humanoid.Health = humanoid.MaxHealth
 	end
 	if hrp then
-		hrp.CFrame = CFrame.new(getSpawnPosition())
+		hrp.CFrame = CFrame.new(getSpawnPosition(modeId))
 		hrp.AssemblyLinearVelocity = Vector3.zero
 	end
 	local gen = charGens[player.UserId] or 0
@@ -507,39 +508,56 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 -- Keep Match characters locked on the 2.5D Z=0 plane & rescue Lobby jumpers if they fall off the sky plaza
-RunService.Heartbeat:Connect(function()
-	for _, player in Players:GetPlayers() do
-		local char = player.Character
-		if not char then
-			continue
-		end
-		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local humanoid = char:FindFirstChildOfClass("Humanoid")
-		if not hrp or not humanoid or humanoid.Health <= 0 then
-			continue
-		end
+do
+	local serverCharRefs = setmetatable({}, { __mode = "k" }) :: any
+	RunService.Heartbeat:Connect(function()
+		local curMap = TerrainService.getCurrentMap()
+		local hasWater = (curMap.hasWater ~= false)
+		local deathY = if hasWater then Config.WATER_DEATH_Y else -48
 
-		if player:GetAttribute("GameState") == "Match" then
-			if hrp.Position.Y <= Config.WATER_DEATH_Y then
-				local splashPos = Vector3.new(hrp.Position.X, Config.WATER_TOP_Y, Config.PLANE_Z)
-				humanoid.Health = 0
-				feedbackFXRemote:FireAllClients("splash", splashPos)
+		for _, player in Players:GetPlayers() do
+			local char = player.Character
+			if not char then
+				continue
+			end
+			local refs = serverCharRefs[char]
+			if not refs or not refs.hrp.Parent or not refs.hum.Parent then
+				local foundHrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local foundHum = char:FindFirstChildOfClass("Humanoid")
+				if not foundHrp or not foundHum then
+					continue
+				end
+				refs = { hrp = foundHrp, hum = foundHum }
+				serverCharRefs[char] = refs
+			end
+			local hrp: BasePart = refs.hrp
+			local humanoid: Humanoid = refs.hum
+			if humanoid.Health <= 0 then
 				continue
 			end
 
-			if math.abs(hrp.Position.Z - Config.PLANE_Z) > 0.25 then
+			if player:GetAttribute("GameState") == "Match" then
 				local pos = hrp.Position
-				local rot = hrp.CFrame.Rotation
-				hrp.CFrame = CFrame.new(pos.X, pos.Y, Config.PLANE_Z) * rot
-				local vel = hrp.AssemblyLinearVelocity
-				hrp.AssemblyLinearVelocity = Vector3.new(vel.X, vel.Y, 0)
+				if pos.Y <= deathY then
+					humanoid.Health = 0
+					if hasWater then
+						feedbackFXRemote:FireAllClients("splash", Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z))
+					end
+					continue
+				end
+
+				if math.abs(pos.Z - Config.PLANE_Z) > 0.25 then
+					hrp.CFrame = CFrame.new(pos.X, pos.Y, Config.PLANE_Z) * hrp.CFrame.Rotation
+					local vel = hrp.AssemblyLinearVelocity
+					hrp.AssemblyLinearVelocity = Vector3.new(vel.X, vel.Y, 0)
+				end
+			elseif hrp.Position.Y < LobbyConfig.LOBBY_FALL_RESET_Y then
+				hrp.CFrame = LobbyService.getSpawnCFrame()
+				hrp.AssemblyLinearVelocity = Vector3.zero
 			end
-		elseif hrp.Position.Y < LobbyConfig.LOBBY_FALL_RESET_Y then
-			hrp.CFrame = LobbyService.getSpawnCFrame()
-			hrp.AssemblyLinearVelocity = Vector3.zero
 		end
-	end
-end)
+	end)
+end
 
 -- Wire remotes
 fireRemote.OnServerEvent:Connect(function(player, aimDir, power, extra)
@@ -639,7 +657,7 @@ setMapRemote.OnServerEvent:Connect(function(_player, mapId)
 			local hum = char and char:FindFirstChildOfClass("Humanoid")
 			if hrp and hum and hum.Health > 0 then
 				hum.Health = hum.MaxHealth
-				hrp.CFrame = CFrame.new(getSpawnPosition())
+				hrp.CFrame = CFrame.new(getSpawnPosition(tostring(p:GetAttribute("MatchMode") or "")))
 				hrp.AssemblyLinearVelocity = Vector3.zero
 			else
 				task.spawn(function()

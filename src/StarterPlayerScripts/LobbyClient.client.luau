@@ -3701,12 +3701,21 @@ local function initLobbyCritters()
 	groundRayParams.FilterType = Enum.RaycastFilterType.Include
 	groundRayParams.FilterDescendantsInstances = { workspace.Terrain }
 
-	local function getGroundY(worldX: number, worldZ: number): number
-		local hit = workspace:Raycast(Vector3.new(worldX, origin.Y + 24, worldZ), Vector3.new(0, -48, 0), groundRayParams)
-		if hit then
-			return hit.Position.Y
+	local cachedFlatGroundY: number? = nil
+	local nextGroundProbe = 0
+	local function getGroundY(_worldX: number, _worldZ: number): number
+		-- Lobby meadow is sliced laser-flat by LobbyBuilder; cache surface Y instead of N raycasts/frame!
+		local now = os.clock()
+		if not cachedFlatGroundY or now >= nextGroundProbe then
+			nextGroundProbe = now + 2.5
+			local hit = workspace:Raycast(Vector3.new(origin.X, origin.Y + 24, origin.Z), Vector3.new(0, -48, 0), groundRayParams)
+			if hit then
+				cachedFlatGroundY = hit.Position.Y
+			elseif not cachedFlatGroundY then
+				cachedFlatGroundY = origin.Y + 2.0
+			end
 		end
-		return origin.Y + 2.0
+		return cachedFlatGroundY :: number
 	end
 
 	-- Track fallen apples placed under apple trees so critters crawl over & munch them!
@@ -3818,59 +3827,127 @@ local function initLobbyCritters()
 		end)
 	end
 
+	-- Pause all 3D Lobby particles, lights, beams & 3D UI while fighting in Match (Lobby is 600 studs behind camera!)
+	local lobbySleepCache: { map: Instance?, items: { { inst: any, orig: boolean } } } = { map = nil, items = {} }
+	local lobbyCurrentlyAwake = true
+	local function setLobbyWorldAwake(awake: boolean)
+		if lobbyCurrentlyAwake == awake then
+			return
+		end
+		lobbyCurrentlyAwake = awake
+		local lm = workspace:FindFirstChild("LobbyMap")
+		if not lm then
+			return
+		end
+		if lobbySleepCache.map ~= lm then
+			local list = {}
+			for _, d in lm:GetDescendants() do
+				if d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("PointLight") or d:IsA("SurfaceGui") or d:IsA("BillboardGui") then
+					table.insert(list, { inst = d, orig = (d :: any).Enabled })
+				end
+			end
+			lobbySleepCache.map = lm
+			lobbySleepCache.items = list
+		end
+		for _, rec in lobbySleepCache.items do
+			if rec.inst and rec.inst.Parent then
+				if not awake then
+					rec.orig = rec.inst.Enabled
+					rec.inst.Enabled = false
+				else
+					rec.inst.Enabled = rec.orig
+				end
+			end
+		end
+	end
+
 	RunService.Heartbeat:Connect(function(dt: number)
 		local inLobby = (player:GetAttribute("GameState") ~= "Match")
 		if folder.Parent ~= (if inLobby then workspace else nil) then
 			folder.Parent = if inLobby then workspace else nil
 		end
+		setLobbyWorldAwake(inLobby)
 		if not inLobby then
 			return
 		end
 
 		local clampedDt = math.min(dt, 0.05)
 
-		-- Cached LobbyMap / Portal / LuckyWheel references (ZERO per-frame FindFirstChild overhead!)
-		local cachedLM = shared._bsLobbyMapRef
-		if not cachedLM or not cachedLM.Parent then
-			cachedLM = workspace:FindFirstChild("LobbyMap")
-			shared._bsLobbyMapRef = cachedLM
-			shared._bsPortalGateRef = nil
-			shared._bsPortalFXRef = nil
-			shared._bsPortalGlowRef = nil
-			shared._bsPortalRibbonsRef = nil
-			shared._bsWheelParentRef = nil
-			shared._bsSpinWheelRef = nil
-		end
-		local lm = cachedLM
+		-- Cached LobbyMap / Portal / Practice / Wheel / Shop / Holo references (ZERO per-frame FindFirstChild!)
+		local refs = shared._bsLobbyAnimRefs
+		if not refs or not refs.lm or not refs.lm.Parent then
+			local lmNew = workspace:FindFirstChild("LobbyMap")
+			local gate = lmNew and lmNew:FindFirstChild("ArenaWarpGate")
+			local pfx = gate and gate:FindFirstChild("FantasyPortalFX")
+			local pGlow = gate and gate:FindFirstChild("PortalGlow") :: BasePart?
+			local pracG = lmNew and lmNew:FindFirstChild("PracticeWarpGate")
+			local prGlow = pracG and pracG:FindFirstChild("PracGlow") :: BasePart?
+			local wParent = lmNew and lmNew:FindFirstChild("LuckyWheel")
+			local wAura = wParent and wParent:FindFirstChild("LuckyWheelAuraFX")
+			local wSun = wAura and wAura:FindFirstChild("WheelSunburst")
+			local wRayHost = wSun and wSun:FindFirstChild("RayHost")
+			local wPHost = wAura and wAura:FindFirstChild("WheelParticleHost")
+			local rbHost = wAura and wAura:FindFirstChild("RainbowAuraRingHost")
+			local rbGui = rbHost and rbHost:FindFirstChild("RainbowAuraGui")
+			local rbCore = rbGui and rbGui:FindFirstChild("RainbowCore")
+			local rbCoreSt = rbCore and rbCore:FindFirstChildWhichIsA("UIStroke")
+			local rbHalo = rbGui and rbGui:FindFirstChild("RainbowHalo")
+			local rbHaloSt = rbHalo and rbHalo:FindFirstChildWhichIsA("UIStroke")
 
-		-- Reactive 3-layer BOOM SQUAD • PLAY Portal (Outer CW, Middle CCW, Pulsing Core + blue/white particles!)
-		-- Accelerates speed & particle density smoothly when mouse hovers close OR character walks near!
-		local gateModel = shared._bsPortalGateRef
-		if lm and (not gateModel or not gateModel.Parent) then
-			gateModel = lm:FindFirstChild("ArenaWarpGate")
-			shared._bsPortalGateRef = gateModel
-			shared._bsPortalFXRef = nil
-			shared._bsPortalGlowRef = nil
-			shared._bsPortalRibbonsRef = nil
+			local function resolveRing(mName: string, hName: string)
+				local mdl = lmNew and lmNew:FindFirstChild(mName)
+				local host = mdl and mdl:FindFirstChild(hName) :: BasePart?
+				local gui = host and host:FindFirstChild("ShopAuraGui")
+				local core = gui and gui:FindFirstChild("AuraCore")
+				local cSt = core and core:FindFirstChildWhichIsA("UIStroke")
+				local halo = gui and gui:FindFirstChild("AuraHalo")
+				local hSt = halo and halo:FindFirstChildWhichIsA("UIStroke")
+				return {
+					host = host,
+					cGrad = cSt and cSt:FindFirstChild("AuraGradCore") :: UIGradient?,
+					hGrad = hSt and hSt:FindFirstChild("AuraGradHalo") :: UIGradient?,
+				}
+			end
+			local cShow = lmNew and lmNew:FindFirstChild("CenterSkinShowcase") :: Model?
+			refs = {
+				lm = lmNew,
+				pfx = pfx,
+				portalGlow = pGlow,
+				portalRibbons = pfx and pfx:FindFirstChild("PortalRibbons"),
+				portalSparkles = pGlow and pGlow:FindFirstChild("CosmicSparkles") :: ParticleEmitter?,
+				portalMist = pGlow and pGlow:FindFirstChild("PortalMist") :: ParticleEmitter?,
+				portalLight = pGlow and pGlow:FindFirstChildWhichIsA("PointLight"),
+				pracGlow = prGlow,
+				pracRibbons = pracG and pracG:FindFirstChild("PracRibbons"),
+				pracSparks = prGlow and prGlow:FindFirstChild("PracSparkles") :: ParticleEmitter?,
+				pracMist = prGlow and prGlow:FindFirstChild("PracMist") :: ParticleEmitter?,
+				pracLight = prGlow and prGlow:FindFirstChildWhichIsA("PointLight"),
+				spinMdl = wParent and wParent:FindFirstChild("SpinningWheel"),
+				wAura = wAura,
+				sunburst = wSun,
+				wLight = wRayHost and wRayHost:FindFirstChild("WheelGlowLight") :: PointLight?,
+				wStardust = wPHost and wPHost:FindFirstChild("WheelStardust") :: ParticleEmitter?,
+				wSparks = wPHost and wPHost:FindFirstChild("WheelCarnivalSparks") :: ParticleEmitter?,
+				rbGradCore = rbCoreSt and rbCoreSt:FindFirstChild("RainbowGradCore") :: UIGradient?,
+				rbGradHalo = rbHaloSt and rbHaloSt:FindFirstChild("RainbowGradHalo") :: UIGradient?,
+				shopRing = resolveRing("WeaponShopStall", "WeaponShopAuraRing"),
+				wardRing = resolveRing("WardrobeCabin", "WardrobeAuraRing"),
+				centerShow = cShow,
+				holoBeam = cShow and cShow:FindFirstChild("HoloBeamWall") :: BasePart?,
+			}
+			shared._bsLobbyAnimRefs = refs
 		end
-		local pfx = shared._bsPortalFXRef
-		if gateModel and (not pfx or not pfx.Parent) then
-			pfx = gateModel:FindFirstChild("FantasyPortalFX")
-			shared._bsPortalFXRef = pfx
-			shared._bsPortalRibbonsRef = nil
-		end
-		local portalGlow = shared._bsPortalGlowRef :: BasePart?
-		if gateModel and (not portalGlow or not portalGlow.Parent) then
-			portalGlow = gateModel:FindFirstChild("PortalGlow") :: BasePart?
-			shared._bsPortalGlowRef = portalGlow
-		end
-		if pfx and portalGlow then
+		local lm = refs.lm
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+
+		-- Reactive 3-layer BOOM SQUAD • PLAY Portal
+		local pfx = refs.pfx
+		local portalGlow = refs.portalGlow
+		if pfx and portalGlow and portalGlow.Parent then
 			local targetBoost = 0
 			local portalPos = portalGlow.Position
 
-			-- 1) Character proximity boost (within 32 studs of the doorway!)
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp then
 				local dist = (hrp.Position - portalPos).Magnitude
 				if dist < 32 then
@@ -3878,7 +3955,6 @@ local function initLobbyCritters()
 				end
 			end
 
-			-- 2) Mouse hover / proximity boost (screen-space cursor near portal center!)
 			local cam = workspace.CurrentCamera
 			if cam then
 				local screenPt, onScreen = cam:WorldToViewportPoint(portalPos)
@@ -3892,16 +3968,10 @@ local function initLobbyCritters()
 			end
 
 			portalBoost += (targetBoost - portalBoost) * math.min(1, clampedDt * 4.5)
-
-			-- Accumulate rotation smoothly so speed ramps never jump!
 			portalRibbonAngle += clampedDt * (0.68 + portalBoost * 2.0)
 			portalPulsePhase += clampedDt * (3.2 + portalBoost * 5.2)
 
-			local ribbonMdl = shared._bsPortalRibbonsRef
-			if pfx and (not ribbonMdl or not ribbonMdl.Parent) then
-				ribbonMdl = pfx:FindFirstChild("PortalRibbons")
-				shared._bsPortalRibbonsRef = ribbonMdl
-			end
+			local ribbonMdl = refs.portalRibbons
 			if ribbonMdl and ribbonMdl:IsA("Model") then
 				local cx, cy, cz = ribbonMdl:GetAttribute("CX"), ribbonMdl:GetAttribute("CY"), ribbonMdl:GetAttribute("CZ")
 				if cx and cy and cz then
@@ -3909,36 +3979,29 @@ local function initLobbyCritters()
 				end
 			end
 
-			-- Dynamic blue/white particle density, speed & portal light brightness!
-			local sparkles = portalGlow:FindFirstChild("CosmicSparkles") :: ParticleEmitter?
-			if sparkles then
-				sparkles.Rate = 32 + portalBoost * 78
-				sparkles.Speed = NumberRange.new(1.6 + portalBoost * 2.8, 3.6 + portalBoost * 5.4)
+			if refs.portalSparkles then
+				refs.portalSparkles.Rate = 32 + portalBoost * 78
+				refs.portalSparkles.Speed = NumberRange.new(1.6 + portalBoost * 2.8, 3.6 + portalBoost * 5.4)
 			end
-			local mistEm = portalGlow:FindFirstChild("PortalMist") :: ParticleEmitter?
-			if mistEm then
-				mistEm.Rate = 12 + portalBoost * 24
-				mistEm.Speed = NumberRange.new(0.8 + portalBoost * 1.8, 2.2 + portalBoost * 3.4)
+			if refs.portalMist then
+				refs.portalMist.Rate = 12 + portalBoost * 24
+				refs.portalMist.Speed = NumberRange.new(0.8 + portalBoost * 1.8, 2.2 + portalBoost * 3.4)
 			end
-			local pLight = portalGlow:FindFirstChildWhichIsA("PointLight")
-			if pLight then
-				pLight.Brightness = 2.0 + math.sin(portalPulsePhase) * 0.35 + portalBoost * 1.9
+			if refs.portalLight then
+				refs.portalLight.Brightness = 2.0 + math.sin(portalPulsePhase) * 0.35 + portalBoost * 1.9
 			end
 		end
 
-		-- Reactive fiery orange Practice Solo Gate aura (60fps spinning Beam ribbons + ember boost!)
-		local pracGate = lm and lm:FindFirstChild("PracticeWarpGate")
-		local pracGlow = pracGate and pracGate:FindFirstChild("PracGlow") :: BasePart?
-		local pracRibbons = pracGate and pracGate:FindFirstChild("PracRibbons")
-		if pracGlow and pracRibbons and pracRibbons:IsA("Model") then
+		-- Reactive fiery orange Practice Solo Gate aura
+		local pracGlow = refs.pracGlow
+		local pracRibbons = refs.pracRibbons
+		if pracGlow and pracGlow.Parent and pracRibbons and pracRibbons:IsA("Model") then
 			if pracWorldRef ~= pracRibbons then
 				pracWorldRef = pracRibbons
 				pracWorldBaseCF = pracRibbons.WorldPivot
 			end
 			local pTargetBoost = 0
 			local pPos = pracGlow.Position
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp then
 				local d = (hrp.Position - pPos).Magnitude
 				if d < 26 then
@@ -3960,35 +4023,22 @@ local function initLobbyCritters()
 			if pracWorldBaseCF then
 				pracRibbons:PivotTo(pracWorldBaseCF * CFrame.Angles(0, 0, pracRibbonAngle))
 			end
-			local pSparks = pracGlow:FindFirstChild("PracSparkles") :: ParticleEmitter?
-			if pSparks then
-				pSparks.Rate = 34 + pracBoost * 72
-				pSparks.Speed = NumberRange.new(1.6 + pracBoost * 2.6, 3.6 + pracBoost * 5.0)
+			if refs.pracSparks then
+				refs.pracSparks.Rate = 34 + pracBoost * 72
+				refs.pracSparks.Speed = NumberRange.new(1.6 + pracBoost * 2.6, 3.6 + pracBoost * 5.0)
 			end
-			local pMist = pracGlow:FindFirstChild("PracMist") :: ParticleEmitter?
-			if pMist then
-				pMist.Rate = 12 + pracBoost * 22
-				pMist.Speed = NumberRange.new(0.8 + pracBoost * 1.6, 2.2 + pracBoost * 3.0)
+			if refs.pracMist then
+				refs.pracMist.Rate = 12 + pracBoost * 22
+				refs.pracMist.Speed = NumberRange.new(0.8 + pracBoost * 1.6, 2.2 + pracBoost * 3.0)
 			end
-			local pLt = pracGlow:FindFirstChildWhichIsA("PointLight")
-			if pLt then
-				pLt.Brightness = 2.0 + math.sin(pracRibbonAngle * 2.4) * 0.35 + pracBoost * 1.8
+			if refs.pracLight then
+				refs.pracLight.Brightness = 2.0 + math.sin(pracRibbonAngle * 2.4) * 0.35 + pracBoost * 1.8
 			end
 		end
 
 		-- Grand animated spin & reactive aura sunburst for the enlarged 3D Lucky Spin Wheel!
-		local wheelParent = shared._bsWheelParentRef
-		if lm and (not wheelParent or not wheelParent.Parent) then
-			wheelParent = lm:FindFirstChild("LuckyWheel")
-			shared._bsWheelParentRef = wheelParent
-			shared._bsSpinWheelRef = nil
-		end
-		local spinMdl = shared._bsSpinWheelRef
-		if wheelParent and (not spinMdl or not spinMdl.Parent) then
-			spinMdl = wheelParent:FindFirstChild("SpinningWheel")
-			shared._bsSpinWheelRef = spinMdl
-		end
-		if spinMdl and spinMdl:IsA("Model") then
+		local spinMdl = refs.spinMdl
+		if spinMdl and spinMdl.Parent and spinMdl:IsA("Model") then
 			if wheelWorldRef ~= spinMdl then
 				wheelWorldRef = spinMdl
 				wheelWorldBaseCF = spinMdl.WorldPivot
@@ -3998,16 +4048,13 @@ local function initLobbyCritters()
 				spinMdl:PivotTo(wheelWorldBaseCF * CFrame.Angles(0, 0, os.clock() * speed))
 			end
 		end
-		local wheelAuraFX = wheelParent and wheelParent:FindFirstChild("LuckyWheelAuraFX")
-		local sunburst = wheelAuraFX and wheelAuraFX:FindFirstChild("WheelSunburst")
-		if wheelAuraFX and sunburst and sunburst:IsA("Model") then
+		local sunburst = refs.sunburst
+		if refs.wAura and sunburst and sunburst.Parent and sunburst:IsA("Model") then
 			if wheelAuraRef ~= sunburst then
 				wheelAuraRef = sunburst
 				wheelAuraBaseCF = sunburst.WorldPivot
 			end
 			local wTarget = if wheelSpinning then 1 else 0
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp and wheelAuraBaseCF then
 				local d = (hrp.Position - wheelAuraBaseCF.Position).Magnitude
 				if d < 32 then
@@ -4019,61 +4066,34 @@ local function initLobbyCritters()
 			if wheelAuraBaseCF then
 				sunburst:PivotTo(wheelAuraBaseCF * CFrame.Angles(0, 0, wheelSunburstAngle))
 			end
-			local rayHost = sunburst:FindFirstChild("RayHost")
-			local wLight = rayHost and rayHost:FindFirstChild("WheelGlowLight") :: PointLight?
-			if wLight then
-				wLight.Brightness = 1.85 + math.sin(os.clock() * 3.0) * 0.28 + wheelAuraBoost * 1.35
+			if refs.wLight then
+				refs.wLight.Brightness = 1.85 + math.sin(os.clock() * 3.0) * 0.28 + wheelAuraBoost * 1.35
 			end
-			local pHost = wheelAuraFX:FindFirstChild("WheelParticleHost")
-			if pHost then
-				local sd = pHost:FindFirstChild("WheelStardust") :: ParticleEmitter?
-				if sd then sd.Rate = 28 + wheelAuraBoost * 36 end
-				local spk = pHost:FindFirstChild("WheelCarnivalSparks") :: ParticleEmitter?
-				if spk then spk.Rate = 22 + wheelAuraBoost * 32 end
-			end
-			-- Smoothly flow/rotate the single rainbow gradient ring on the ground (accumulated angle = zero jump!)
-			local rbHost = wheelAuraFX:FindFirstChild("RainbowAuraRingHost")
-			local rbGui = rbHost and rbHost:FindFirstChild("RainbowAuraGui")
-			if rbGui then
+			if refs.wStardust then refs.wStardust.Rate = 28 + wheelAuraBoost * 36 end
+			if refs.wSparks then refs.wSparks.Rate = 22 + wheelAuraBoost * 32 end
+			if refs.rbGradCore or refs.rbGradHalo then
 				wheelRainbowAngle = (wheelRainbowAngle + clampedDt * (18 + wheelAuraBoost * 28)) % 360
-				local core = rbGui:FindFirstChild("RainbowCore")
-				local cStroke = core and core:FindFirstChildWhichIsA("UIStroke")
-				local cGrad = cStroke and cStroke:FindFirstChild("RainbowGradCore") :: UIGradient?
-				if cGrad then cGrad.Rotation = wheelRainbowAngle end
-				local halo = rbGui:FindFirstChild("RainbowHalo")
-				local hStroke = halo and halo:FindFirstChildWhichIsA("UIStroke")
-				local hGrad = hStroke and hStroke:FindFirstChild("RainbowGradHalo") :: UIGradient?
-				if hGrad then hGrad.Rotation = (wheelRainbowAngle + 20) % 360 end
+				if refs.rbGradCore then refs.rbGradCore.Rotation = wheelRainbowAngle end
+				if refs.rbGradHalo then refs.rbGradHalo.Rotation = (wheelRainbowAngle + 20) % 360 end
 			end
 		end
 
 		-- Smooth slow flowing War Aura Ring (WeaponShop) & Glam Runway Aura Ring (WardrobeCabin)!
 		if lm then
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-			local function tickShopRing(modelName: string, hostName: string, curAng: number): number
-				local mdl = lm:FindFirstChild(modelName)
-				local host = mdl and mdl:FindFirstChild(hostName) :: BasePart?
-				local gui = host and host:FindFirstChild("ShopAuraGui")
-				if not host or not gui then
+			local function tickCachedRing(ring: any, curAng: number): number
+				local host = ring and ring.host
+				if not host or not host.Parent then
 					return curAng
 				end
 				local near = if hrp and (hrp.Position - host.Position).Magnitude < 30 then 1 else 0
 				local nextAng = (curAng + clampedDt * (16 + near * 24)) % 360
-				local core = gui:FindFirstChild("AuraCore")
-				local cStroke = core and core:FindFirstChildWhichIsA("UIStroke")
-				local cGrad = cStroke and cStroke:FindFirstChild("AuraGradCore") :: UIGradient?
-				if cGrad then cGrad.Rotation = nextAng end
-				local halo = gui:FindFirstChild("AuraHalo")
-				local hStroke = halo and halo:FindFirstChildWhichIsA("UIStroke")
-				local hGrad = hStroke and hStroke:FindFirstChild("AuraGradHalo") :: UIGradient?
-				if hGrad then hGrad.Rotation = (nextAng + 22) % 360 end
+				if ring.cGrad then ring.cGrad.Rotation = nextAng end
+				if ring.hGrad then ring.hGrad.Rotation = (nextAng + 22) % 360 end
 				return nextAng
 			end
-			shopAuraAngle = tickShopRing("WeaponShopStall", "WeaponShopAuraRing", shopAuraAngle)
-			wardAuraAngle = tickShopRing("WardrobeCabin", "WardrobeAuraRing", wardAuraAngle)
+			shopAuraAngle = tickCachedRing(refs.shopRing, shopAuraAngle)
+			wardAuraAngle = tickCachedRing(refs.wardRing, wardAuraAngle)
 
-			-- Animate Center Plaza Holographic Rotating Skin Bundle (spins + bobs + cycles featured packs every 18s!)
 			local meshesReadyNow = areAllMeshesReady()
 			if meshesReadyNow and not crittersBuiltWithMeshes then
 				crittersBuiltWithMeshes = true
@@ -4082,8 +4102,8 @@ local function initLobbyCritters()
 				end
 			end
 
-			local centerShow = lm:FindFirstChild("CenterSkinShowcase") :: Model?
-			if centerShow then
+			local centerShow = refs.centerShow
+			if centerShow and centerShow.Parent then
 				if not holoBundleMdl or holoBundleMdl.Parent ~= centerShow or (meshesReadyNow and not holoBuiltWithMeshes) then
 					rebuildCenterHoloBundle(centerShow)
 				else
@@ -4099,9 +4119,8 @@ local function initLobbyCritters()
 					local bobY = math.sin(os.clock() * 2.1) * 0.42
 					holoBundleMdl:PivotTo((holoBasePivot + Vector3.new(0, bobY, 0)) * CFrame.Angles(0, holoAngle, 0))
 				end
-				local beam = centerShow:FindFirstChild("HoloBeamWall") :: BasePart?
-				if beam then
-					beam.Transparency = 0.89 + math.sin(os.clock() * 2.8) * 0.03
+				if refs.holoBeam then
+					refs.holoBeam.Transparency = 0.89 + math.sin(os.clock() * 2.8) * 0.03
 				end
 			end
 		end

@@ -85,7 +85,7 @@ local leapLastY = 0
 local camFocus = Vector3.new(0, 12, Config.PLANE_Z)
 local targetCamZ = Config.CAMERA_Z
 local currentCamZ = Config.CAMERA_Z
-local zoomPunch = 0
+local camPan = { zoomPunch = 0, dragging = false, moved = false, startMouse = Vector2.zero, lastMouse = Vector2.zero, offset = Vector2.zero }
 local lastAimSend = 0
 local BAT_SWING_DURATION = 0.56
 local batSwingTimers: { [number]: number } = {} -- userId -> os.clock() end time of realistic 4-beat swing
@@ -221,7 +221,7 @@ local recentBlastTimes: { number } = {}
 
 local function makeFXPart(parent: Instance, size: Vector3, color: Color3, material: Enum.Material?, shape: Enum.PartType?, transparency: number?): Part
 	local p = table.remove(fxPartPool)
-	if not p or not p.Parent then
+	if not p then
 		p = Instance.new("Part")
 		p.Anchored = true
 		p.CanCollide = false
@@ -230,6 +230,7 @@ local function makeFXPart(parent: Instance, size: Vector3, color: Color3, materi
 		p.CastShadow = false
 	end
 	p.Orientation = Vector3.zero
+	p.Reflectance = 0
 	p.Size = size
 	p.Color = color
 	p.Material = material or Enum.Material.Neon
@@ -246,7 +247,10 @@ end
 
 local function releaseFXPart(p: Part?)
 	if not p or not p.Parent then return end
-	if #fxPartPool < 140 then
+	if #p:GetChildren() > 0 then
+		p:ClearAllChildren()
+	end
+	if #fxPartPool < 180 then
 		p.Parent = nil
 		p.CFrame = CFrame.new(0, -500, 0)
 		table.insert(fxPartPool, p)
@@ -272,7 +276,7 @@ local cinematic = CinematicVFX.new({
 	releaseFXPart = releaseFXPart,
 	addTrauma = addTrauma,
 	setZoomPunch = function(amount: number)
-		zoomPunch = math.max(zoomPunch, amount)
+		camPan.zoomPunch = math.max(camPan.zoomPunch, amount)
 	end,
 })
 
@@ -319,11 +323,14 @@ local function spawnFloatingPopup(worldPos: Vector3, text: string, color: Color3
 	TweenService:Create(anchor, TweenInfo.new(1.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = endPos }):Play()
 	TweenService:Create(label, TweenInfo.new(1.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
 	task.delay(1.25, function()
-		anchor:Destroy()
+		releaseFXPart(anchor)
 	end)
 end
 
 local function spawnWaterSplash(pos: Vector3)
+	if ReplicatedStorage:GetAttribute("CurrentMapHasWater") == false then
+		return
+	end
 	addTrauma(Config.FEEDBACK.TIER_TRAUMA.medium)
 	cinematic:waterSplash(pos)
 	-- Tall white foam plume + turquoise droplets
@@ -424,7 +431,7 @@ local function spawnCartoonExplosion(pos: Vector3, radius: number, damageHits: a
 	-- Tier: large feedback bundle
 	addTrauma(Config.FEEDBACK.TIER_TRAUMA.large)
 	if not GuiService.ReducedMotionEnabled and shakeEnabled then
-		zoomPunch = math.max(zoomPunch, 7.5)
+		camPan.zoomPunch = math.max(camPan.zoomPunch, 7.5)
 	end
 
 	-- 1) Exact 1:1 circular fireball core matching carved crater diameter (2 * radius)!
@@ -1139,7 +1146,7 @@ motionBtn.Activated:Connect(function()
 	shakeEnabled = not shakeEnabled
 	if not shakeEnabled then
 		trauma = 0
-		zoomPunch = 0
+		camPan.zoomPunch = 0
 	end
 	refreshMotionBtn()
 end)
@@ -1222,17 +1229,13 @@ do
 
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Size = UDim2.new(1, -28, 0, 82)
+	header.Size = UDim2.new(1, -28, 0, 40)
 	header.Position = UDim2.fromOffset(14, 10)
 	header.BackgroundTransparency = 1
 	header.ZIndex = 62
 	header.Parent = panel
 
 	local allMaps = MapRegistry.getAll()
-	local styleCount, legoCount = 0, 0
-	for _, m in allMaps do
-		if m.mapGroup == "style" then styleCount += 1 else legoCount += 1 end
-	end
 
 	local heading = Instance.new("TextLabel")
 	heading.Size = UDim2.new(1, -90, 0, 38)
@@ -1241,7 +1244,7 @@ do
 	heading.TextSize = 21
 	heading.TextXAlignment = Enum.TextXAlignment.Left
 	heading.TextColor3 = UITheme.Colors.AccentGold
-	heading.Text = string.format("เลือกสนามรบ & รูปแบบศิลปะ (%d ด่าน)", #allMaps)
+	heading.Text = string.format("เลือกแมพแข่ง & ตัวอย่างสไตล์ (%d ด่าน)", #allMaps)
 	heading.ZIndex = 62
 	heading.Parent = header
 
@@ -1259,26 +1262,10 @@ do
 	closeBtn.Parent = header
 	UITheme.addCorner(closeBtn, UITheme.Radii.Small)
 
-	-- Quick Category Filter Tabs: All (20) | 10 New Styles | 10 Lego Maps
-	local filterBar = Instance.new("Frame")
-	filterBar.Name = "MapFilterBar"
-	filterBar.Position = UDim2.fromOffset(0, 44)
-	filterBar.Size = UDim2.new(1, 0, 0, 34)
-	filterBar.BackgroundTransparency = 1
-	filterBar.ZIndex = 62
-	filterBar.Parent = header
-
-	local filterLayout = Instance.new("UIListLayout")
-	filterLayout.FillDirection = Enum.FillDirection.Horizontal
-	filterLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-	filterLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	filterLayout.Padding = UDim.new(0, 8)
-	filterLayout.Parent = filterBar
-
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = "MapGrid"
-	scroll.Position = UDim2.fromOffset(14, 96)
-	scroll.Size = UDim2.new(1, -28, 1, -110)
+	scroll.Position = UDim2.fromOffset(14, 56)
+	scroll.Size = UDim2.new(1, -28, 1, -70)
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
 	scroll.ScrollBarThickness = 6
@@ -1302,50 +1289,8 @@ do
 
 	local cardStrokes: { [string]: UIStroke } = {}
 	local cardTags: { [string]: TextLabel } = {}
-	local cardFrames: { [string]: { card: TextButton, group: string } } = {}
 	local previewSlots: { { vp: ViewportFrame, def: any } } = {}
 	local previewsBuilt = false
-	local activeFilter = "all"
-	local filterBtns: { [string]: TextButton } = {}
-
-	local function applyMapFilter(mode: string)
-		activeFilter = mode
-		scroll.CanvasPosition = Vector2.zero
-		for key, fb in filterBtns do
-			local sel = (key == mode)
-			fb.BackgroundColor3 = if sel then UITheme.Colors.AccentGold else UITheme.Colors.SurfaceElevated
-			fb.TextColor3 = if sel then Color3.fromRGB(20, 18, 14) else UITheme.Colors.TextPrimary
-		end
-		for _, entry in cardFrames do
-			entry.card.Visible = (mode == "all") or (entry.group == mode)
-		end
-	end
-
-	local filterSpecs = {
-		{ key = "all", label = string.format("ทั้งหมด (%d)", #allMaps), w = 124 },
-		{ key = "style", label = string.format("10 สไตล์ใหม่ (%d)", styleCount), w = 156 },
-		{ key = "lego", label = string.format("สไตล์ Lego (%d)", legoCount), w = 144 },
-	}
-	for idx, fs in filterSpecs do
-		local fb = Instance.new("TextButton")
-		fb.Name = "Filter_" .. fs.key
-		fb.LayoutOrder = idx
-		fb.Size = UDim2.fromOffset(fs.w, 30)
-		fb.BackgroundColor3 = if fs.key == "all" then UITheme.Colors.AccentGold else UITheme.Colors.SurfaceElevated
-		fb.Font = UITheme.Fonts.Display
-		fb.TextSize = 14
-		fb.TextColor3 = if fs.key == "all" then Color3.fromRGB(20, 18, 14) else UITheme.Colors.TextPrimary
-		fb.Text = fs.label
-		fb.AutoButtonColor = true
-		fb.ZIndex = 63
-		fb.Parent = filterBar
-		UITheme.addCorner(fb, UITheme.Radii.Pill)
-		UITheme.addStroke(fb, UITheme.Colors.StrokeGold, 1.2, 0.45)
-		filterBtns[fs.key] = fb
-		fb.Activated:Connect(function()
-			applyMapFilter(fs.key)
-		end)
-	end
 
 	local function ensurePreviewsBuilt()
 		if previewsBuilt then
@@ -1400,7 +1345,6 @@ do
 		UITheme.addCorner(card, UITheme.Radii.Medium)
 		local st = UITheme.addStroke(card, UITheme.Colors.Stroke, 1.2, 0.55)
 		cardStrokes[def.id] = st
-		cardFrames[def.id] = { card = card, group = def.mapGroup or "lego" }
 
 		-- Live 3D preview of the ACTUAL built Lego worm-scale map!
 		local previewVp = Instance.new("ViewportFrame")
@@ -1424,7 +1368,8 @@ do
 		numBadge.Font = UITheme.Fonts.Display
 		numBadge.TextSize = 12
 		numBadge.TextColor3 = UITheme.Colors.AccentGold
-		numBadge.Text = string.format("#%d", def.order)
+		numBadge.Text = if def.isStyleShowcase then "สไตล์" else "MATCH"
+		numBadge.Size = UDim2.fromOffset(if def.isStyleShowcase then 44 else 52, 20)
 		numBadge.ZIndex = 66
 		numBadge.Parent = card
 		UITheme.addCorner(numBadge, UITheme.Radii.Small)
@@ -1582,7 +1527,7 @@ hintLabel.TextSize = 14
 hintLabel.TextColor3 = UITheme.Colors.TextPrimary
 hintLabel.TextStrokeColor3 = Color3.fromRGB(10, 12, 18)
 hintLabel.TextStrokeTransparency = 0.72
-hintLabel.Text = "A/D คลาน · Space โดด · 1/2/3 อาวุธ · คลิกขวา คลัง/ยกเลิก · Scroll ซูม"
+hintLabel.Text = "A/D คลาน · Space โดด · คลิกขวาค้าง เลื่อนดูแมพ · Scroll ซูม"
 hintLabel.Parent = hintBg
 
 -- Touch-only action buttons (kept clear of default Roblox thumbstick!)
@@ -2287,42 +2232,38 @@ for catIdx, cat in UITheme.ArsenalCategories do
 					require(Shared:WaitForChild("LoadingSkeleton")).clearTileOverlay(skelOv)
 				end
 
-				-- Register into ONE shared staggered queue (zero 30-coroutine storm, zero frame hitch!)
+				-- Register into ONE shared staggered queue; defer building 30 3D ViewportFrames until Arsenal is opened!
 				local reg = shared._bsArsenalRebuilders or {}
 				shared._bsArsenalRebuilders = reg
 				table.insert(reg, rebuildPreview)
-				if ReplicatedStorage:GetAttribute("WeaponMeshesReady") and ReplicatedStorage:GetAttribute("SkinMeshesReady") then
-					task.defer(function()
-						if not shared._bsArsenalFlushing then
-							shared._bsArsenalFlushing = true
-							task.spawn(function()
-								local tok = (shared._bsArsenalTok or 0) + 1
-								shared._bsArsenalTok = tok
-								for i, fn in shared._bsArsenalRebuilders do
-									if shared._bsArsenalTok ~= tok then break end
-									fn()
-									if i % 4 == 0 then task.wait() end
-								end
-								shared._bsArsenalFlushing = false
-							end)
-						end
-					end)
-				end
 				if not shared._bsArsenalHooked then
 					shared._bsArsenalHooked = true
-					local function triggerStaggeredRebuild()
+					local function flushArsenalPreviews()
+						if not shared._bsArsenalOpenedOnce then
+							return
+						end
 						if not (ReplicatedStorage:GetAttribute("WeaponMeshesReady") and ReplicatedStorage:GetAttribute("SkinMeshesReady")) then
 							return
 						end
+						if shared._bsArsenalFlushing then
+							return
+						end
+						shared._bsArsenalFlushing = true
 						local tok = (shared._bsArsenalTok or 0) + 1
 						shared._bsArsenalTok = tok
 						task.spawn(function()
 							for i, fn in (shared._bsArsenalRebuilders or {}) do
-								if shared._bsArsenalTok ~= tok then return end
+								if shared._bsArsenalTok ~= tok then break end
 								fn()
 								if i % 4 == 0 then task.wait() end
 							end
+							shared._bsArsenalFlushing = false
 						end)
+					end
+					shared._bsFlushArsenalPreviews = flushArsenalPreviews
+					local function triggerStaggeredRebuild()
+						shared._bsArsenalFlushing = false
+						flushArsenalPreviews()
 					end
 					ReplicatedStorage:GetAttributeChangedSignal("WeaponMeshesReady"):Connect(triggerStaggeredRebuild)
 					ReplicatedStorage:GetAttributeChangedSignal("SkinMeshesReady"):Connect(triggerStaggeredRebuild)
@@ -2457,6 +2398,12 @@ setArsenalOpen = function(open: boolean)
 	end
 	bottomDock.Visible = not open
 	if open then
+		if not shared._bsArsenalOpenedOnce then
+			shared._bsArsenalOpenedOnce = true
+			if shared._bsFlushArsenalPreviews then
+				shared._bsFlushArsenalPreviews()
+			end
+		end
 		isCharging = false
 		chargePower = 0
 		resetFooterToEquipped()
@@ -2542,7 +2489,7 @@ local ultCinematics = UltimateCinematics.create(fxFolder, hudRoot, {
 	addTrauma = addTrauma,
 	addZoomPunch = function(amount: number)
 		if not GuiService.ReducedMotionEnabled and shakeEnabled then
-			zoomPunch = math.max(zoomPunch, amount)
+			camPan.zoomPunch = math.max(camPan.zoomPunch, amount)
 		end
 	end,
 	popup = spawnFloatingPopup,
@@ -2602,7 +2549,7 @@ end
 local function spawnKillFinisher(pos: Vector3, finisherSkinId: string, victimName: string)
 	addTrauma(Config.FEEDBACK.TIER_TRAUMA.large)
 	if not GuiService.ReducedMotionEnabled and shakeEnabled then
-		zoomPunch = math.max(zoomPunch, 12.0)
+		camPan.zoomPunch = math.max(camPan.zoomPunch, 12.0)
 	end
 	local base = Vector3.new(pos.X, pos.Y, Config.PLANE_Z + 1.8)
 	local pCol = FinisherEffects.playWeaponFinisher(fxFolder, base, finisherSkinId, { scale = 1.0 })
@@ -3403,13 +3350,17 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton2 then
-		-- Priority 1: Right-click cancels active shot/jump charge (never fires or opens Arsenal!)
+		-- Priority 1: Right-click cancels active shot/jump charge or releases Grapple
 		if cancelActiveCharge() then
 			return
 		end
-		-- Priority 2: When idle, toggle ArsenalPanel
-		if not gameProcessed then
-			setArsenalOpen(not arsenalOpen)
+		-- Priority 2: Hold right-click & drag to pan camera across the map (tap right-click to recenter!)
+		if not gameProcessed and not arsenalOpen then
+			local mPos = UserInputService:GetMouseLocation()
+			camPan.dragging = true
+			camPan.moved = false
+			camPan.startMouse = mPos
+			camPan.lastMouse = mPos
 		end
 		return
 	end
@@ -3498,6 +3449,13 @@ end)
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		releaseShot()
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+		if camPan.dragging then
+			if not camPan.moved and camPan.offset.Magnitude > 0.5 then
+				camPan.offset = Vector2.zero
+			end
+			camPan.dragging = false
+		end
 	end
 end)
 
@@ -3666,6 +3624,13 @@ type RigJoint = {
 
 type WormAnimState = {
 	phase: number,
+	humanoid: Humanoid?,
+	hrp: BasePart?,
+	upperTorso: BasePart?,
+	head: BasePart?,
+	animator: Animator?,
+	nextJointProbe: number,
+	nextTrackSync: number,
 	root: RigJoint?,
 	neck: RigJoint?,
 	waist: RigJoint?,
@@ -4126,17 +4091,25 @@ local function updateWormMovementAndShadows(dt: number)
 			end
 			continue
 		end
-		local humanoid = char:FindFirstChildOfClass("Humanoid")
-		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local state = wormStates[char]
+		local humanoid = if state and state.humanoid and state.humanoid.Parent == char then state.humanoid else char:FindFirstChildOfClass("Humanoid")
+		local hrp = if state and state.hrp and state.hrp.Parent == char then state.hrp else (char:FindFirstChild("HumanoidRootPart") :: BasePart?)
 		if not humanoid or not hrp or humanoid.Health <= 0 then
 			continue
 		end
 
-		local state = wormStates[char]
+		local nowClock = os.clock()
 		if not state then
 			local shadow = makeFXPart(fxFolder, Vector3.new(0.18, 4.4, 2.8), Color3.fromRGB(16, 22, 18), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 0.58)
 			state = {
 				phase = 0,
+				humanoid = humanoid,
+				hrp = hrp,
+				upperTorso = char:FindFirstChild("UpperTorso") :: BasePart?,
+				head = char:FindFirstChild("Head") :: BasePart?,
+				animator = humanoid:FindFirstChildOfClass("Animator"),
+				nextJointProbe = nowClock + 0.6,
+				nextTrackSync = 0,
 				root = findRootJoint(char),
 				neck = findNeckJoint(char),
 				waist = findWaistJoint(char),
@@ -4176,17 +4149,26 @@ local function updateWormMovementAndShadows(dt: number)
 				end)
 			end
 		else
-			if not state.root then state.root = findRootJoint(char) end
-			if not state.neck then state.neck = findNeckJoint(char) end
-			if not state.waist then state.waist = findWaistJoint(char) end
-			if not state.rightShoulder then state.rightShoulder = findRightShoulder(char) end
-			if not state.leftShoulder then state.leftShoulder = findLeftShoulder(char) end
-			if not state.rightElbow then state.rightElbow = findRightElbow(char) end
-			if not state.leftElbow then state.leftElbow = findLeftElbow(char) end
-			if not state.rightHip then state.rightHip = findRightHip(char) end
-			if not state.leftHip then state.leftHip = findLeftHip(char) end
-			if not state.rightKnee then state.rightKnee = findRightKnee(char) end
-			if not state.leftKnee then state.leftKnee = findLeftKnee(char) end
+			state.humanoid = humanoid
+			state.hrp = hrp
+			-- Probe missing joints at most ~1.5x/sec so R6/partial avatars NEVER trigger GetDescendants() every frame!
+			if nowClock >= state.nextJointProbe then
+				state.nextJointProbe = nowClock + 0.65
+				if not state.upperTorso or not state.upperTorso.Parent then state.upperTorso = char:FindFirstChild("UpperTorso") :: BasePart? end
+				if not state.head or not state.head.Parent then state.head = char:FindFirstChild("Head") :: BasePart? end
+				if not state.animator or not state.animator.Parent then state.animator = humanoid:FindFirstChildOfClass("Animator") end
+				if not state.root then state.root = findRootJoint(char) end
+				if not state.neck then state.neck = findNeckJoint(char) end
+				if not state.waist then state.waist = findWaistJoint(char) end
+				if not state.rightShoulder then state.rightShoulder = findRightShoulder(char) end
+				if not state.leftShoulder then state.leftShoulder = findLeftShoulder(char) end
+				if not state.rightElbow then state.rightElbow = findRightElbow(char) end
+				if not state.leftElbow then state.leftElbow = findLeftElbow(char) end
+				if not state.rightHip then state.rightHip = findRightHip(char) end
+				if not state.leftHip then state.leftHip = findLeftHip(char) end
+				if not state.rightKnee then state.rightKnee = findRightKnee(char) end
+				if not state.leftKnee then state.leftKnee = findLeftKnee(char) end
+			end
 		end
 
 		-- Soft contact drop shadow directly beneath every Avatar (readability during jumps!)
@@ -4253,7 +4235,7 @@ local function updateWormMovementAndShadows(dt: number)
 
 		-- Dynamic per-avatar chest-on-ground offset so ANY R15/R6 avatar's chest hugs the grass cleanly!
 		local groundDrop = humanoid.HipHeight + hrp.Size.Y * 0.5
-		local utPart = char:FindFirstChild("UpperTorso") :: BasePart?
+		local utPart = state.upperTorso
 		local halfChestThick = if utPart then math.min(0.75, utPart.Size.Z * 0.62) else 0.64
 		local dynamicBellyY = if groundDrop > 1.2 then -math.clamp(groundDrop - halfChestThick, 1.50, 2.65) else mv.BELLY_Y_OFFSET
 
@@ -4287,12 +4269,16 @@ local function updateWormMovementAndShadows(dt: number)
 				-- Rhythmic army-crawl forward surge synchronized with arm pull!
 				humanoid.WalkSpeed = mv.COIL_SPEED + (mv.SURGE_SPEED - mv.COIL_SPEED) * ((1 - arch) ^ 1.15)
 			end
-			local animator = humanoid:FindFirstChildOfClass("Animator")
-			if animator then
-				for _, track in animator:GetPlayingAnimationTracks() do
-					local name = string.lower(track.Name)
-					if string.find(name, "walk") or string.find(name, "run") then
-						track:AdjustSpeed(mv.SQUISH_ANIM_SPEED)
+			if nowClock >= state.nextTrackSync then
+				state.nextTrackSync = nowClock + 0.18
+				local animator = state.animator or humanoid:FindFirstChildOfClass("Animator")
+				state.animator = animator
+				if animator then
+					for _, track in animator:GetPlayingAnimationTracks() do
+						local name = string.lower(track.Name)
+						if string.find(name, "walk") or string.find(name, "run") then
+							track:AdjustSpeed(mv.SQUISH_ANIM_SPEED)
+						end
 					end
 				end
 			end
@@ -4683,30 +4669,75 @@ RunService.RenderStepped:Connect(function(dt)
 	local now = os.clock()
 	local wind = ReplicatedStorage:GetAttribute("Wind") or 0
 
-	-- Parallax clouds & gentle waterline foam shimmer (per game-visuals)
-	local backdrop = workspace:FindFirstChild("WormsBackdrop")
+	-- Parallax clouds & gentle waterline foam shimmer (cached per backdrop instance -> ZERO GetChildren() table allocs per frame!)
+	local backdrop = shared._bsBackdropFolder
+	if not backdrop or backdrop.Parent ~= workspace then
+		backdrop = workspace:FindFirstChild("WormsBackdrop")
+		shared._bsBackdropFolder = backdrop
+		local clouds: { Model } = {}
+		local foams: { BasePart } = {}
+		if backdrop then
+			for _, child in backdrop:GetChildren() do
+				if child.Name == "Cloud" and child:IsA("Model") then
+					table.insert(clouds, child)
+				elseif child.Name == "FoamWave" and child:IsA("BasePart") then
+					table.insert(foams, child)
+				end
+			end
+		end
+		shared._bsBackdropClouds = clouds
+		shared._bsBackdropFoams = foams
+	end
 	if backdrop then
-		local baseDrift = if math.abs(wind) > 0.2 then wind * 0.45 else 2.2
-		for _, child in backdrop:GetChildren() do
-			if child.Name == "Cloud" and child:IsA("Model") then
-				local factor = child:GetAttribute("DriftFactor") or 1
-				local p = child:GetPivot()
-				local nx = p.Position.X + baseDrift * factor * dt
-				if nx > 295 then nx = -295 elseif nx < -295 then nx = 295 end
-				child:PivotTo(CFrame.new(nx, p.Position.Y, p.Position.Z))
-			elseif child.Name == "FoamWave" and child:IsA("BasePart") then
-				child.Position = Vector3.new(0, Config.WATER_TOP_Y + 0.2 + math.sin(now * 2.2) * 0.16, child.Position.Z)
+		local clouds = shared._bsBackdropClouds :: { Model }?
+		if clouds and #clouds > 0 then
+			local baseDrift = if math.abs(wind) > 0.2 then wind * 0.45 else 2.2
+			for _, child in clouds do
+				if child.Parent then
+					local factor = child:GetAttribute("DriftFactor") or 1
+					local p = child:GetPivot()
+					local nx = p.Position.X + baseDrift * factor * dt
+					if nx > 295 then nx = -295 elseif nx < -295 then nx = 295 end
+					child:PivotTo(CFrame.new(nx, p.Position.Y, p.Position.Z))
+				end
+			end
+		end
+		local foams = shared._bsBackdropFoams :: { BasePart }?
+		if foams then
+			for _, child in foams do
+				if child.Parent then
+					child.Position = Vector3.new(0, Config.WATER_TOP_Y + 0.2 + math.sin(now * 2.2) * 0.16, child.Position.Z)
+				end
 			end
 		end
 	end
 
-	for _, sp in windSpecks do
-		local p = sp.Position
-		local nx = p.X + wind * 1.4 * dt
-		if nx > 185 then nx = -185 elseif nx < -185 then nx = 185 end
-		sp.Position = Vector3.new(nx, p.Y, p.Z)
-		sp.Transparency = if math.abs(wind) > 0.8 then 0.52 else 0.92
-		sp.Size = Vector3.new(math.clamp(math.abs(wind) * 0.22, 0.8, 3.6), 0.14, 0.14)
+	-- Wind specks: completely sleep at 0 C++ property writes when wind is calm!
+	local absWind = math.abs(wind)
+	if absWind <= 0.2 then
+		if not shared._bsWindSpecksHidden then
+			shared._bsWindSpecksHidden = true
+			shared._bsLastWindVal = nil
+			for _, sp in windSpecks do
+				sp.Transparency = 1
+			end
+		end
+	else
+		shared._bsWindSpecksHidden = false
+		local windChanged = (shared._bsLastWindVal ~= wind)
+		shared._bsLastWindVal = wind
+		local spTransp = if absWind > 0.8 then 0.52 else 0.92
+		local spSize = Vector3.new(math.clamp(absWind * 0.22, 0.8, 3.6), 0.14, 0.14)
+		for _, sp in windSpecks do
+			local p = sp.Position
+			local nx = p.X + wind * 1.4 * dt
+			if nx > 185 then nx = -185 elseif nx < -185 then nx = 185 end
+			sp.Position = Vector3.new(nx, p.Y, p.Z)
+			if windChanged then
+				sp.Transparency = spTransp
+				sp.Size = spSize
+			end
+		end
 	end
 
 	local char = player.Character
@@ -4717,26 +4748,82 @@ RunService.RenderStepped:Connect(function(dt)
 	local camLerpSpeed = 4.5
 	local ultCam = ultCinematics.getCameraOverride(now)
 	local trackedPos = if trackedProjectile and trackedProjectile.Parent then getSmoothProjectilePos(trackedProjectile) else nil
+	if camPan.dragging then
+		if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+			camPan.dragging = false
+		else
+			local curMouse = UserInputService:GetMouseLocation()
+			if (curMouse - camPan.startMouse).Magnitude > 4 then
+				camPan.moved = true
+			end
+			local dm = curMouse - camPan.lastMouse
+			camPan.lastMouse = curMouse
+			local vpH = math.max(1, camera.ViewportSize.Y)
+			local studsPerPx = (2 * currentCamZ * math.tan(math.rad(Config.CAMERA_FOV * 0.5))) / vpH
+			camPan.offset = Vector2.new(
+				camPan.offset.X - dm.X * studsPerPx,
+				camPan.offset.Y + dm.Y * studsPerPx
+			)
+		end
+	end
+
 	if ultCam then
+		camPan.offset = Vector2.zero
 		desiredFocus = ultCam.focus
 		desiredZ = ultCam.camZ
 		camLerpSpeed = ultCam.lerpSpeed
 	elseif trackedPos then
+		camPan.offset = Vector2.zero
 		desiredFocus = Vector3.new(trackedPos.X, math.max(trackedPos.Y, -8), Config.PLANE_Z)
 		desiredZ = math.clamp(targetCamZ * 0.92, Config.CAMERA_MIN_Z + 12, 132)
 		camLerpSpeed = 7.5
 	elseif holdPos and now < holdUntil then
 		desiredFocus = Vector3.new(holdPos.X, math.max(holdPos.Y, -8), Config.PLANE_Z)
 	elseif hrp then
-		desiredFocus = Vector3.new(hrp.Position.X, math.max(hrp.Position.Y, -8) + Config.CAMERA_OFFSET_Y, Config.PLANE_Z)
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not camPan.dragging and ((hum and hum.MoveDirection.Magnitude > 0.05) or isJumpCharging) then
+			camPan.offset = camPan.offset:Lerp(Vector2.zero, math.clamp(dt * 10, 0, 1))
+			if camPan.offset.Magnitude < 0.25 then
+				camPan.offset = Vector2.zero
+			end
+		end
+
+		local hw = tonumber(ReplicatedStorage:GetAttribute("CurrentMapHalfWidth")) or 0
+		local baseX = hrp.Position.X + camPan.offset.X
+		local baseY = math.clamp(hrp.Position.Y, -16, 46) + Config.CAMERA_OFFSET_Y + camPan.offset.Y
+		if hw > 0 then
+			local vpSize = camera.ViewportSize
+			local aspect = vpSize.X / math.max(1, vpSize.Y)
+			local halfViewW = currentCamZ * math.tan(math.rad(Config.CAMERA_FOV * 0.5)) * aspect
+			local maxFocusX = math.max(28, (hw + 26) - halfViewW * 0.80)
+			local clampedX = math.clamp(baseX, -maxFocusX, maxFocusX)
+			local clampedY = math.clamp(baseY, -14, 48)
+			-- Keep pan offset clamped so reversing drag responds immediately without deadzone!
+			camPan.offset = Vector2.new(
+				clampedX - hrp.Position.X,
+				clampedY - (math.clamp(hrp.Position.Y, -16, 46) + Config.CAMERA_OFFSET_Y)
+			)
+			desiredFocus = Vector3.new(clampedX, clampedY, Config.PLANE_Z)
+		else
+			local clampedX = math.clamp(baseX, -155, 155)
+			local clampedY = math.clamp(baseY, -14, 54)
+			camPan.offset = Vector2.new(
+				clampedX - hrp.Position.X,
+				clampedY - (math.clamp(hrp.Position.Y, -16, 46) + Config.CAMERA_OFFSET_Y)
+			)
+			desiredFocus = Vector3.new(clampedX, clampedY, Config.PLANE_Z)
+		end
+		if camPan.dragging then
+			camLerpSpeed = 26
+		end
 	end
 
 	camFocus = camFocus:Lerp(desiredFocus, math.clamp(dt * camLerpSpeed, 0, 1))
-	zoomPunch = math.max(0, zoomPunch - dt * 18)
-	currentCamZ = currentCamZ + ((desiredZ - zoomPunch) - currentCamZ) * math.clamp(dt * 4.5, 0, 1)
+	camPan.zoomPunch = math.max(0, camPan.zoomPunch - dt * 18)
+	currentCamZ = currentCamZ + ((desiredZ - camPan.zoomPunch) - currentCamZ) * math.clamp(dt * 4.5, 0, 1)
 
 	if hrp and char then
-		if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
+		if UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse and not camPan.dragging then
 			updateAimFromScreenPos(UserInputService:GetMouseLocation(), hrp.Position)
 		end
 		applyLocalWeaponAim(char, hrp)
@@ -4814,7 +4901,7 @@ RunService.RenderStepped:Connect(function(dt)
 						Color = Color3.fromRGB(228, 72, 36),
 						Transparency = 1,
 					}):Play()
-					task.delay(0.24, function() flame:Destroy() end)
+					task.delay(0.24, function() releaseFXPart(flame) end)
 					if (math.floor(os.clock() * 18) % 2) == 0 then
 						cinematic:jetPuff(exhaust)
 					end
@@ -4982,6 +5069,7 @@ end)
 -- ==========================================================
 -- Live Burning Status VFX & Overhead Badge (for Players & Practice Bots!)
 -- ==========================================================
+do
 local burnFXMap: { [Model]: { att: Attachment, badge: BillboardGui, lbl: TextLabel } } = {}
 
 local function syncModelBurnFX(model: Model)
@@ -5111,14 +5199,37 @@ task.spawn(function()
 		if c:IsA("Model") then watchBurnModel(c) end
 	end)
 end)
+end
 
 -- ==========================================================
 -- Frozen Status VFX: icy shell + overhead "skip turn" badge.
 -- Server clears IsFrozen immediately when the model takes any damage.
 -- ==========================================================
-local freezeFXMap: { [Model]: { block: Part, badge: BillboardGui, lbl: TextLabel } } = {}
+do
+local freezeFXMap: { [Model]: { block: Part, badge: BillboardGui, lbl: TextLabel, hrp: BasePart } } = {}
 local freezeWatchedModels = setmetatable({}, { __mode = "k" })
 local freezeWatchedFolders = setmetatable({}, { __mode = "k" })
+local freezeStepConn: RBXScriptConnection? = nil
+
+local function ensureFreezeStepConn()
+	if next(freezeFXMap) == nil then
+		if freezeStepConn then
+			freezeStepConn:Disconnect()
+			freezeStepConn = nil
+		end
+		return
+	end
+	if freezeStepConn then
+		return
+	end
+	freezeStepConn = RunService.RenderStepped:Connect(function()
+		for _, entry in freezeFXMap do
+			if entry.hrp.Parent and entry.block.Parent then
+				entry.block.CFrame = entry.hrp.CFrame * CFrame.new(0, 0.2, 0)
+			end
+		end
+	end)
+end
 
 local function spawnFreezeBreak(pos: Vector3)
 	spawnDustPuff(pos, 3, Color3.fromRGB(196, 238, 255), 4.2, 2.3)
@@ -5132,7 +5243,7 @@ local function spawnFreezeBreak(pos: Vector3)
 			Transparency = 1,
 		}):Play()
 		task.delay(0.42, function()
-			shard:Destroy()
+			releaseFXPart(shard)
 		end)
 	end
 end
@@ -5146,8 +5257,9 @@ local function syncModelFreezeFX(model: Model)
 	if not isFrozen or not model.Parent or not hrp or not hum or hum.Health <= 0 then
 		if entry then
 			freezeFXMap[model] = nil
+			ensureFreezeStepConn()
 			if entry.block and entry.block.Parent then
-				entry.block:Destroy()
+				releaseFXPart(entry.block)
 			end
 			-- Shatter only when a living target thaws from damage, not on respawn/despawn.
 			if model.Parent and hrp and hum and hum.Health > 0 then
@@ -5204,9 +5316,11 @@ local function syncModelFreezeFX(model: Model)
 		lbl.TextStrokeTransparency = 0.2
 		lbl.Parent = pill
 
-		entry = { block = block, badge = badge, lbl = lbl }
+		entry = { block = block, badge = badge, lbl = lbl, hrp = hrp }
 		freezeFXMap[model] = entry
+		ensureFreezeStepConn()
 	end
+	entry.hrp = hrp
 
 	entry.lbl.Text = string.format("❄ แช่แข็ง · ข้ามตา %d เทิร์น", turns)
 	if model == player.Character then
@@ -5226,15 +5340,6 @@ local function watchFreezeModel(instance: Instance)
 	end)
 	syncModelFreezeFX(model)
 end
-
-RunService.RenderStepped:Connect(function()
-	for model, entry in freezeFXMap do
-		local hrp = model:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if hrp and entry.block.Parent then
-			entry.block.CFrame = hrp.CFrame * CFrame.new(0, 0.2, 0)
-		end
-	end
-end)
 
 for _, p in Players:GetPlayers() do
 	if p.Character then watchFreezeModel(p.Character) end
@@ -5266,3 +5371,4 @@ workspace.ChildAdded:Connect(function(child)
 		watchFreezeFolder(child)
 	end
 end)
+end

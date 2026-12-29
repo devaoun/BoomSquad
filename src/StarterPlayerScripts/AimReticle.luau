@@ -95,13 +95,33 @@ local function makeChevron(parent: Instance, pos: UDim2, sizePx: number, thickPx
 	return holder
 end
 
+local DARK_STROKE_COL = Color3.fromRGB(16, 20, 26)
+local barTintCache = setmetatable({}, { __mode = "k" }) :: any
+
 local function colorAllBars(root: Instance, col: Color3)
-	for _, d in root:GetDescendants() do
-		if d:IsA("Frame") and d.BackgroundTransparency < 0.99 then
-			d.BackgroundColor3 = col
-		elseif d:IsA("UIStroke") and d.Color ~= Color3.fromRGB(16, 20, 26) then
-			d.Color = col
+	local rec = barTintCache[root]
+	if not rec then
+		local frames: { Frame } = {}
+		local strokes: { UIStroke } = {}
+		for _, d in root:GetDescendants() do
+			if d:IsA("Frame") and d.BackgroundTransparency < 0.99 then
+				table.insert(frames, d)
+			elseif d:IsA("UIStroke") and d.Color ~= DARK_STROKE_COL then
+				table.insert(strokes, d)
+			end
 		end
+		rec = { lastCol = nil :: Color3?, frames = frames, strokes = strokes }
+		barTintCache[root] = rec
+	end
+	if rec.lastCol == col then
+		return
+	end
+	rec.lastCol = col
+	for _, f in rec.frames do
+		f.BackgroundColor3 = col
+	end
+	for _, s in rec.strokes do
+		s.Color = col
 	end
 end
 
@@ -412,23 +432,29 @@ function AimReticle.create(fxFolder: Folder)
 	type TriArrow = {
 		top: WedgePart,
 		bot: WedgePart,
+		topOut: WedgePart,
+		botOut: WedgePart,
 	}
 	local assistArrows: { TriArrow } = {}
+	local outlineCol = Color3.fromRGB(16, 18, 24)
 	for _ = 1, aaCfg.MAX_ARROWS do
 		table.insert(assistArrows, {
-			top = makeWedge(assistFolder, Color3.fromRGB(255, 246, 178)),
-			bot = makeWedge(assistFolder, Color3.fromRGB(255, 246, 178)),
+			top = makeWedge(assistFolder, Color3.fromRGB(255, 198, 36)),
+			bot = makeWedge(assistFolder, Color3.fromRGB(255, 198, 36)),
+			topOut = makeWedge(assistFolder, outlineCol),
+			botOut = makeWedge(assistFolder, outlineCol),
 		})
 	end
 
-	-- Soft friendly circular target marker pool (up to 6 for SkyShell split / ClusterBomb fan / TwinRocket!)
+	-- High-contrast circular target marker pool with dark outline ring!
 	local maxMarkers = math.max(aaCfg.MAX_MARKERS or 6, 9)
-	type TargetMarker = { outer: Part, inner: Part }
+	type TargetMarker = { ringOut: Part, outer: Part, inner: Part }
 	local assistMarkers: { TargetMarker } = {}
 	for _ = 1, maxMarkers do
 		table.insert(assistMarkers, {
-			outer = makeFXPart(assistFolder, Vector3.new(0.16, 4.0, 4.0), Color3.fromRGB(255, 168, 92), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 1),
-			inner = makeFXPart(assistFolder, Vector3.new(0.20, 1.6, 1.6), Color3.fromRGB(255, 250, 210), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 1),
+			ringOut = makeFXPart(assistFolder, Vector3.new(0.14, 4.9, 4.9), outlineCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 1),
+			outer = makeFXPart(assistFolder, Vector3.new(0.18, 4.2, 4.2), Color3.fromRGB(255, 108, 38), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 1),
+			inner = makeFXPart(assistFolder, Vector3.new(0.22, 1.7, 1.7), Color3.fromRGB(255, 250, 210), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder, 1),
 		})
 	end
 
@@ -455,24 +481,51 @@ function AimReticle.create(fxFolder: Folder)
 		return Vector3.new(camP.X + (posXY.X - camP.X) * ratio, camP.Y + (posXY.Y - camP.Y) * ratio, zFX), ratio
 	end
 
+	local shownTriCount = 0
+	local shownMarkerCount = 0
+	local beaconWasVisible = false
+	local worldGuidesDirty = true
+
 	local function hideAimAssist()
-		for _, a in assistArrows do
-			a.top.Transparency = 1
-			a.bot.Transparency = 1
+		if shownTriCount > 0 then
+			for i = 1, shownTriCount do
+				local a = assistArrows[i]
+				a.top.Transparency = 1
+				a.bot.Transparency = 1
+				a.topOut.Transparency = 1
+				a.botOut.Transparency = 1
+			end
+			shownTriCount = 0
 		end
-		for _, m in assistMarkers do
-			m.outer.Transparency = 1
-			m.inner.Transparency = 1
+		if shownMarkerCount > 0 then
+			for i = 1, shownMarkerCount do
+				local m = assistMarkers[i]
+				m.ringOut.Transparency = 1
+				m.outer.Transparency = 1
+				m.inner.Transparency = 1
+			end
+			shownMarkerCount = 0
 		end
 	end
 
 	local function placeTriangle(a: TriArrow, pos: Vector3, angleRad: number, col: Color3, transp: number, scale: number)
 		local drawPos, ratio = compensateParallax(pos, pos.Z)
 		local s = scale * ratio
-		local lenX = 1.92 * s
-		local halfH = 0.92 * s
-		local thickZ = 0.16
+		local lenX = 2.75 * s
+		local halfH = 1.36 * s
+		local thickZ = 0.22
 		local baseCF = CFrame.new(drawPos.X, drawPos.Y, drawPos.Z) * CFrame.Angles(0, 0, angleRad)
+
+		-- Crisp dark backing silhouette so bright arrows pop on white kitchen tiles, oak wood & sky!
+		local outLenX = lenX * 1.28
+		local outHalfH = halfH * 1.34
+		local outCF = CFrame.new(drawPos.X, drawPos.Y, drawPos.Z - 0.08) * CFrame.Angles(0, 0, angleRad)
+		a.topOut.Size = Vector3.new(thickZ, outHalfH, outLenX)
+		a.botOut.Size = Vector3.new(thickZ, outHalfH, outLenX)
+		a.topOut.CFrame = outCF * CFrame.new(0, outHalfH * 0.5, 0) * TRI_TOP_ROT
+		a.botOut.CFrame = outCF * CFrame.new(0, -outHalfH * 0.5, 0) * TRI_BOT_ROT
+		a.topOut.Transparency = math.clamp(transp + 0.06, 0.08, 0.45)
+		a.botOut.Transparency = math.clamp(transp + 0.06, 0.08, 0.45)
 
 		a.top.Size = Vector3.new(thickZ, halfH, lenX)
 		a.bot.Size = Vector3.new(thickZ, halfH, lenX)
@@ -486,18 +539,22 @@ function AimReticle.create(fxFolder: Folder)
 
 	local function placeMarker(m: TargetMarker, pos: Vector3, col: Color3, scale: number, now: number, phaseOff: number, transpAdd: number?)
 		local drawPos, ratio = compensateParallax(pos, pos.Z)
-		local slowPulse = 0.5 + 0.5 * math.sin(now * 2.4 + phaseOff)
+		local slowPulse = 0.5 + 0.5 * math.sin(now * 2.8 + phaseOff)
 		local ringScale = scale * ratio * (0.94 + slowPulse * 0.14)
 		local tAdd = transpAdd or 0
-		m.outer.Size = Vector3.new(0.16, 4.0 * ringScale, 4.0 * ringScale)
+		m.ringOut.Size = Vector3.new(0.16, 4.9 * ringScale, 4.9 * ringScale)
+		m.ringOut.CFrame = CFrame.new(drawPos.X, drawPos.Y, drawPos.Z - 0.05) * CFrame.Angles(0, math.rad(90), 0)
+		m.ringOut.Transparency = math.clamp(0.14 + tAdd, 0.10, 0.55)
+
+		m.outer.Size = Vector3.new(0.20, 4.15 * ringScale, 4.15 * ringScale)
 		m.outer.CFrame = CFrame.new(drawPos.X, drawPos.Y, drawPos.Z) * CFrame.Angles(0, math.rad(90), 0)
 		m.outer.Color = col
-		m.outer.Transparency = math.clamp(0.46 + (1 - slowPulse) * 0.20 + tAdd, 0.30, 0.88)
+		m.outer.Transparency = math.clamp(0.08 + (1 - slowPulse) * 0.12 + tAdd, 0.05, 0.45)
 
-		m.inner.Size = Vector3.new(0.20, 1.5 * ringScale, 1.5 * ringScale)
-		m.inner.CFrame = CFrame.new(drawPos.X, drawPos.Y, drawPos.Z + 0.03) * CFrame.Angles(0, math.rad(90), 0)
-		m.inner.Color = Color3.fromRGB(255, 252, 226)
-		m.inner.Transparency = math.clamp(0.36 + (1 - slowPulse) * 0.18 + tAdd, 0.24, 0.85)
+		m.inner.Size = Vector3.new(0.24, 1.65 * ringScale, 1.65 * ringScale)
+		m.inner.CFrame = CFrame.new(drawPos.X, drawPos.Y, drawPos.Z + 0.04) * CFrame.Angles(0, math.rad(90), 0)
+		m.inner.Color = Color3.fromRGB(255, 248, 178)
+		m.inner.Transparency = math.clamp(0.05 + (1 - slowPulse) * 0.10 + tAdd, 0.02, 0.40)
 	end
 
 	type SimResult = {
@@ -624,7 +681,8 @@ function AimReticle.create(fxFolder: Folder)
 			pos = pos + step
 			arcDist += stepLen
 
-			if pos.Y <= Config.WATER_TOP_Y and prevPos.Y > Config.WATER_TOP_Y then
+			local mapHasWater = ReplicatedStorage:GetAttribute("CurrentMapHasWater") ~= false
+			if mapHasWater and pos.Y <= Config.WATER_TOP_Y and prevPos.Y > Config.WATER_TOP_Y then
 				local frac = (prevPos.Y - Config.WATER_TOP_Y) / math.max(0.001, prevPos.Y - pos.Y)
 				local wx = prevPos.X + (pos.X - prevPos.X) * frac
 				local wp = Vector3.new(wx, Config.WATER_TOP_Y, Config.PLANE_Z)
@@ -636,6 +694,8 @@ function AimReticle.create(fxFolder: Folder)
 				pos = wp
 				impactPos = wp
 				impactIsWater = true
+				break
+			elseif not mapHasWater and pos.Y <= -48 then
 				break
 			end
 
@@ -701,9 +761,9 @@ function AimReticle.create(fxFolder: Folder)
 		local origin = Vector3.new(ctx.hrpPos.X, ctx.hrpPos.Y + spec.originYOff, Config.PLANE_Z)
 		local pwr = math.clamp(ctx.chargePower, spec.minPower, 1)
 		local zFX = Config.PLANE_Z + aaCfg.Z_OFFSET
-		local softCol = baseCol:Lerp(Color3.fromRGB(255, 248, 200), 0.62)
-		local waterCol = Color3.fromRGB(118, 222, 255)
-		local hitCol = baseCol:Lerp(Color3.fromRGB(255, 168, 92), 0.50)
+		local softCol = baseCol:Lerp(Color3.fromRGB(255, 198, 36), 0.72)
+		local waterCol = Color3.fromRGB(48, 198, 255)
+		local hitCol = Color3.fromRGB(255, 92, 32)
 
 		local triUsed = 0
 		local markerUsed = 0
@@ -731,10 +791,13 @@ function AimReticle.create(fxFolder: Folder)
 
 				localIdx += 1
 				triUsed += 1
-				local blink = 0.5 + 0.5 * math.sin(ctx.now * 2.1 - localIdx * 0.34 - phaseShift)
-				local col = colTint:Lerp(Color3.fromRGB(255, 255, 240), blink * 0.38)
-				local transp = math.clamp(0.46 + (1 - blink) * 0.24 + (localIdx / math.max(1, maxBudget)) * 0.08 + transpAdd, 0.40, 0.84)
-				local scArrow = (0.94 + blink * 0.08) * scaleMul
+				local blink = 0.5 + 0.5 * math.sin(ctx.now * 3.2 - localIdx * 0.34 - phaseShift)
+				local col = colTint:Lerp(Color3.fromRGB(255, 242, 108), blink * 0.42)
+				local transp = math.clamp(0.05 + (1 - blink) * 0.14 + (localIdx / math.max(1, maxBudget)) * 0.06 + transpAdd, 0.04, 0.32)
+				local scArrow = (0.98 + blink * 0.12) * scaleMul
+				if triUsed > shownTriCount then
+					shownTriCount = triUsed
+				end
 				placeTriangle(assistArrows[triUsed], Vector3.new(apX, apY, zFX), ang, col, transp, scArrow)
 				targetD += spacing
 			end
@@ -743,6 +806,9 @@ function AimReticle.create(fxFolder: Folder)
 		local function emitMarker(pos3: Vector3, colTint: Color3, scale: number, phaseOff: number, transpAdd: number?)
 			if markerUsed >= maxMarkers then return end
 			markerUsed += 1
+			if markerUsed > shownMarkerCount then
+				shownMarkerCount = markerUsed
+			end
 			placeMarker(assistMarkers[markerUsed], Vector3.new(pos3.X, pos3.Y, zFX + 0.06), colTint, scale, ctx.now, phaseOff, transpAdd)
 		end
 
@@ -940,16 +1006,22 @@ function AimReticle.create(fxFolder: Folder)
 	end
 
 	local function hideWorldGuides()
-		skyBeam.Transparency = 1
-		skySpanBar.Transparency = 1
-		skyCapL.Transparency = 1
-		skyCapR.Transparency = 1
-		skyArrowL.Transparency = 1
-		skyArrowR.Transparency = 1
-		for _, t in skyDropTicks do t.Transparency = 1 end
-		for _, d in grappleDots do d.Transparency = 1 end
-		blastRing.Transparency = 1
-		setBeaconVisible(false)
+		if worldGuidesDirty then
+			worldGuidesDirty = false
+			skyBeam.Transparency = 1
+			skySpanBar.Transparency = 1
+			skyCapL.Transparency = 1
+			skyCapR.Transparency = 1
+			skyArrowL.Transparency = 1
+			skyArrowR.Transparency = 1
+			for _, t in skyDropTicks do t.Transparency = 1 end
+			for _, d in grappleDots do d.Transparency = 1 end
+			blastRing.Transparency = 1
+		end
+		if beaconWasVisible then
+			beaconWasVisible = false
+			setBeaconVisible(false)
+		end
 		hideAimAssist()
 	end
 
@@ -995,6 +1067,7 @@ function AimReticle.create(fxFolder: Folder)
 		local aimDeg = math.deg(math.atan2(ctx.aimDir.Y, ctx.aimDir.X))
 
 		if mode == "sky" then
+			worldGuidesDirty = true
 			local spec = SKY_SPECS[weapon] or SKY_SPECS.AirDrop
 			local tx = math.clamp(ctx.mouseWorldPos.X, -spec.maxX, spec.maxX)
 			local zFX = Config.PLANE_Z + 4.4
@@ -1041,6 +1114,7 @@ function AimReticle.create(fxFolder: Folder)
 			local arrowY = barY + 8.5 + math.sin(now * 6) * 0.85
 			local beaconM = ensureTargetBeacon()
 			if beaconM then
+				beaconWasVisible = true
 				setBeaconVisible(true, Vector3.new(tx, barY + 2.6 + math.sin(now * 5.2) * 0.75, zFX + 0.15), col, now * 1.4)
 				skyArrowL.Transparency = 1
 				skyArrowR.Transparency = 1
@@ -1076,6 +1150,9 @@ function AimReticle.create(fxFolder: Folder)
 					end
 					local marker = assistMarkers[i]
 					if marker then
+						if i > shownMarkerCount then
+							shownMarkerCount = i
+						end
 						local mCol = if shot.isWater then Color3.fromRGB(118, 222, 255)
 							elseif weapon == "FireRain" then Color3.fromRGB(255, 190, 92)
 							elseif weapon == "IceStorm" then Color3.fromRGB(168, 240, 255)
@@ -1115,6 +1192,7 @@ function AimReticle.create(fxFolder: Folder)
 				digGroup.Visible = true
 				colorAllBars(digGroup, col)
 			elseif weapon == "HammerSlam" then
+				worldGuidesDirty = true
 				digGroup.Visible = true
 				colorAllBars(digGroup, col)
 				blastRing.Size = Vector3.new(0.22, Config.HAMMER_SLAM.DIG_RADIUS * 2, Config.HAMMER_SLAM.DIG_RADIUS * 2)
@@ -1143,6 +1221,7 @@ function AimReticle.create(fxFolder: Folder)
 			arrowGroup.Rotation = -aimDeg
 			colorAllBars(arrowGroup, col)
 		elseif mode == "grapple" then
+			worldGuidesDirty = true
 			local origin = Vector3.new(ctx.hrpPos.X, ctx.hrpPos.Y + Config.MOVEMENT.BAZOOKA_OFFSET_Y, Config.PLANE_Z)
 			local hit = workspace:Raycast(origin, Vector3.new(ctx.aimDir.X, ctx.aimDir.Y, 0) * Config.GRAPPLE.MAX_RANGE, ctx.terrainRayParams)
 			local gCol = if hit then Color3.fromRGB(72, 240, 198) else Color3.fromRGB(224, 72, 72)

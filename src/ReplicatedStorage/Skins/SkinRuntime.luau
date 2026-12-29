@@ -33,8 +33,13 @@ local LEGACY_BULB_COLORS = {
 local function ensureAnimator()
 	if animatorStarted or not RunService:IsClient() then return end
 	animatorStarted = true
-	RunService.Heartbeat:Connect(function()
+	local accum = 0
+	RunService.Heartbeat:Connect(function(dt: number)
 		if #activeGimmicks == 0 then return end
+		accum += dt
+		-- 30 Hz gimmick color tick (cuts C++ bridge Color writes by 50–85% on 60–240 FPS monitors with identical visual smoothness!)
+		if accum < (1 / 30) then return end
+		accum = 0
 		local now = os.clock()
 		local speed = 3.2 + globalChargeBoost * 6.8
 		local i = #activeGimmicks

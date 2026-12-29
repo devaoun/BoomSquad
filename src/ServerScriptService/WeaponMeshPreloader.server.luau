@@ -29,6 +29,7 @@ local function normalizeWeaponModel(wName: string, container: Instance): Model?
 	local model = Instance.new("Model")
 	model.Name = wName
 
+	local isEnvProp = (string.sub(wName, 1, 4) == "Env_")
 	local parts: { MeshPart } = {}
 	for _, d in container:GetDescendants() do
 		if d:IsA("MeshPart") then
@@ -38,7 +39,7 @@ local function normalizeWeaponModel(wName: string, container: Instance): Model?
 			clone.CanQuery = false
 			clone.CanTouch = false
 			clone.Massless = true
-			clone.CastShadow = true
+			clone.CastShadow = isEnvProp
 			clone.Parent = model
 			table.insert(parts, clone)
 		end
@@ -90,7 +91,7 @@ local function normalizeSkinV2Model(assetName: string, container: Instance, pack
 			clone.CanQuery = false
 			clone.CanTouch = false
 			clone.Massless = true
-			clone.CastShadow = true
+			clone.CastShadow = false
 			SkinDesignSystem.applyPartStyle(clone, ov)
 			clone.Parent = model
 			table.insert(parts, clone)

@@ -112,7 +112,7 @@ function CinematicVFX:_burst(pos: Vector3, items: { any }, duration: number, lig
 		light.Color = lightSpec.color or Color3.fromRGB(255, 190, 110)
 		light.Brightness = lightSpec.brightness or 4
 		light.Range = lightSpec.range or 18
-		light.Shadows = true
+		light.Shadows = false
 		light.Parent = anchor
 		local fade = TweenService:Create(
 			light,

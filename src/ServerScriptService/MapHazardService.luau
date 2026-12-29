@@ -21,13 +21,21 @@ type MineEntry = {
 	vy: number,
 	detonated: boolean,
 	fxStyle: string?,
+	settledCarveVer: number,
+}
+
+type BotEntry = {
+	model: Model,
+	hrp: BasePart,
+	hum: Humanoid,
 }
 
 local minesFolder: Folder? = nil
 local botsFolder: Folder? = nil
 local gravesFolder: Folder? = nil
 local mines: { MineEntry } = {}
-local gravestones: { { model: Model, pivot: Part, vy: number } } = {}
+local bots: { BotEntry } = {}
+local gravestones: { { model: Model, pivot: Part, vy: number, settledCarveVer: number } } = {}
 local feedbackFXRemote: RemoteEvent? = nil
 local started = false
 
@@ -141,6 +149,7 @@ local function spawnMineAt(pos: Vector3, graceSeconds: number?, skinDef: any?)
 		graceLeft = graceSeconds or 0,
 		vy = 0,
 		detonated = false,
+		settledCarveVer = -1,
 	})
 end
 
@@ -209,7 +218,7 @@ function MapHazardService.spawnGravestone(pos: Vector3, victimName: string, grav
 	lbl.Parent = bGui
 
 	m.Parent = gravesFolder
-	table.insert(gravestones, { model = m, pivot = pivot, vy = 0 })
+	table.insert(gravestones, { model = m, pivot = pivot, vy = 0, settledCarveVer = -1 })
 end
 
 -- ==========================================================
@@ -359,6 +368,7 @@ local function spawnBot(spec: { name: string, x: number, startY: number?, color:
 	hl.Parent = bot
 
 	attachBotTag(head, hum, spec.name)
+	table.insert(bots, { model = bot, hrp = hrp, hum = hum })
 
 	hum.Died:Connect(function()
 		task.delay(0.45, function()
@@ -386,6 +396,7 @@ end
 
 function MapHazardService.reset()
 	table.clear(mines)
+	table.clear(bots)
 	table.clear(gravestones)
 	if minesFolder then
 		minesFolder:ClearAllChildren()
@@ -446,35 +457,60 @@ function MapHazardService.init(fbRemote: RemoteEvent)
 	end
 	started = true
 
+	local mineProxAccum = 0
+	local charCache = setmetatable({}, { __mode = "k" }) :: any
+	local function getCharPair(char: Model): (BasePart?, Humanoid?)
+		local rec = charCache[char]
+		if not rec or not rec.hrp.Parent or not rec.hum.Parent then
+			local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			if not hrp or not hum then
+				return nil, nil
+			end
+			rec = { hrp = hrp, hum = hum }
+			charCache[char] = rec
+		end
+		return rec.hrp, rec.hum
+	end
+
 	RunService.Heartbeat:Connect(function(dt)
-		-- 1) Keep bots pinned to 2.5D Z=0 plane & check water splash ring-out
-		if botsFolder then
-			for _, bot in botsFolder:GetChildren() do
-				if not bot:IsA("Model") then
-					continue
+		local curMap = TerrainService.getCurrentMap()
+		local hasWater = (curMap.hasWater ~= false)
+		local deathY = if hasWater then Config.WATER_DEATH_Y else -48
+		local curCarveVer = TerrainService.getCarveVersion()
+		local now = os.clock()
+
+		-- 1) Keep bots pinned to 2.5D Z=0 plane & check death plane (cached array -> zero GetChildren/FindFirstChild!)
+		for i = #bots, 1, -1 do
+			local b = bots[i]
+			if not b.model.Parent or b.hum.Health <= 0 then
+				if not b.model.Parent then
+					table.remove(bots, i)
 				end
-				local hrp = bot:FindFirstChild("HumanoidRootPart") :: BasePart?
-				local hum = bot:FindFirstChildOfClass("Humanoid")
-				if not hrp or not hum or hum.Health <= 0 then
-					continue
+				continue
+			end
+			local bPos = b.hrp.Position
+			if bPos.Y <= deathY then
+				b.hum.Health = 0
+				if hasWater and feedbackFXRemote then
+					feedbackFXRemote:FireAllClients("splash", Vector3.new(bPos.X, Config.WATER_TOP_Y, Config.PLANE_Z))
 				end
-				if hrp.Position.Y <= Config.WATER_DEATH_Y then
-					local splashPos = Vector3.new(hrp.Position.X, Config.WATER_TOP_Y, Config.PLANE_Z)
-					hum.Health = 0
-					if feedbackFXRemote then
-						feedbackFXRemote:FireAllClients("splash", splashPos)
-					end
-					continue
-				end
-				if math.abs(hrp.Position.Z - Config.PLANE_Z) > 0.25 then
-					hrp.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y, Config.PLANE_Z) * hrp.CFrame.Rotation
-					local v = hrp.AssemblyLinearVelocity
-					hrp.AssemblyLinearVelocity = Vector3.new(v.X, v.Y, 0)
-				end
+				continue
+			end
+			if math.abs(bPos.Z - Config.PLANE_Z) > 0.25 then
+				b.hrp.CFrame = CFrame.new(bPos.X, bPos.Y, Config.PLANE_Z) * b.hrp.CFrame.Rotation
+				local v = b.hrp.AssemblyLinearVelocity
+				b.hrp.AssemblyLinearVelocity = Vector3.new(v.X, v.Y, 0)
 			end
 		end
 
-		-- 2) Update proximity mines (fall if terrain blasted underneath, arm on step-near, countdown -> detonate!)
+		mineProxAccum += dt
+		local runMineProx = (mineProxAccum >= 0.065)
+		if runMineProx then
+			mineProxAccum = 0
+		end
+
+		-- 2) Update proximity mines (0 idle raycasts when terrain hasn't carved; 15Hz proximity checks!)
 		for i = #mines, 1, -1 do
 			local entry = mines[i]
 			if entry.detonated or not entry.model.Parent then
@@ -483,31 +519,32 @@ function MapHazardService.init(fbRemote: RemoteEvent)
 			end
 
 			local pos = entry.body.Position
-			-- Gravity fall if floor beneath mine was carved away
-			local hit = workspace:Raycast(pos + Vector3.new(0, 0.4, 0), Vector3.new(0, -1.15, 0), terrainRayParams)
-			if not hit then
-				entry.vy -= 56 * dt
-				local nextY = pos.Y + entry.vy * dt
-				if nextY <= Config.WATER_TOP_Y then
-					entry.detonated = true
-					local wp = Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z)
-					entry.model:Destroy()
-					table.remove(mines, i)
-					if feedbackFXRemote then
-						feedbackFXRemote:FireAllClients("splash", wp)
+			if entry.vy ~= 0 or entry.settledCarveVer ~= curCarveVer then
+				local hit = workspace:Raycast(pos + Vector3.new(0, 0.4, 0), Vector3.new(0, -1.15, 0), terrainRayParams)
+				if not hit then
+					entry.settledCarveVer = -1
+					entry.vy -= 56 * dt
+					local nextY = pos.Y + entry.vy * dt
+					if nextY <= deathY then
+						entry.detonated = true
+						entry.model:Destroy()
+						table.remove(mines, i)
+						if hasWater and feedbackFXRemote then
+							feedbackFXRemote:FireAllClients("splash", Vector3.new(pos.X, Config.WATER_TOP_Y, Config.PLANE_Z))
+						end
+						continue
 					end
-					continue
-				end
-				entry.model:PivotTo(CFrame.new(pos.X, nextY, Config.PLANE_Z))
-			else
-				entry.vy = 0
-				local targetY = hit.Position.Y + 0.42
-				if math.abs(pos.Y - targetY) > 0.12 then
-					entry.model:PivotTo(CFrame.new(pos.X, targetY, Config.PLANE_Z))
+					entry.model:PivotTo(CFrame.new(pos.X, nextY, Config.PLANE_Z))
+				else
+					entry.vy = 0
+					entry.settledCarveVer = curCarveVer
+					local targetY = hit.Position.Y + 0.42
+					if math.abs(pos.Y - targetY) > 0.12 then
+						entry.model:PivotTo(CFrame.new(pos.X, targetY, Config.PLANE_Z))
+					end
 				end
 			end
 
-			-- Check proximity to any living Match player or living Bot (respecting placement grace period!)
 			if not entry.armed then
 				if entry.graceLeft > 0 then
 					entry.graceLeft = math.max(0, entry.graceLeft - dt)
@@ -515,28 +552,29 @@ function MapHazardService.init(fbRemote: RemoteEvent)
 					continue
 				end
 				local triggered = false
-				local trigR = Config.LANDMINE.TRIGGER_RADIUS
-				for _, p in Players:GetPlayers() do
-					if p:GetAttribute("GameState") ~= "Match" then
-						continue
-					end
-					local pHrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-					local pHum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-					if pHrp and pHum and pHum.Health > 0 then
-						if Vector2.new(pHrp.Position.X - pos.X, pHrp.Position.Y - pos.Y).Magnitude <= trigR then
-							triggered = true
-							break
+				if runMineProx then
+					local trigRSq = Config.LANDMINE.TRIGGER_RADIUS * Config.LANDMINE.TRIGGER_RADIUS
+					for _, p in Players:GetPlayers() do
+						if p:GetAttribute("GameState") ~= "Match" or not p.Character then
+							continue
 						end
-					end
-				end
-				if not triggered and botsFolder then
-					for _, bot in botsFolder:GetChildren() do
-						local bHrp = bot:FindFirstChild("HumanoidRootPart") :: BasePart?
-						local bHum = bot:FindFirstChildOfClass("Humanoid")
-						if bHrp and bHum and bHum.Health > 0 then
-							if Vector2.new(bHrp.Position.X - pos.X, bHrp.Position.Y - pos.Y).Magnitude <= trigR then
+						local pHrp, pHum = getCharPair(p.Character)
+						if pHrp and pHum and pHum.Health > 0 then
+							local dx, dy = pHrp.Position.X - pos.X, pHrp.Position.Y - pos.Y
+							if (dx * dx + dy * dy) <= trigRSq then
 								triggered = true
 								break
+							end
+						end
+					end
+					if not triggered then
+						for _, b in bots do
+							if b.model.Parent and b.hum.Health > 0 then
+								local dx, dy = b.hrp.Position.X - pos.X, b.hrp.Position.Y - pos.Y
+								if (dx * dx + dy * dy) <= trigRSq then
+									triggered = true
+									break
+								end
 							end
 						end
 					end
@@ -544,15 +582,14 @@ function MapHazardService.init(fbRemote: RemoteEvent)
 				if triggered then
 					armMine(entry)
 				else
-					-- Slow calm idle pulse
-					local idlePulse = math.sin(os.clock() * 3.0 + i) > 0.35
+					local idlePulse = math.sin(now * 3.0 + i) > 0.35
 					entry.beacon.Color = if idlePulse then Color3.fromRGB(255, 78, 62) else Color3.fromRGB(168, 32, 30)
 				end
 			else
 				entry.fuseLeft -= dt
 				local rem = math.max(0, entry.fuseLeft)
 				entry.timerLabel.Text = tostring(math.max(1, math.ceil(rem)))
-				local blink = math.sin(os.clock() * (10 + (Config.LANDMINE.FUSE_SECONDS - rem) * 14)) > 0
+				local blink = math.sin(now * (10 + (Config.LANDMINE.FUSE_SECONDS - rem) * 14)) > 0
 				entry.beacon.Color = if blink then Color3.fromRGB(255, 245, 92) else Color3.fromRGB(255, 38, 32)
 				entry.timerLabel.TextColor3 = if rem < 1.1 then Color3.fromRGB(255, 92, 68) else Color3.fromRGB(255, 240, 96)
 
@@ -573,29 +610,33 @@ function MapHazardService.init(fbRemote: RemoteEvent)
 			end
 		end
 
-		-- 3) Let gravestones fall cleanly onto terrain if carved underneath!
+		-- 3) Let gravestones fall cleanly onto terrain ONLY when terrain carves underneath!
 		for i = #gravestones, 1, -1 do
 			local g = gravestones[i]
 			if not g.model.Parent then
 				table.remove(gravestones, i)
 				continue
 			end
-			local gp = g.pivot.Position
-			local hit = workspace:Raycast(gp + Vector3.new(0, 0.5, 0), Vector3.new(0, -2.0, 0), terrainRayParams)
-			if not hit then
-				g.vy -= 52 * dt
-				local ny = gp.Y + g.vy * dt
-				if ny <= Config.WATER_TOP_Y - 2 then
-					g.model:Destroy()
-					table.remove(gravestones, i)
+			if g.vy ~= 0 or g.settledCarveVer ~= curCarveVer then
+				local gp = g.pivot.Position
+				local hit = workspace:Raycast(gp + Vector3.new(0, 0.5, 0), Vector3.new(0, -2.0, 0), terrainRayParams)
+				if not hit then
+					g.settledCarveVer = -1
+					g.vy -= 52 * dt
+					local ny = gp.Y + g.vy * dt
+					if ny <= deathY - 2 then
+						g.model:Destroy()
+						table.remove(gravestones, i)
+					else
+						g.model:PivotTo(CFrame.new(gp.X, ny, Config.PLANE_Z))
+					end
 				else
-					g.model:PivotTo(CFrame.new(gp.X, ny, Config.PLANE_Z))
-				end
-			else
-				g.vy = 0
-				local ty = hit.Position.Y + 1.38
-				if math.abs(gp.Y - ty) > 0.14 then
-					g.model:PivotTo(CFrame.new(gp.X, ty, Config.PLANE_Z))
+					g.vy = 0
+					g.settledCarveVer = curCarveVer
+					local ty = hit.Position.Y + 1.38
+					if math.abs(gp.Y - ty) > 0.14 then
+						g.model:PivotTo(CFrame.new(gp.X, ty, Config.PLANE_Z))
+					end
 				end
 			end
 		end

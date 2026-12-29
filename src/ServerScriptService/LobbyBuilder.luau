@@ -48,8 +48,8 @@ local function makePart(parent: Instance, name: string, size: Vector3, cf: CFram
 	p.Anchored = true
 	p.CanCollide = if canCollide == nil then true else canCollide
 	p.CanQuery = p.CanCollide
-	p.CanTouch = p.CanCollide
-	p.CastShadow = (transparency == nil or transparency < 0.3) and mat ~= Enum.Material.Neon
+	p.CanTouch = false
+	p.CastShadow = (transparency == nil or transparency < 0.3) and mat ~= Enum.Material.Neon and math.max(size.X, size.Y, size.Z) >= 1.25
 	p.Parent = parent
 	return p
 end

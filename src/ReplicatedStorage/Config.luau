@@ -48,7 +48,7 @@ Config.PLANE_Z = 0
 Config.CAMERA_FOV = 34
 Config.CAMERA_Z = 134
 Config.CAMERA_MIN_Z = 72
-Config.CAMERA_MAX_Z = 240
+Config.CAMERA_MAX_Z = 235
 Config.CAMERA_OFFSET_Y = 6
 Config.CAMERA_ROCKET_HOLD = 0.85
 
@@ -59,9 +59,9 @@ Config.WATER_TOP_Y = -22
 Config.WATER_DEATH_Y = -21.5
 Config.SPAWN_Y = 28
 
--- Snapshot region in world studs (used by CopyRegion / PasteRegion)
-Config.RESET_REGION_MIN = Vector3.new(-180, -56, -32)
-Config.RESET_REGION_MAX = Vector3.new(180, 72, 32)
+-- Snapshot region in world studs (used by CopyRegion / PasteRegion; covers 300-stud Match Maps!)
+Config.RESET_REGION_MIN = Vector3.new(-210, -56, -32)
+Config.RESET_REGION_MAX = Vector3.new(210, 84, 32)
 
 -- Water ocean slab
 Config.OCEAN_HALF_X = 420
@@ -1037,8 +1037,6 @@ Config.REMOTE_SELECT_WEAPON = "SelectWeapon"
 Config.REMOTE_RESET = "ResetIsland"
 Config.REMOTE_SET_WIND = "SetWind"
 Config.REMOTE_SET_MAP = "SetMap"
-Config.REMOTE_TERRAIN2D_CARVE = "Terrain2DCarve"
-Config.REMOTE_TERRAIN2D_SYNC = "Terrain2DGetCraters"
 Config.REMOTE_EXPLOSION_FX = "ExplosionFX"
 Config.REMOTE_FEEDBACK_FX = "FeedbackFX"
 Config.REMOTE_ROCKET_STATE = "RocketState"

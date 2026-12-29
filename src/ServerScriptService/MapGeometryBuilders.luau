@@ -3,6 +3,7 @@
 -- sagging rope/plank bridges, diagonal trusses, waterfalls, hanging crates, and iconic
 -- worm-scale landmarks — 100% original IP-safe Boom Squad designs!
 
+local CollectionService = game:GetService("CollectionService")
 local GeometryService = game:GetService("GeometryService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -11,6 +12,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local MossySurfaceStyle = require(ReplicatedStorage.Shared.MossySurfaceStyle)
 local LegoMapBuilders = require(ReplicatedStorage.Shared.LegoMapBuilders)
 local StyleMapBuilders = require(ReplicatedStorage.Shared.StyleMapBuilders)
+local MatchMapBuilders = require(ReplicatedStorage.Shared.MatchMapBuilders)
 
 local function cloneRealMesh(name: string, targetHeight: number, centerPos: Vector3, rot: CFrame?, solid: boolean?, parent: Instance): Model?
 	local lib = ServerStorage:FindFirstChild("MapProps")
@@ -384,325 +386,7 @@ local function buildKitchen(folder: Folder)
 end
 
 -- ==========================================================
--- 2. ROTTEN LOG: Lush 3-Island Jungle Hollow + Waterfall + Palm Trees + Rope Bridges!
--- ==========================================================
-local function buildRottenLog(folder: Folder)
-	local bark = Color3.fromRGB(74, 52, 36)
-	local wood = Color3.fromRGB(124, 88, 56)
-	local moss = Color3.fromRGB(88, 142, 62)
-	local mossDark = Color3.fromRGB(58, 98, 48)
-	local shroomCap = Color3.fromRGB(192, 134, 82)
-	local gill = Color3.fromRGB(224, 210, 178)
-	local waterCol = Color3.fromRGB(68, 184, 188)
-	local foamCol = Color3.fromRGB(224, 248, 244)
-
-	-- --- LEFT ISLAND (-116 .. -52): Hollow Stump Fortress + Palm Canopy + Vine Cave ---
-	makeBox(folder, "L_StumpBase", Vector3.new(64, 14, D), CFrame.new(-84, -15, Z), bark, Enum.Material.WoodPlanks, "Soil")
-	local ls = makeBox(workspace, "L_StumpBody", Vector3.new(58, 30, D), CFrame.new(-84, 7.0, Z), wood, Enum.Material.Wood, "Soil")
-	subtractList(ls, { holeCutter(-88, 2.0, 9.5), holeCutter(-64, 11.0, 5.2) }, "L_StumpHollow", wood, Enum.Material.Wood, folder, "Soil")
-	buildCaveBacking(folder, -88, 2.0, 22, 20, Color3.fromRGB(36, 26, 20))
-	makeBox(folder, "L_MossRoof", Vector3.new(64, 4.0, D + 1.0), CFrame.new(-84, 23.0, Z), moss, Enum.Material.LeafyGrass, "Turf")
-	-- Upper shelf mushroom balcony
-	makeBox(folder, "L_ShroomDeck", Vector3.new(32, 3.6, D + 0.8), CFrame.new(-96, 38, Z), shroomCap, Enum.Material.SmoothPlastic, "Turf")
-	makeBox(folder, "L_ShroomGill", Vector3.new(26, 3.2, D - 0.2), CFrame.new(-96, 34.8, Z), gill, Enum.Material.WoodPlanks, "Rock")
-	buildTrussStrut(folder, -104, 24, -100, 34, bark, Enum.Material.Wood)
-	buildPalmTree(folder, -106, 39, 26, -12)
-	buildLadder(folder, -60, -8, 23, bark)
-
-	-- --- CENTER ISLAND (-28 .. 28): Multi-Tier Moss Pillar + Rushing Jungle WATERFALL! ---
-	makeBox(folder, "C_RootBase", Vector3.new(56, 16, D), CFrame.new(0, -14, Z), bark, Enum.Material.WoodPlanks, "Soil")
-	local cm = makeBox(workspace, "C_LogMid", Vector3.new(50, 22, D), CFrame.new(0, 4.5, Z), wood, Enum.Material.Wood, "Soil")
-	subtractList(cm, { holeCutter(-6, 3.0, 7.6) }, "C_LogCave", wood, Enum.Material.Wood, folder, "Soil")
-	buildCaveBacking(folder, -6, 3.0, 18, 17, Color3.fromRGB(30, 22, 18))
-	makeBox(folder, "C_MossDeck1", Vector3.new(56, 3.8, D + 1.0), CFrame.new(0, 17.0, Z), moss, Enum.Material.LeafyGrass, "Turf")
-	-- High mossy overhanging cliff deck supported by wooden bracing!
-	buildTrussStrut(folder, -18, 18, -14, 34, bark, Enum.Material.Wood)
-	buildTrussStrut(folder, 18, 18, 14, 34, bark, Enum.Material.Wood)
-	makeBox(folder, "C_CliffTop", Vector3.new(44, 5.2, D + 0.6), CFrame.new(2, 34.5, Z), wood, Enum.Material.Wood, "Soil")
-	makeBox(folder, "C_CliffMoss", Vector3.new(48, 3.6, D + 1.0), CFrame.new(2, 38.4, Z), mossDark, Enum.Material.LeafyGrass, "Turf")
-	buildPalmTree(folder, -12, 39.5, 22, 14)
-	-- Rushing turquoise WATERFALL pouring cleanly from high deck down to the swamp!
-	buildWaterfall(folder, 20, 38.0, -21.5, 8.5, waterCol, foamCol)
-
-	-- --- RIGHT ISLAND (52 .. 116): Hollow Log Watchtower + Bracket Mushroom Balconies! ---
-	makeBox(folder, "R_LogBase", Vector3.new(64, 14, D), CFrame.new(84, -15, Z), bark, Enum.Material.WoodPlanks, "Soil")
-	local rl = makeBox(workspace, "R_LogBody", Vector3.new(58, 28, D), CFrame.new(84, 6.0, Z), wood, Enum.Material.Wood, "Soil")
-	subtractList(rl, { holeCutter(82, 4.0, 9.5) }, "R_LogCave", wood, Enum.Material.Wood, folder, "Soil")
-	buildCaveBacking(folder, 82, 4.0, 22, 20, Color3.fromRGB(32, 24, 18))
-	makeBox(folder, "R_MossRoof", Vector3.new(64, 3.8, D + 1.0), CFrame.new(84, 21.2, Z), moss, Enum.Material.LeafyGrass, "Turf")
-	-- Two-tier wooden watchtower perched right on the log!
-	makeBox(folder, "R_TowerPostL", Vector3.new(3.0, 26, 3.0), CFrame.new(88, 35, Z - D * 0.3), bark, Enum.Material.Wood, "Soil", false)
-	makeBox(folder, "R_TowerPostR", Vector3.new(3.0, 26, 3.0), CFrame.new(108, 35, Z - D * 0.3), bark, Enum.Material.Wood, "Soil", false)
-	makeBox(folder, "R_TowerDeck", Vector3.new(28, 3.6, D + 0.6), CFrame.new(98, 40, Z), wood, Enum.Material.WoodPlanks, "Turf")
-	makeBox(folder, "R_TowerRoof", Vector3.new(32, 3.2, D + 1.0), CFrame.new(98, 52, Z), mossDark, Enum.Material.LeafyGrass, "Turf", false)
-	makeWedge(folder, "R_RoofPeakL", Vector3.new(D + 1.0, 5.5, 16), CFrame.new(90, 56, Z) * CFrame.Angles(0, math.rad(90), 0), moss, Enum.Material.LeafyGrass, "Turf", false)
-	makeWedge(folder, "R_RoofPeakR", Vector3.new(D + 1.0, 5.5, 16), CFrame.new(106, 56, Z) * CFrame.Angles(0, math.rad(-90), 0), moss, Enum.Material.LeafyGrass, "Turf", false)
-	buildLadder(folder, 98, 22, 41, bark)
-	buildPalmTree(folder, 66, 22.5, 21, -18)
-
-	-- --- HANGING WOODEN ROPE BRIDGES + REAL 3D BARREL & CRATE ---
-	buildRopeBridge(folder, -52, 23.0, -28, 17.0, 5.2, 7, wood, Color3.fromRGB(168, 134, 86), bark)
-	buildRopeBridge(folder, 28, 17.0, 52, 21.2, 4.8, 7, wood, Color3.fromRGB(168, 134, 86), bark)
-	buildCrate(folder, 68, 25.5, 6.2, Color3.fromRGB(148, 106, 66))
-	cloneRealMesh("M_WoodBarrel", 8.5, Vector3.new(-74, 29.0, Z - D * 0.1), CFrame.identity, true, folder)
-end
-
--- ==========================================================
--- 3. PICNIC BLANKET: 3-Island Giant Picnic Spread (Checkered Cloth + Cake Citadel + Watermelon Cliff!)
--- ==========================================================
-local function buildPicnic(folder: Folder)
-	local clothRed = Color3.fromRGB(220, 88, 82)
-	local clothCream = Color3.fromRGB(244, 234, 210)
-	local earth = Color3.fromRGB(166, 108, 62)
-	local wicker = Color3.fromRGB(178, 126, 72)
-	local biscuit = Color3.fromRGB(224, 174, 102)
-	local wmRind = Color3.fromRGB(68, 146, 72)
-	local wmPink = Color3.fromRGB(232, 88, 102)
-	local sponge = Color3.fromRGB(236, 206, 138)
-	local icing = Color3.fromRGB(244, 168, 186)
-
-	local function addCheckeredBand(name: string, x0: number, x1: number, y: number)
-		local w = 8
-		local n = math.floor((x1 - x0) / w)
-		for i = 0, n - 1 do
-			local isRed = (i % 2 == 0)
-			makeBox(folder, name .. "_T" .. i, Vector3.new(w + 0.2, 2.4, D + 1.0), CFrame.new(x0 + (i + 0.5) * w, y + 1.2, Z), if isRed then clothRed else clothCream, Enum.Material.SmoothPlastic, "Turf")
-			makeBox(folder, name .. "_B" .. i, Vector3.new(w + 0.2, 2.0, D + 0.9), CFrame.new(x0 + (i + 0.5) * w, y - 0.8, Z), if isRed then clothCream else clothRed, Enum.Material.SmoothPlastic, "Turf")
-		end
-	end
-
-	-- --- LEFT ISLAND (-116 .. -52): Giant Wicker Picnic Basket Fortress + Checkered Blanket! ---
-	makeBox(folder, "L_PicnicEarth", Vector3.new(64, 22, D), CFrame.new(-84, -8, Z), earth, Enum.Material.Sandstone, "Soil")
-	addCheckeredBand("L_Cloth", -116, -52, 4.0)
-	local lb = makeBox(workspace, "L_BasketWall", Vector3.new(48, 22, D), CFrame.new(-88, 16.5, Z), wicker, Enum.Material.WoodPlanks, "Rock")
-	subtractList(lb, { holeCutter(-84, 14.5, 7.6) }, "L_BasketCave", wicker, Enum.Material.WoodPlanks, folder, "Rock")
-	buildCaveBacking(folder, -84, 14.5, 18, 17, Color3.fromRGB(68, 44, 26))
-	makeBox(folder, "L_BasketLid", Vector3.new(54, 4.4, D + 0.8), CFrame.new(-88, 29.0, Z), Color3.fromRGB(198, 146, 86), Enum.Material.WoodPlanks, "Turf")
-	-- Giant curved basket handle arch overhead!
-	makeBox(folder, "L_HandleL", Vector3.new(4.2, 18, 4.2), CFrame.new(-106, 39, Z - D * 0.25), Color3.fromRGB(128, 82, 42), Enum.Material.Wood, "Soil", false)
-	makeBox(folder, "L_HandleR", Vector3.new(4.2, 18, 4.2), CFrame.new(-70, 39, Z - D * 0.25), Color3.fromRGB(128, 82, 42), Enum.Material.Wood, "Soil", false)
-	makeBox(folder, "L_HandleTop", Vector3.new(40, 4.2, 4.2), CFrame.new(-88, 48, Z - D * 0.25), Color3.fromRGB(128, 82, 42), Enum.Material.Wood, "Soil", false)
-
-	-- --- CENTER ISLAND (-28 .. 28): Giant 2-Tier Club Sandwich & Strawberry Cake Citadel! ---
-	makeBox(folder, "C_PicnicEarth", Vector3.new(56, 18, D), CFrame.new(0, -11, Z), earth, Enum.Material.Sandstone, "Soil")
-	addCheckeredBand("C_Cloth", -28, 28, -1.0)
-	-- Layer 1: Sandwich Arch!
-	local sb = makeBox(workspace, "C_SandBody", Vector3.new(48, 16, D), CFrame.new(0, 9.0, Z), biscuit, Enum.Material.Sandstone, "Rock")
-	subtractList(sb, { holeCutter(0, 7.5, 6.4) }, "C_SandCave", biscuit, Enum.Material.Sandstone, folder, "Rock")
-	buildCaveBacking(folder, 0, 7.5, 16, 15, Color3.fromRGB(98, 62, 34))
-	makeBox(folder, "C_Lettuce", Vector3.new(54, 2.2, D + 1.0), CFrame.new(0, 17.5, Z), Color3.fromRGB(108, 176, 82), Enum.Material.LeafyGrass, "Turf")
-	makeBox(folder, "C_Tomato", Vector3.new(50, 2.2, D + 0.6), CFrame.new(0, 19.6, Z), Color3.fromRGB(218, 76, 68), Enum.Material.SmoothPlastic, "Turf")
-	makeBox(folder, "C_Cheese", Vector3.new(52, 1.8, D + 0.8), CFrame.new(0, 21.5, Z), Color3.fromRGB(246, 212, 86), Enum.Material.SmoothPlastic, "Turf")
-	-- Layer 2: Strawberry Cake Crown propped on striped picnic straws!
-	buildTrussStrut(folder, -18, 22, -16, 36, clothRed, Enum.Material.SmoothPlastic)
-	buildTrussStrut(folder, 18, 22, 16, 36, clothCream, Enum.Material.SmoothPlastic)
-	makeBox(folder, "C_CakeDeck", Vector3.new(42, 6.2, D + 0.4), CFrame.new(0, 38.0, Z), sponge, Enum.Material.Sandstone, "Turf")
-	makeBox(folder, "C_CakeIcing", Vector3.new(45, 3.0, D + 0.9), CFrame.new(0, 42.2, Z), icing, Enum.Material.SmoothPlastic, "Turf")
-	makeBall(folder, "C_Cherry", Vector3.new(7.5, 7.5, 6.5), Vector3.new(0, 46.8, Z), Color3.fromRGB(204, 42, 54), Enum.Material.SmoothPlastic, "Turf")
-
-	-- --- RIGHT ISLAND (52 .. 116): Giant Sliced Watermelon Cliff + Biscuit Terrace! ---
-	makeBox(folder, "R_PicnicEarth", Vector3.new(64, 18, D), CFrame.new(84, -11, Z), earth, Enum.Material.Sandstone, "Soil")
-	addCheckeredBand("R_Cloth", 52, 116, -1.0)
-	makeBox(folder, "R_MelonRind", Vector3.new(58, 5.2, D + 0.6), CFrame.new(84, 3.2, Z), wmRind, Enum.Material.SmoothPlastic, "Rock")
-	makeBox(folder, "R_MelonWhite", Vector3.new(55, 2.4, D + 0.7), CFrame.new(84, 6.8, Z), clothCream, Enum.Material.SmoothPlastic, "Rock")
-	local wm = makeBox(workspace, "R_MelonPink", Vector3.new(52, 20, D + 0.5), CFrame.new(84, 17.5, Z), wmPink, Enum.Material.SmoothPlastic, "Turf")
-	subtractList(wm, { holeCutter(82, 14.0, 6.8) }, "R_MelonCave", wmPink, Enum.Material.SmoothPlastic, folder, "Turf")
-	buildCaveBacking(folder, 82, 14.0, 16, 15, Color3.fromRGB(118, 36, 46))
-	for _, sx in { 64, 72, 92, 102 } do
-		makeBall(folder, "MelonSeed", Vector3.new(1.8, 3.2, 1.2), Vector3.new(sx, 20.5 + (sx % 3), Z + D * 0.5 + 0.35), Color3.fromRGB(38, 28, 26), Enum.Material.SmoothPlastic, "Turf", false)
-	end
-	makeBox(folder, "R_BiscuitTop", Vector3.new(34, 4.2, D + 0.6), CFrame.new(96, 36, Z), biscuit, Enum.Material.Sandstone, "Turf")
-	buildLadder(folder, 60, 0, 27, wicker)
-	buildTrussStrut(folder, 96, 28, 96, 35, wicker, Enum.Material.Wood)
-
-	-- --- BRIDGES + REAL 3D GIANT CUPCAKE & WATERMELON SLICE ---
-	buildRopeBridge(folder, -60, 28.8, -24, 21.5, 4.8, 7, biscuit, clothRed, wicker)
-	buildRopeBridge(folder, 24, 21.5, 56, 27.5, 4.6, 7, biscuit, clothRed, wicker)
-	cloneRealMesh("M_GiantCupcake", 22.0, Vector3.new(-92, 41.5, Z - D * 0.25), CFrame.identity, false, folder)
-	cloneRealMesh("M_WatermelonSlice", 10.5, Vector3.new(96, 43.0, Z - D * 0.1), CFrame.Angles(0, 0, math.rad(-8)), false, folder)
-end
-
--- ==========================================================
--- 4. GARDEN POTS: 3-Island Terraced Flower Pots + Watering Can Waterfall + Trellis Bridges!
--- ==========================================================
-local function buildGardenPots(folder: Folder)
-	local clay = Color3.fromRGB(188, 102, 66)
-	local clayRim = Color3.fromRGB(208, 122, 82)
-	local soil = Color3.fromRGB(88, 62, 44)
-	local clover = Color3.fromRGB(88, 152, 66)
-	local cedar = Color3.fromRGB(148, 102, 64)
-	local waterCol = Color3.fromRGB(92, 184, 206)
-	local foamCol = Color3.fromRGB(232, 248, 246)
-
-	-- --- LEFT ISLAND (-116 .. -52): Towering Stacked Terracotta Flower Pots! ---
-	makeBox(folder, "L_PotBot", Vector3.new(56, 24, D), CFrame.new(-84, -8, Z), clay, Enum.Material.Brick, "Rock")
-	makeBox(folder, "L_PotRim1", Vector3.new(64, 6.4, D + 1.0), CFrame.new(-84, 6.5, Z), clayRim, Enum.Material.Brick, "Rock")
-	makeBox(folder, "L_PotSoil1", Vector3.new(56, 3.6, D + 0.5), CFrame.new(-84, 10.6, Z), soil, Enum.Material.Ground, "Soil")
-	makeBox(folder, "L_PotClover1", Vector3.new(58, 2.4, D + 0.9), CFrame.new(-84, 13.4, Z), clover, Enum.Material.LeafyGrass, "Turf")
-	-- Upper stacked mini pot tower!
-	makeBox(folder, "L_PotTop", Vector3.new(36, 18, D), CFrame.new(-92, 23, Z), clay, Enum.Material.Brick, "Rock")
-	makeBox(folder, "L_PotRim2", Vector3.new(44, 5.8, D + 1.0), CFrame.new(-92, 34, Z), clayRim, Enum.Material.Brick, "Rock")
-	makeBox(folder, "L_PotClover2", Vector3.new(38, 2.6, D + 0.8), CFrame.new(-92, 38, Z), clover, Enum.Material.LeafyGrass, "Turf")
-	buildPalmTree(folder, -104, 39, 20, -10)
-	buildLadder(folder, -68, 14, 35, cedar)
-
-	-- --- CENTER ISLAND (-32 .. 32): Tipped-Over Hollow Pot Cave + Watering Can Waterfall! ---
-	makeBox(folder, "C_MudBase", Vector3.new(60, 14, D), CFrame.new(0, -14, Z), soil, Enum.Material.Ground, "Soil")
-	local tp = makeBox(workspace, "C_TipPot", Vector3.new(56, 26, D + 0.4), CFrame.new(0, 5, Z), clay, Enum.Material.Brick, "Rock")
-	subtractList(tp, { holeCutter(0, 4.5, 9.8) }, "C_TipPotCave", clay, Enum.Material.Brick, folder, "Rock")
-	buildCaveBacking(folder, 0, 4.5, 22, 21, Color3.fromRGB(48, 30, 22))
-	makeBox(folder, "C_RimL", Vector3.new(7.5, 29, D + 1.2), CFrame.new(-28, 5, Z), clayRim, Enum.Material.Brick, "Rock")
-	makeBox(folder, "C_CloverRoof", Vector3.new(54, 3.4, D + 1.0), CFrame.new(0, 19.6, Z), clover, Enum.Material.LeafyGrass, "Turf")
-	-- Floating broad leaf deck braced with bamboo trellis!
-	buildTrussStrut(folder, -16, 21, -18, 36, cedar, Enum.Material.Wood)
-	buildTrussStrut(folder, 16, 21, 18, 36, cedar, Enum.Material.Wood)
-	makeBox(folder, "C_LeafDeck", Vector3.new(44, 3.0, D + 0.8), CFrame.new(0, 36.5, Z), Color3.fromRGB(102, 168, 76), Enum.Material.LeafyGrass, "Turf")
-	-- Tilted watering stream pouring cleanly down into the garden trench!
-	buildWaterfall(folder, 20, 36.0, -21.5, 6.2, waterCol, foamCol)
-
-	-- --- RIGHT ISLAND (52 .. 116): Raised Cedar Planter Tower + Greenhouse Arch! ---
-	for i = 0, 4 do
-		local py = -14 + i * 7.6
-		makeBox(folder, "R_Slat_" .. i, Vector3.new(62, 6.6, D), CFrame.new(84, py, Z), if i % 2 == 0 then cedar else Color3.fromRGB(116, 76, 46), Enum.Material.WoodPlanks, "Soil")
-	end
-	makeBox(folder, "R_TrimL", Vector3.new(5.5, 38, D + 0.8), CFrame.new(54, 2, Z), Color3.fromRGB(102, 66, 38), Enum.Material.Wood, "Rock")
-	makeBox(folder, "R_TrimR", Vector3.new(5.5, 38, D + 0.8), CFrame.new(114, 2, Z), Color3.fromRGB(102, 66, 38), Enum.Material.Wood, "Rock")
-	makeBox(folder, "R_CloverTop", Vector3.new(60, 3.4, D + 1.0), CFrame.new(84, 22.0, Z), clover, Enum.Material.LeafyGrass, "Turf")
-	-- Greenhouse glass mini-frame on top right!
-	makeBox(folder, "R_GlassBack", Vector3.new(34, 24, 2.0), CFrame.new(96, 35, Z - D * 0.35), Color3.fromRGB(204, 236, 232), Enum.Material.Glass, "Rock", false, 0.52)
-	makeBox(folder, "R_FrameL", Vector3.new(2.8, 25, 3.0), CFrame.new(79, 35, Z - D * 0.32), Color3.fromRGB(78, 108, 92), Enum.Material.Metal, "Rock", false)
-	makeBox(folder, "R_FrameR", Vector3.new(2.8, 25, 3.0), CFrame.new(113, 35, Z - D * 0.32), Color3.fromRGB(78, 108, 92), Enum.Material.Metal, "Rock", false)
-	makeBox(folder, "R_GreenRoof", Vector3.new(38, 3.2, D + 0.6), CFrame.new(96, 48, Z), Color3.fromRGB(78, 108, 92), Enum.Material.Metal, "Turf")
-	buildLadder(folder, 82, 23, 49, cedar)
-
-	-- --- BRIDGES ---
-	buildRopeBridge(folder, -52, 13.4, -30, 19.4, 4.6, 7, cedar, Color3.fromRGB(186, 152, 98), cedar)
-	buildRopeBridge(folder, 28, 19.4, 54, 22.0, 4.6, 7, cedar, Color3.fromRGB(186, 152, 98), cedar)
-	buildCrate(folder, 66, 26.8, 6.2, cedar)
-end
-
--- ==========================================================
--- 5. WORKBENCH SHED: 3-Island Factory Bench with Cranes, Hanging Crates & Wrench/Ruler Bridges!
--- ==========================================================
-local function buildWorkbench(folder: Folder)
-	local benchTop = Color3.fromRGB(188, 144, 92)
-	local benchDark = Color3.fromRGB(116, 82, 50)
-	local lumber = Color3.fromRGB(218, 180, 126)
-	local redMetal = Color3.fromRGB(186, 62, 54)
-	local steel = Color3.fromRGB(148, 158, 166)
-	local craneYel = Color3.fromRGB(224, 178, 62)
-	local toxicGreen = Color3.fromRGB(132, 176, 82)
-
-	-- --- LEFT ISLAND (-116 .. -52): Stacked Lumber Tower + Yellow Workshop Crane! ---
-	makeBox(folder, "L_BenchBase", Vector3.new(64, 14, D), CFrame.new(-84, -14, Z), benchDark, Enum.Material.WoodPlanks, "Soil")
-	makeBox(folder, "L_BenchTop", Vector3.new(68, 4.0, D + 0.8), CFrame.new(-84, -5.6, Z), benchTop, Enum.Material.WoodPlanks, "Turf")
-	makeBox(folder, "L_Pillar1", Vector3.new(12, 16, D), CFrame.new(-108, 4.0, Z), benchDark, Enum.Material.Wood, "Soil")
-	makeBox(folder, "L_Pillar2", Vector3.new(12, 16, D), CFrame.new(-60, 4.0, Z), benchDark, Enum.Material.Wood, "Soil")
-	buildCaveBacking(folder, -84, 4.0, 38, 16, Color3.fromRGB(46, 34, 26))
-	buildTrussStrut(folder, -104, -3, -64, 12, steel, Enum.Material.Metal)
-	makeBox(folder, "L_Deck1", Vector3.new(64, 4.4, D + 0.8), CFrame.new(-84, 14.0, Z), lumber, Enum.Material.WoodPlanks, "Turf")
-	makeBox(folder, "L_UpperLumber", Vector3.new(40, 12, D), CFrame.new(-94, 22.0, Z), lumber, Enum.Material.WoodPlanks, "Soil")
-	makeBox(folder, "L_Deck2", Vector3.new(44, 3.6, D + 0.8), CFrame.new(-94, 29.5, Z), benchTop, Enum.Material.WoodPlanks, "Turf")
-	-- Landmark: Giant YELLOW CRANE towering over left island holding a suspended crate!
-	makeBox(folder, "L_CraneMast", Vector3.new(5.5, 36, 4.5), CFrame.new(-98, 48, Z - D * 0.25), craneYel, Enum.Material.Metal, "Rock", false)
-	makeBox(folder, "L_CraneBoom", Vector3.new(48, 4.2, 4.0), CFrame.new(-76, 62, Z - D * 0.25) * CFrame.Angles(0, 0, math.rad(10)), craneYel, Enum.Material.Metal, "Rock", false)
-	makeBox(folder, "L_CraneCable", Vector3.new(0.8, 22, 0.8), CFrame.new(-54, 54, Z), Color3.fromRGB(58, 62, 66), Enum.Material.Metal, "Rock", false)
-	buildCrate(folder, -54, 40, 8.5, Color3.fromRGB(178, 128, 76))
-	buildLadder(folder, -66, -4, 14, steel)
-
-	-- --- CENTER ISLAND (-30 .. 30): Red Metal Toolbox Citadel + Oil Spill Waterfall! ---
-	makeBox(folder, "C_BenchBase", Vector3.new(58, 16, D), CFrame.new(0, -14, Z), benchDark, Enum.Material.WoodPlanks, "Soil")
-	makeBox(folder, "C_ToolboxBody", Vector3.new(52, 20, D + 0.2), CFrame.new(0, 4.0, Z), redMetal, Enum.Material.Metal, "Rock")
-	makeBox(folder, "C_LatchL", Vector3.new(5, 4.6, D + 0.9), CFrame.new(-14, 11.0, Z), steel, Enum.Material.Metal, "Rock")
-	makeBox(folder, "C_LatchR", Vector3.new(5, 4.6, D + 0.9), CFrame.new(14, 11.0, Z), steel, Enum.Material.Metal, "Rock")
-	makeBox(folder, "C_ToolboxLid", Vector3.new(56, 4.6, D + 0.8), CFrame.new(0, 16.0, Z), Color3.fromRGB(204, 72, 62), Enum.Material.Metal, "Turf")
-	-- Upper pallet propped on steel trusses
-	buildTrussStrut(folder, -20, 18, -16, 32, steel, Enum.Material.Metal)
-	buildTrussStrut(folder, 20, 18, 16, 32, steel, Enum.Material.Metal)
-	makeBox(folder, "C_PalletDeck", Vector3.new(40, 4.0, D + 0.6), CFrame.new(0, 33.0, Z), lumber, Enum.Material.WoodPlanks, "Turf")
-	buildWaterfall(folder, 22, 16.0, -21.5, 6.2, toxicGreen, Color3.fromRGB(198, 226, 138))
-
-	-- --- RIGHT ISLAND (52 .. 116): Sawhorse Rig + Second Workshop Crane! ---
-	makeBox(folder, "R_BenchBase", Vector3.new(64, 14, D), CFrame.new(84, -14, Z), benchDark, Enum.Material.WoodPlanks, "Soil")
-	makeBox(folder, "R_LegL", Vector3.new(10, 26, D), CFrame.new(60, 6.0, Z) * CFrame.Angles(0, 0, math.rad(-10)), benchDark, Enum.Material.Wood, "Soil")
-	makeBox(folder, "R_LegR", Vector3.new(10, 26, D), CFrame.new(108, 6.0, Z) * CFrame.Angles(0, 0, math.rad(10)), benchDark, Enum.Material.Wood, "Soil")
-	buildTrussStrut(folder, 62, -4, 106, 16, steel, Enum.Material.Metal)
-	buildTrussStrut(folder, 62, 16, 106, -4, steel, Enum.Material.Metal)
-	makeBox(folder, "R_SawDeck", Vector3.new(64, 4.8, D + 0.8), CFrame.new(84, 20.5, Z), lumber, Enum.Material.WoodPlanks, "Turf")
-	-- Landmark: Red Paint Vat Silo + Yellow Crane arm!
-	makeCyl(folder, "R_PaintBucket", 18, 16, CFrame.new(102, 31.5, Z - D * 0.15) * CFrame.Angles(0, 0, math.rad(90)), redMetal, Enum.Material.Metal, "Rock", false)
-	makeCyl(folder, "R_PaintTop", 2.0, 14, CFrame.new(102, 41.0, Z - D * 0.15) * CFrame.Angles(0, 0, math.rad(90)), toxicGreen, Enum.Material.SmoothPlastic, "Turf", false)
-	makeBox(folder, "R_CraneMast", Vector3.new(5.0, 32, 4.0), CFrame.new(78, 38, Z - D * 0.25), craneYel, Enum.Material.Metal, "Rock", false)
-	makeBox(folder, "R_CraneBoom", Vector3.new(36, 3.8, 3.6), CFrame.new(62, 52, Z - D * 0.25) * CFrame.Angles(0, 0, math.rad(-8)), craneYel, Enum.Material.Metal, "Rock", false)
-	makeBox(folder, "R_CraneCable", Vector3.new(0.8, 18, 0.8), CFrame.new(46, 44, Z), Color3.fromRGB(58, 62, 66), Enum.Material.Metal, "Rock", false)
-	buildCrate(folder, 46, 32, 8.0, redMetal)
-
-	-- --- BRIDGES: Yellow Yardstick Ruler (Left→Center) + Steel Wrench (Center→Right) + REAL 3D GEAR & TOOLBOX! ---
-	makeBox(folder, "RulerBridge", Vector3.new(30, 3.0, D + 0.4), CFrame.new(-40, 15.0, Z), craneYel, Enum.Material.Wood, "Turf")
-	for tx = -52, -28, 4 do
-		makeBox(folder, "RulerTick", Vector3.new(0.7, 1.8, D + 0.7), CFrame.new(tx, 15.6, Z), Color3.fromRGB(36, 30, 24), Enum.Material.SmoothPlastic, "Rock", false)
-	end
-	makeBox(folder, "WrenchBridge", Vector3.new(32, 3.0, D + 0.2), CFrame.new(41, 18.2, Z), steel, Enum.Material.Metal, "Rock")
-	makeBox(folder, "WrenchHeadL", Vector3.new(6.5, 6.8, D + 0.4), CFrame.new(27, 18.2, Z), steel, Enum.Material.Metal, "Rock")
-	makeBox(folder, "WrenchHeadR", Vector3.new(6.5, 6.8, D + 0.4), CFrame.new(55, 18.2, Z), steel, Enum.Material.Metal, "Rock")
-	cloneRealMesh("M_BrassGear", 24.0, Vector3.new(0, 46.0, Z - D * 0.28), CFrame.Angles(math.rad(90), 0, 0), false, folder)
-	cloneRealMesh("M_Toolbox", 12.0, Vector3.new(-80, 34.5, Z - D * 0.1), CFrame.identity, true, folder)
-	cloneRealMesh("M_WoodBarrel", 10.5, Vector3.new(72, 26.8, Z - D * 0.1), CFrame.identity, true, folder)
-end
-
--- ==========================================================
--- 6. WORM TERRARIUM: 3-Island Stratified Glass Cutaway + Mist Waterfall + Driftwood Rope Bridges!
--- ==========================================================
-local function buildTerrarium(folder: Folder)
-	local moss = Color3.fromRGB(102, 168, 96)
-	local humus = Color3.fromRGB(98, 72, 52)
-	local charcoal = Color3.fromRGB(52, 58, 62)
-	local gravel = Color3.fromRGB(186, 184, 172)
-	local drift = Color3.fromRGB(132, 102, 74)
-	local quartz = Color3.fromRGB(196, 228, 232)
-	local waterCol = Color3.fromRGB(98, 194, 196)
-	local foamCol = Color3.fromRGB(232, 248, 246)
-
-	local function makeStrataIsland(prefix: string, x0: number, x1: number, topY: number)
-		local cx = (x0 + x1) * 0.5
-		local w = x1 - x0
-		makeBox(folder, prefix .. "_Gravel", Vector3.new(w, 8.0, D), CFrame.new(cx, -16.5, Z), gravel, Enum.Material.Pebble, "Rock")
-		makeBox(folder, prefix .. "_Charcoal", Vector3.new(w, 5.2, D + 0.1), CFrame.new(cx, -9.8, Z), charcoal, Enum.Material.Slate, "Rock")
-		local hPart = makeBox(workspace, prefix .. "_Humus", Vector3.new(w, topY + 6.5, D + 0.2), CFrame.new(cx, (topY - 6.5) * 0.5, Z), humus, Enum.Material.Ground, "Soil")
-		subtractList(hPart, { holeCutter(cx - w * 0.12, 2.0, 6.8) }, prefix .. "_HumusCave", humus, Enum.Material.Ground, folder, "Soil")
-		buildCaveBacking(folder, cx - w * 0.12, 2.0, 16, 15, Color3.fromRGB(34, 28, 24))
-		makeBox(folder, prefix .. "_Moss", Vector3.new(w + 1.4, 3.8, D + 1.0), CFrame.new(cx, topY + 1.2, Z), moss, Enum.Material.LeafyGrass, "Turf")
-	end
-
-	-- 3 DISTINCT STRATIFIED ISLANDS!
-	makeStrataIsland("L_Terr", -116, -52, 16)
-	makeBox(folder, "L_QuartzSpire1", Vector3.new(10, 26, 8), CFrame.new(-102, 30, Z - D * 0.2) * CFrame.Angles(0, 0, math.rad(-10)), quartz, Enum.Material.Glass, "Rock", false, 0.20)
-	makeBox(folder, "L_QuartzSpire2", Vector3.new(8, 18, 7), CFrame.new(-92, 26, Z - D * 0.15) * CFrame.Angles(0, 0, math.rad(14)), quartz, Enum.Material.Glass, "Rock", false, 0.22)
-	makeBox(folder, "L_UpperDrift", Vector3.new(30, 3.6, D + 0.6), CFrame.new(-96, 36, Z), drift, Enum.Material.Wood, "Turf")
-
-	makeStrataIsland("C_Terr", -28, 28, 14)
-	buildTrussStrut(folder, -18, 15, -14, 34, drift, Enum.Material.Wood)
-	buildTrussStrut(folder, 18, 15, 14, 34, drift, Enum.Material.Wood)
-	makeCyl(folder, "C_Marimo", D + 0.4, 16, CFrame.new(0, 36, Z) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(76, 138, 72), Enum.Material.LeafyGrass, "Turf")
-	makeBox(folder, "C_MarimoTop", Vector3.new(26, 3.2, D + 0.8), CFrame.new(0, 43.2, Z), moss, Enum.Material.LeafyGrass, "Turf")
-	-- Gentle misty terrarium waterfall down right cliff!
-	buildWaterfall(folder, 22, 15.0, -21.5, 6.2, waterCol, foamCol)
-
-	makeStrataIsland("R_Terr", 52, 116, 18)
-	makeBox(folder, "R_QuartzShelf", Vector3.new(34, 4.4, D + 0.8), CFrame.new(96, 38, Z), quartz, Enum.Material.Glass, "Rock")
-	buildTrussStrut(folder, 86, 19, 92, 36, quartz, Enum.Material.Glass)
-	makeBox(folder, "R_SpireTall", Vector3.new(10, 24, 7), CFrame.new(106, 48, Z - D * 0.25) * CFrame.Angles(0, 0, math.rad(8)), quartz, Enum.Material.Glass, "Rock", false, 0.18)
-	buildLadder(folder, 74, 19, 39, drift)
-
-	-- --- SAGGING DRIFTWOOD ROPE BRIDGES ---
-	buildRopeBridge(folder, -52, 17.2, -28, 15.2, 4.6, 7, drift, Color3.fromRGB(142, 168, 112), drift)
-	buildRopeBridge(folder, 28, 15.2, 52, 19.2, 4.6, 7, drift, Color3.fromRGB(142, 168, 112), drift)
-end
-
--- ==========================================================
--- Classic Lego / Stud Brick Map: "เกาะบริกกล้วย" (brick_banana_lab)
--- Pure native Roblox Parts + Wedges + Cylinders with TopSurface = Studs & Material = Plastic!
--- Individual destructible bricks so explosions carve clean circular craters while untouched bricks keep crisp studs.
+-- Legacy brick helpers (used by buildBrickBananaLab)
 -- ==========================================================
 local function makeBrick(parent: Instance, name: string, size: Vector3, cf: CFrame, color: Color3, collide: boolean?, transparency: number?): Part
 	local p = Instance.new("Part")
@@ -776,6 +460,7 @@ local function makeBrickBarrel(folder: Folder, x: number, groundY: number, z: nu
 	body.CastShadow = true
 	body:SetAttribute("KeepCustomSurface", true)
 	body:SetAttribute("IsBarrelDeco", true)
+	CollectionService:AddTag(body, "BoomBarrelDeco")
 	body.Parent = folder
 	-- Hazard black bands (tagged BarrelDeco so blastProps cleans entire barrel cleanly!)
 	for _, dy in { -1.1, 1.1 } do
@@ -792,11 +477,13 @@ local function makeBrickBarrel(folder: Folder, x: number, groundY: number, z: nu
 		band.CanTouch = false
 		band.CastShadow = false
 		band:SetAttribute("IsBarrelDeco", true)
+		CollectionService:AddTag(band, "BoomBarrelDeco")
 		band.Parent = folder
 	end
 	-- Top stud cap
 	local cap = makeBrick(folder, "BarrelCap", Vector3.new(1.2, 0.55, 1.2), CFrame.new(x, groundY + 4.85, z), yellow, false)
 	cap:SetAttribute("IsBarrelDeco", true)
+	CollectionService:AddTag(cap, "BoomBarrelDeco")
 end
 
 local function makeBrickRow(folder: Folder, prefix: string, x0: number, x1: number, y0: number, y1: number, depth: number, colors: { Color3 }, step: number, stagger: boolean?)
@@ -995,18 +682,16 @@ end
 local BUILDERS = {
 	brick_banana_lab = buildBrickBananaLab,
 	kitchen_counter = buildKitchen,
-	rotten_log = buildRottenLog,
-	picnic_blanket = buildPicnic,
-	garden_pots = buildGardenPots,
-	workbench_shed = buildWorkbench,
-	worm_terrarium = buildTerrarium,
 }
 
 function MapGeometryBuilders.hasCustom(mapId: string): boolean
-	return StyleMapBuilders.has(mapId) or LegoMapBuilders.has(mapId) or BUILDERS[mapId] ~= nil
+	return MatchMapBuilders.has(mapId) or StyleMapBuilders.has(mapId) or LegoMapBuilders.has(mapId) or BUILDERS[mapId] ~= nil
 end
 
 function MapGeometryBuilders.build(folder: Folder, mapDef: any): boolean
+	if MatchMapBuilders.has(mapDef.id) then
+		return MatchMapBuilders.build(folder, mapDef.id, false)
+	end
 	if StyleMapBuilders.has(mapDef.id) then
 		return StyleMapBuilders.build(folder, mapDef.id, false)
 	end

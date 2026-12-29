@@ -1,3 +1,4 @@
+local CollectionService = game:GetService("CollectionService")
 local GeometryService = game:GetService("GeometryService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,7 +9,6 @@ local MapRegistry = require(ReplicatedStorage.Shared.MapRegistry)
 local MossySurfaceStyle = require(ReplicatedStorage.Shared.MossySurfaceStyle)
 local MapThemeBuilders = require(script.Parent.MapThemeBuilders)
 local MapGeometryBuilders = require(script.Parent.MapGeometryBuilders)
-local Terrain2DService = require(script.Parent.Terrain2DService)
 
 local TerrainService = {}
 local envUpgradeHooked = false
@@ -21,7 +21,12 @@ local propsFolder: Folder? = nil
 local mossFolder: Folder? = nil
 local craterFXFolder: Folder? = nil
 local carvingInProgress = false
+local carveVersion = 0
 local currentMapId: string = MapRegistry.DEFAULT_MAP_ID
+
+function TerrainService.getCarveVersion(): number
+	return carveVersion
+end
 
 function TerrainService.getCurrentMapId(): string
 	return currentMapId
@@ -162,6 +167,20 @@ local function buildBackdrop(mapDef: any)
 	MapThemeBuilders.buildBackdrop(folder, mapDef)
 end
 
+local function clearOcean()
+	-- Scoped ocean clear: NEVER calls terrain:Clear(), preserving Lobby 3D Grass Terrain at Z=600!
+	local topY = Config.WATER_TOP_Y + 4
+	local bottomY = Config.OCEAN_BOTTOM_Y - 4
+	local height = topY - bottomY
+	local centerY = (topY + bottomY) * 0.5
+	fillBox(
+		Vector3.new(0, centerY, 0),
+		Vector3.new(Config.OCEAN_HALF_X * 2 + 16, height, Config.OCEAN_HALF_Z * 2 + 16),
+		Enum.Material.Air
+	)
+	terrain:SetAttribute("HasBoomOcean", false)
+end
+
 local function buildOcean(mapDef: any)
 	applyWaterTheme(mapDef)
 	-- Keep sparkling Roblox Water terrain strictly for the ocean!
@@ -174,6 +193,7 @@ local function buildOcean(mapDef: any)
 		Vector3.new(Config.OCEAN_HALF_X * 2, height, Config.OCEAN_HALF_Z * 2),
 		Enum.Material.Water
 	)
+	terrain:SetAttribute("HasBoomOcean", true)
 end
 
 -- Build a clean CSG slab part ready for exact smooth circular crater carving!
@@ -312,13 +332,7 @@ local function buildIslandGeometry(mapDef: any)
 	local targetFolder = TerrainService.getIslandFolder()
 	targetFolder:ClearAllChildren()
 
-	-- Option 2: True EditableImage 2.5D pixel-exact destructible Blender terrain!
-	if (mapDef.solidTiles or mapDef.terrain2DImage) and Terrain2DService.load(mapDef, targetFolder) then
-		return
-	end
-	Terrain2DService.clear()
-
-	-- Fallback: Real Blender 3D Diorama meshes (if terrain2DImage missing)
+	-- Real Blender 3D Diorama meshes (if provided)
 	if mapDef.blenderModel and cloneBlenderMap(mapDef.blenderModel, targetFolder) then
 		return
 	end
@@ -472,6 +486,8 @@ local function publishMapAttributes(mapDef: any)
 	ReplicatedStorage:SetAttribute("CurrentMapId", mapDef.id)
 	ReplicatedStorage:SetAttribute("CurrentMapName", mapDef.name)
 	ReplicatedStorage:SetAttribute("CurrentMapShortName", mapDef.shortName)
+	ReplicatedStorage:SetAttribute("CurrentMapHasWater", mapDef.hasWater ~= false)
+	ReplicatedStorage:SetAttribute("CurrentMapHalfWidth", mapDef.arenaHalfWidth or 0)
 end
 
 local function applyMapInternal(mapDef: any, rebuildOcean: boolean)
@@ -487,11 +503,21 @@ local function applyMapInternal(mapDef: any, rebuildOcean: boolean)
 		mossFolder = nil
 	end
 	setupAtmosphereAndSky(mapDef)
+	local showWater = (mapDef.hasWater ~= false)
 	if rebuildOcean then
-		terrain:Clear()
-		buildOcean(mapDef)
-	else
-		applyWaterTheme(mapDef)
+		clearOcean()
+		if showWater then
+			buildOcean(mapDef)
+		end
+	elseif showWater then
+		-- Rebuild ocean if switching from a waterless map; otherwise just recolor!
+		if not terrain:GetAttribute("HasBoomOcean") then
+			buildOcean(mapDef)
+		else
+			applyWaterTheme(mapDef)
+		end
+	elseif terrain:GetAttribute("HasBoomOcean") then
+		clearOcean()
 	end
 	craterFXFolder = ensureFolder("BoomCraterFX")
 	craterFXFolder:ClearAllChildren()
@@ -499,6 +525,7 @@ local function applyMapInternal(mapDef: any, rebuildOcean: boolean)
 	buildBackdrop(mapDef)
 	buildProps(mapDef)
 	buildMossDetails(mapDef)
+	carveVersion += 1
 end
 
 function TerrainService.buildIsland(mapId: string?)
@@ -541,11 +568,6 @@ function TerrainService.resetIsland()
 	local targetFolder = TerrainService.getIslandFolder()
 	targetFolder:ClearAllChildren()
 	local cached = savedTemplates[currentMapId]
-	if (mapDef.solidTiles or mapDef.terrain2DImage) and Terrain2DService.load(mapDef, targetFolder) then
-		buildProps(mapDef)
-		buildMossDetails(mapDef)
-		return
-	end
 	if mapDef.blenderModel and cloneBlenderMap(mapDef.blenderModel, targetFolder) then
 		buildProps(mapDef)
 		buildMossDetails(mapDef)
@@ -564,6 +586,7 @@ function TerrainService.resetIsland()
 	end
 	buildProps(mapDef)
 	buildMossDetails(mapDef)
+	carveVersion += 1
 end
 
 -- Break/remove decorative & destructible props caught inside an explosion (uses exact 2D bounding box distance!)
@@ -595,11 +618,14 @@ function TerrainService.blastProps(center: Vector3, radius: number)
 	end
 	local island = islandFolder
 	if island then
-		for _, d in island:GetChildren() do
-			if d:IsA("BasePart") and d:GetAttribute("IsBarrelDeco") == true then
+		-- Fast O(K) tagged deco lookup instead of scanning all 120+ solid terrain bricks!
+		local rLim = radius + 3.8
+		local rLimSq = rLim * rLim
+		for _, d in CollectionService:GetTagged("BoomBarrelDeco") do
+			if d:IsA("BasePart") and d.Parent == island then
 				local dx = d.Position.X - center.X
 				local dy = d.Position.Y - center.Y
-				if math.sqrt(dx * dx + dy * dy) <= radius + 3.8 then
+				if (dx * dx + dy * dy) <= rLimSq then
 					d:Destroy()
 				end
 			end
@@ -693,23 +719,32 @@ local function spawnCraterEdgeFX(center: Vector3, _r: number, edgePoints: { Vect
 	end)
 end
 
+local SUBTRACT_OPTION_SETS = {
+	{
+		CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition,
+		RenderFidelity = Enum.RenderFidelity.Precise,
+		SplitApart = false,
+	},
+	{
+		CollisionFidelity = Enum.CollisionFidelity.Default,
+		RenderFidelity = Enum.RenderFidelity.Automatic,
+		SplitApart = false,
+	},
+}
+
+local craterOverlapParams = OverlapParams.new()
+craterOverlapParams.FilterType = Enum.RaycastFilterType.Include
+craterOverlapParams.MaxParts = 64
+
+local craterRimRayParams = RaycastParams.new()
+craterRimRayParams.FilterType = Enum.RaycastFilterType.Include
+craterRimRayParams.IgnoreWater = true
+
 -- Try the precise CSG options first, then retry with engine defaults if the precise pass
 -- fails (GeometryService occasionally rejects a previously-carved non-manifold union).
 local function subtractChunk(part: BasePart, cutter: Part): (boolean, { BasePart }?)
-	local optionSets = {
-		{
-			CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition,
-			RenderFidelity = Enum.RenderFidelity.Precise,
-			SplitApart = false,
-		},
-		{
-			CollisionFidelity = Enum.CollisionFidelity.Default,
-			RenderFidelity = Enum.RenderFidelity.Automatic,
-			SplitApart = false,
-		},
-	}
 	local lastError: any = nil
-	for _, options in ipairs(optionSets) do
+	for _, options in ipairs(SUBTRACT_OPTION_SETS) do
 		if not part.Parent then
 			break
 		end
@@ -734,26 +769,10 @@ local function carveCraterUnlocked(position: Vector3, radius: number, _scorchThi
 	local center = Vector3.new(position.X, position.Y, Config.PLANE_Z)
 	local sliceDepth = Config.ISLAND_THICKNESS_Z + 18
 
-	-- Option 2: True pixel-exact EditableImage carving + instant 2D collision chunk rebuild!
-	if Terrain2DService.isActive() then
-		local isBurning = (fireOpts ~= nil and fireOpts.burning == true)
-		local noSmoke = (fireOpts ~= nil and fireOpts.noSmoke == true)
-		local edgePoints = Terrain2DService.carve(center, r, isBurning)
-		if not silent and not noSmoke and #edgePoints > 0 then
-			local dur = if isBurning then ((fireOpts and fireOpts.burnDuration) or 5.5) else 2.0
-			spawnCraterEdgeFX(center, r, edgePoints, isBurning, dur)
-		end
-		TerrainService.blastProps(center, r)
-		return edgePoints
-	end
-
-	local op = OverlapParams.new()
-	op.FilterType = Enum.RaycastFilterType.Include
-	op.FilterDescendantsInstances = { targetFolder }
-	op.MaxParts = 64
+	craterOverlapParams.FilterDescendantsInstances = { targetFolder }
 
 	-- Find every island chunk overlapping this circle's diameter
-	local hits = workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.new(r * 2 + 1, r * 2 + 1, sliceDepth), op)
+	local hits = workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.new(r * 2 + 1, r * 2 + 1, sliceDepth), craterOverlapParams)
 	if #hits == 0 then
 		TerrainService.blastProps(center, r)
 		return {}
@@ -807,6 +826,8 @@ local function carveCraterUnlocked(position: Vector3, radius: number, _scorchThi
 	cutter.CanCollide = false
 	cutter.CanQuery = false
 
+	local activeId = ReplicatedStorage:GetAttribute("CurrentMapId")
+	local activeDef = MapRegistry.get(if typeof(activeId) == "string" then activeId else currentMapId)
 	local carvedAny = false
 	for _, part in hits do
 		if part:IsA("BasePart") and part.Parent == targetFolder then
@@ -848,8 +869,6 @@ local function carveCraterUnlocked(position: Vector3, radius: number, _scorchThi
 						np.Transparency = origTransp
 						np.Reflectance = origRefl
 					else
-						local activeId = ReplicatedStorage:GetAttribute("CurrentMapId")
-						local activeDef = MapRegistry.get(if typeof(activeId) == "string" then activeId else currentMapId)
 						MossySurfaceStyle.applyTerrainPart(np, surfaceKind, activeDef.surfaces)
 					end
 				end
@@ -860,18 +879,18 @@ local function carveCraterUnlocked(position: Vector3, radius: number, _scorchThi
 	end
 
 	cutter:Destroy()
+	if carvedAny then
+		carveVersion += 1
+	end
 
 	-- Raycast outward from hole center to place flames/smoke EXACTLY on the carved circular rim!
 	local edgePoints: { Vector3 } = {}
 	if not silent then
-		local rimRayParams = RaycastParams.new()
-		rimRayParams.FilterType = Enum.RaycastFilterType.Include
-		rimRayParams.FilterDescendantsInstances = { targetFolder }
-		rimRayParams.IgnoreWater = true
+		craterRimRayParams.FilterDescendantsInstances = { targetFolder }
 		for i = 0, 15 do
 			local a = i * (math.pi * 2 / 16)
 			local dir = Vector3.new(math.cos(a), math.sin(a), 0)
-			local rh = workspace:Raycast(center, dir * (r + 1.6), rimRayParams)
+			local rh = workspace:Raycast(center, dir * (r + 1.6), craterRimRayParams)
 			if rh then
 				table.insert(edgePoints, rh.Position)
 				if #edgePoints >= 7 then break end

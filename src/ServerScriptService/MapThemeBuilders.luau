@@ -213,7 +213,42 @@ end
 -- ==========================================================
 function MapThemeBuilders.buildBackdrop(folder: Folder, mapDef: any)
 	local style = mapDef.backdropStyle or "meadow"
-	makeWaterline(folder, mapDef)
+	if mapDef.hasWater ~= false then
+		makeWaterline(folder, mapDef)
+	end
+
+	if style == "kitchen_feast" then
+		-- Tight Diorama Stage Backdrop (430 x 158 studs at Z = -34):
+		-- Framed tightly around the 300-stud arena (matching the red play-area box!) with zero giant sky/floor slabs.
+		local wallW = 456
+		-- Upper sunlit subway-tile backsplash wall (Y = -2 .. +96)
+		makeDecor(folder, Vector3.new(wallW, 98, 3), CFrame.new(0, 47, -36), Color3.fromRGB(234, 230, 222), Enum.Material.SmoothPlastic)
+		for ty = 8, 86, 12 do
+			makeDecor(folder, Vector3.new(wallW, 0.75, 1.2), CFrame.new(0, ty, -34.2), Color3.fromRGB(208, 202, 192), Enum.Material.SmoothPlastic)
+		end
+		for tx = -210, 210, 28 do
+			makeDecor(folder, Vector3.new(0.75, 98, 1.2), CFrame.new(tx, 47, -34.2), Color3.fromRGB(210, 204, 194), Enum.Material.SmoothPlastic)
+		end
+		-- Distant warm wooden countertop ledge (Y = -8 .. -1)
+		makeDecor(folder, Vector3.new(wallW, 7, 10), CFrame.new(0, -4.5, -31), Color3.fromRGB(196, 162, 120), Enum.Material.Wood)
+		-- Lower shadowed kitchen cabinets covering bottom camera view (Y = -76 .. -8)
+		makeDecor(folder, Vector3.new(wallW, 68, 4), CFrame.new(0, -42, -35), Color3.fromRGB(72, 60, 50), Enum.Material.SmoothPlastic)
+		for cx = -150, 150, 75 do
+			makeDecor(folder, Vector3.new(64, 48, 2), CFrame.new(cx, -37, -32.5), Color3.fromRGB(88, 74, 62), Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(2.2, 11, 2), CFrame.new(cx + 23, -23, -31.2), Color3.fromRGB(168, 142, 96), Enum.Material.Metal)
+		end
+		-- Distant stove range & knobs framed neatly behind Left side (X = -96)
+		makeDecor(folder, Vector3.new(78, 12, 8), CFrame.new(-96, 4, -30), Color3.fromRGB(194, 196, 200), Enum.Material.Metal)
+		for _, kx in { -122, -105, -88, -71 } do
+			makeDecor(folder, Vector3.new(4, 6.2, 6.2), CFrame.new(kx, 4, -25.5) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(122, 124, 128), Enum.Material.Metal, Enum.PartType.Cylinder)
+		end
+		-- Distant stainless steel sink & gooseneck faucet framed neatly behind Right side (X = +94)
+		makeDecor(folder, Vector3.new(76, 6, 12), CFrame.new(92, 1.5, -30), Color3.fromRGB(178, 184, 190), Enum.Material.Metal)
+		makeDecor(folder, Vector3.new(7, 38, 7), CFrame.new(106, 21, -31), Color3.fromRGB(196, 202, 208), Enum.Material.Metal)
+		makeDecor(folder, Vector3.new(26, 6.2, 6.2), CFrame.new(94, 38, -31), Color3.fromRGB(196, 202, 208), Enum.Material.Metal)
+		makeDecor(folder, Vector3.new(5.8, 10, 5.8), CFrame.new(82, 33, -31), Color3.fromRGB(184, 190, 196), Enum.Material.Metal)
+		return
+	end
 
 	if style == "style_world" then
 		-- 10 Distinct Non-Lego Art-Direction Backdrops (smooth non-stud materials matching each style!)
@@ -281,52 +316,6 @@ function MapThemeBuilders.buildBackdrop(folder: Folder, mapDef: any)
 				smoothDecor(Vector3.new(36, 8, 10), CFrame.new(cx, 66, -92), Color3.fromRGB(248, 250, 255), Enum.Material.SmoothPlastic)
 				smoothDecor(Vector3.new(20, 8, 10), CFrame.new(cx + 4, 74, -92), Color3.fromRGB(248, 250, 255), Enum.Material.SmoothPlastic)
 			end
-		elseif id == "style_neon_cyberpunk" then
-			-- Giant PC case cooling-fan rings & glowing Neon circuit traces!
-			for _, fx in { -118, 0, 118 } do
-				smoothDecor(Vector3.new(8, 76, 76), CFrame.new(fx, 34, -132) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(28, 34, 48), Enum.Material.Metal, Enum.PartType.Cylinder)
-				smoothDecor(Vector3.new(9, 62, 62), CFrame.new(fx, 34, -131) * CFrame.Angles(0, math.rad(90), 0), if fx == 0 then Color3.fromRGB(255, 56, 198) else Color3.fromRGB(36, 238, 255), Enum.Material.Neon, Enum.PartType.Cylinder, 0.35)
-				smoothDecor(Vector3.new(10, 48, 48), CFrame.new(fx, 34, -130) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(16, 20, 34), Enum.Material.Basalt, Enum.PartType.Cylinder)
-			end
-			for i = -3, 3 do
-				smoothDecor(Vector3.new(2.2, 130, 2), CFrame.new(i * 54, 38, -138), Color3.fromRGB(36, 212, 248), Enum.Material.Neon, Enum.PartType.Block, 0.45)
-			end
-		elseif id == "style_cel_cartoon" then
-			-- Bold ink-outlined comic clouds & giant backyard fence!
-			for fx = -200, 200, 44 do
-				smoothDecor(Vector3.new(34, 88, 6), CFrame.new(fx, 18, -136), Color3.fromRGB(24, 18, 26), Enum.Material.SmoothPlastic)
-				smoothDecor(Vector3.new(28, 82, 7), CFrame.new(fx, 18, -135), Color3.fromRGB(244, 198, 128), Enum.Material.SmoothPlastic)
-			end
-			for _, cx in { -128, -18, 108 } do
-				smoothDecor(Vector3.new(8, 30, 30), CFrame.new(cx, 66, -94) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(24, 18, 26), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-				smoothDecor(Vector3.new(9, 25, 25), CFrame.new(cx, 66, -93) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-			end
-		elseif id == "style_papercraft_origami" then
-			-- Layered pastel paper cutout hills & hanging paper-cloud mobiles!
-			smoothDecor(Vector3.new(240, 68, 4), CFrame.new(-110, 8, -136) * CFrame.Angles(0, 0, math.rad(6)), Color3.fromRGB(178, 216, 196), Enum.Material.Sandstone)
-			smoothDecor(Vector3.new(260, 74, 4), CFrame.new(112, 10, -132) * CFrame.Angles(0, 0, math.rad(-5)), Color3.fromRGB(242, 194, 168), Enum.Material.Sandstone)
-			for _, cx in { -126, -16, 106 } do
-				smoothDecor(Vector3.new(1.2, 42, 1.2), CFrame.new(cx, 88, -94), Color3.fromRGB(196, 178, 152), Enum.Material.Fabric)
-				smoothDecor(Vector3.new(36, 12, 4), CFrame.new(cx, 66, -94), Color3.fromRGB(250, 246, 234), Enum.Material.SmoothPlastic)
-			end
-		elseif id == "style_clay_stopmotion" then
-			-- Soft rolled-clay rainbow arch & chubby clay clouds!
-			for i, rCol in { Color3.fromRGB(232, 112, 104), Color3.fromRGB(244, 196, 98), Color3.fromRGB(132, 204, 156) } do
-				local d = 176 - i * 16
-				smoothDecor(Vector3.new(8, d, d), CFrame.new(0, -18, -138 + i) * CFrame.Angles(0, math.rad(90), 0), rCol, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-			end
-			smoothDecor(Vector3.new(12, 116, 116), CFrame.new(0, -18, -133) * CFrame.Angles(0, math.rad(90), 0), mapDef.swatchBg, Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-			for _, cx in { -132, 8, 134 } do
-				makeEllipse(folder, Vector3.new(34, 16, 12), Vector3.new(cx, 64, -92), Color3.fromRGB(250, 242, 228), Enum.Material.SmoothPlastic)
-			end
-		elseif id == "style_crystal_ice" then
-			-- Towering translucent glacier spires in the freezer distance!
-			for _, sp in { { -142, 92, -12 }, { -46, 108, 8 }, { 64, 98, -10 }, { 152, 88, 14 } } do
-				smoothDecor(Vector3.new(26, sp[2], 14), CFrame.new(sp[1], sp[2] * 0.35 - 12, -128) * CFrame.Angles(0, 0, math.rad(sp[3])), Color3.fromRGB(154, 224, 252), Enum.Material.Ice, Enum.PartType.Block, 0.24)
-			end
-			for _, cx in { -120, 12, 128 } do
-				buildCartoonCloud(folder, Vector3.new(cx, 66, -92), 1.3, 0.7, Color3.fromRGB(238, 250, 255), Color3.fromRGB(196, 232, 250))
-			end
 		elseif id == "style_steampunk_brass" then
 			-- Giant interlocking clockwork brass cogwheels & copper steam pipes!
 			for _, g in { { -116, 42, 78, Color3.fromRGB(186, 142, 62) }, { -42, 58, 54, Color3.fromRGB(162, 92, 56) }, { 108, 38, 84, Color3.fromRGB(198, 154, 68) } } do
@@ -372,9 +361,7 @@ function MapThemeBuilders.buildBackdrop(folder: Folder, mapDef: any)
 
 		local id = mapDef.id
 		-- Stepped blocky clouds in bright outdoor / window-lit skies
-		local cloudTint = if id == "rotten_log" then Color3.fromRGB(224, 236, 228)
-			elseif id == "bathroom_sink" then Color3.fromRGB(246, 252, 255)
-			else Color3.fromRGB(248, 250, 255)
+		local cloudTint = Color3.fromRGB(248, 250, 255)
 		local cloudSpecs = {
 			{ -150, 58, -78, 1.15 },
 			{ -58, 70, -90, 1.35 },
@@ -388,52 +375,11 @@ function MapThemeBuilders.buildBackdrop(folder: Folder, mapDef: any)
 		end
 
 		-- Theme-specific GIANT WORM-SCALE background silhouettes!
-		if id == "rotten_log" or id == "vegetable_patch" then
-			-- Giant towering tree trunks & forest canopy far behind the worm!
-			for _, tx in { -145, -35, 95, 185 } do
-				brickDecor(Vector3.new(28, 150, 16), Vector3.new(tx, 52, -128), Color3.fromRGB(96, 68, 46))
-				brickDecor(Vector3.new(64, 26, 18), Vector3.new(tx, 118, -126), Color3.fromRGB(62, 134, 62))
-			end
-		elseif id == "kitchen_counter" then
+		if id == "kitchen_counter" then
 			-- Giant Milk Carton, Ceramic Tile Backsplash & Giant Mug silhouette!
 			brickDecor(Vector3.new(44, 78, 18), Vector3.new(-135, 18, -122), Color3.fromRGB(238, 244, 250))
 			brickDecor(Vector3.new(44, 18, 18), Vector3.new(-135, 64, -122), Color3.fromRGB(64, 148, 224))
 			brickDecor(Vector3.new(56, 46, 18), Vector3.new(128, 2, -124), Color3.fromRGB(196, 86, 72))
-		elseif id == "picnic_blanket" then
-			-- Giant Wicker Picnic Basket & Soda Can silhouettes on distant grass!
-			brickDecor(Vector3.new(84, 52, 18), Vector3.new(-132, 4, -122), Color3.fromRGB(168, 122, 68))
-			brickDecor(Vector3.new(88, 10, 20), Vector3.new(-132, 34, -122), Color3.fromRGB(198, 152, 92))
-			brickDecor(Vector3.new(36, 68, 18), Vector3.new(138, 12, -122), Color3.fromRGB(218, 56, 56))
-		elseif id == "garden_pots" then
-			-- Giant Green Watering Can & Wooden Garden Fence pickets!
-			for fx = -220, 220, 36 do
-				brickDecor(Vector3.new(26, 94, 10), Vector3.new(fx, 25, -138), Color3.fromRGB(186, 156, 118))
-			end
-			brickDecor(Vector3.new(54, 58, 18), Vector3.new(126, 8, -116), Color3.fromRGB(68, 162, 96))
-		elseif id == "workbench_shed" then
-			-- Giant Workshop Pegboard, Hanging Saw & Paint Can silhouettes!
-			brickDecor(Vector3.new(42, 54, 18), Vector3.new(-138, 5, -120), Color3.fromRGB(68, 124, 188))
-			brickDecor(Vector3.new(18, 82, 12), Vector3.new(128, 36, -124), Color3.fromRGB(168, 176, 186))
-			brickDecor(Vector3.new(28, 20, 14), Vector3.new(128, 82, -124), Color3.fromRGB(184, 116, 62))
-		elseif id == "study_desk" then
-			-- Giant Computer Monitor Frame & Desk Lamp hovering high above the bookworm!
-			brickDecor(Vector3.new(130, 78, 14), Vector3.new(0, 48, -132), Color3.fromRGB(54, 60, 70))
-			brickDecor(Vector3.new(116, 64, 15), Vector3.new(0, 48, -131), Color3.fromRGB(164, 212, 242))
-			brickDecor(Vector3.new(24, 22, 14), Vector3.new(0, 0, -132), Color3.fromRGB(76, 82, 94))
-		elseif id == "kids_sandbox" then
-			-- Giant Backyard Plastic Slide & Fence behind the sandbox!
-			brickDecor(Vector3.new(36, 88, 18), Vector3.new(-142, 22, -126), Color3.fromRGB(238, 72, 62))
-			brickDecor(Vector3.new(64, 44, 18), Vector3.new(138, 0, -124), Color3.fromRGB(64, 158, 234))
-		elseif id == "bathroom_sink" then
-			-- Giant Chrome Sink Faucet Spout & Shampoo Bottle silhouettes!
-			brickDecor(Vector3.new(22, 86, 18), Vector3.new(0, 22, -124), Color3.fromRGB(192, 206, 218))
-			brickDecor(Vector3.new(22, 18, 34), Vector3.new(0, 62, -116), Color3.fromRGB(210, 222, 232))
-			brickDecor(Vector3.new(38, 74, 18), Vector3.new(136, 15, -122), Color3.fromRGB(112, 206, 184))
-		elseif id == "worm_terrarium" then
-			-- Sunlit Window Frame & Giant Potted Monstera silhouettes outside the glass tank!
-			brickDecor(Vector3.new(8, 150, 10), Vector3.new(-92, 46, -134), Color3.fromRGB(232, 226, 212))
-			brickDecor(Vector3.new(8, 150, 10), Vector3.new(92, 46, -134), Color3.fromRGB(232, 226, 212))
-			brickDecor(Vector3.new(240, 8, 10), Vector3.new(0, 48, -134), Color3.fromRGB(232, 226, 212))
 		end
 		return
 	end
@@ -529,197 +475,6 @@ function MapThemeBuilders.buildBackdrop(folder: Folder, mapDef: any)
 			buildCartoonCloud(folder, s[1], s[2], s[3], Color3.fromRGB(246, 244, 236), Color3.fromRGB(224, 222, 214))
 		end
 
-	elseif style == "rotten_log" then
-		-- Deep forest misty backdrop with towering giant tree trunks vanishing into canopy!
-		makeDecor(folder, Vector3.new(540, 220, 6), CFrame.new(0, 64, -148), Color3.fromRGB(72, 92, 82), Enum.Material.SmoothPlastic)
-		local trunks = {
-			{ -220, -106, 38, Color3.fromRGB(78, 56, 40) },
-			{ -152, -126, 46, Color3.fromRGB(64, 48, 36) },
-			{ -84, -98, 32, Color3.fromRGB(84, 62, 44) },
-			{ -18, -134, 52, Color3.fromRGB(62, 46, 34) },
-			{ 56, -108, 36, Color3.fromRGB(76, 56, 42) },
-			{ 126, -128, 48, Color3.fromRGB(68, 50, 38) },
-			{ 198, -102, 40, Color3.fromRGB(80, 58, 42) },
-		}
-		for _, t in trunks do
-			makeDecor(folder, Vector3.new(200, t[3], t[3] * 0.6), CFrame.new(t[1], 48, t[2]) * CFrame.Angles(0, 0, math.rad(90)), t[4], Enum.Material.Wood, Enum.PartType.Cylinder)
-			-- Distant moss bracket shelves on giant trunks
-			makeEllipse(folder, Vector3.new(t[3] * 1.1, 6, 12), Vector3.new(t[1] + 12, 16 + (t[1] % 24), t[2] + 12), Color3.fromRGB(118, 134, 88), Enum.Material.LeafyGrass)
-			makeEllipse(folder, Vector3.new(t[3] * 0.9, 5, 10), Vector3.new(t[1] - 10, 42 + (t[1] % 16), t[2] + 10), Color3.fromRGB(96, 124, 78), Enum.Material.LeafyGrass)
-		end
-		-- Giant arching background roots
-		makeDecor(folder, Vector3.new(120, 14, 16), CFrame.new(-140, -10, -86) * CFrame.Angles(0, 0, math.rad(-22)), Color3.fromRGB(86, 62, 42), Enum.Material.Wood)
-		makeDecor(folder, Vector3.new(130, 14, 16), CFrame.new(142, -8, -86) * CFrame.Angles(0, 0, math.rad(20)), Color3.fromRGB(86, 62, 42), Enum.Material.Wood)
-		-- Canopy foliage arch overhead
-		makeEllipse(folder, Vector3.new(280, 54, 40), Vector3.new(-110, 118, -110), Color3.fromRGB(54, 82, 54), Enum.Material.LeafyGrass)
-		makeEllipse(folder, Vector3.new(300, 58, 40), Vector3.new(120, 122, -114), Color3.fromRGB(50, 78, 52), Enum.Material.LeafyGrass)
-		-- Drifting forest spores & mist motes (muted pale sage, zero Neon!)
-		local spores = {
-			{ Vector3.new(-182, 26, -78), Vector3.new(4.2, 4.2, 4.2), 0.72, 0.45 },
-			{ Vector3.new(-110, 52, -84), Vector3.new(5.5, 4.2, 4.2), 0.52, 0.55 },
-			{ Vector3.new(-36, 38, -74), Vector3.new(3.8, 3.8, 3.8), 0.85, 0.40 },
-			{ Vector3.new(28, 62, -92), Vector3.new(6.2, 4.6, 4.6), 0.48, 0.58 },
-			{ Vector3.new(98, 40, -80), Vector3.new(4.0, 4.0, 4.0), 0.78, 0.42 },
-			{ Vector3.new(172, 56, -86), Vector3.new(5.2, 4.2, 4.2), 0.62, 0.50 },
-			{ Vector3.new(-68, 70, -104), Vector3.new(22, 6, 6), 0.35, 0.68 },
-			{ Vector3.new(64, 68, -108), Vector3.new(26, 7, 6), 0.32, 0.70 },
-		}
-		for _, sp in spores do
-			makeDriftOrb(folder, sp[1], sp[2], Color3.fromRGB(204, 218, 178), sp[3], sp[4])
-		end
-
-	elseif style == "picnic" then
-		makeSoftSunDisc(folder, Vector3.new(138, 76, -180), 18, Color3.fromRGB(254, 240, 198), Color3.fromRGB(246, 224, 176))
-		-- Rolling park hills & wooden picket fence
-		makeEllipse(folder, Vector3.new(280, 74, 24), Vector3.new(-145, -14, -142), Color3.fromRGB(108, 152, 92), Enum.Material.LeafyGrass)
-		makeEllipse(folder, Vector3.new(290, 82, 24), Vector3.new(142, -16, -146), Color3.fromRGB(98, 142, 86), Enum.Material.LeafyGrass)
-		for x = -220, 220, 22 do
-			makeDecor(folder, Vector3.new(8, 46, 4), CFrame.new(x, 12, -118), Color3.fromRGB(224, 212, 188), Enum.Material.Wood)
-			makeDecor(folder, Vector3.new(6, 6, 4), CFrame.new(x, 36, -118) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(224, 212, 188), Enum.Material.Wood)
-		end
-		makeDecor(folder, Vector3.new(470, 5, 4.5), CFrame.new(0, 22, -116), Color3.fromRGB(210, 196, 172), Enum.Material.Wood)
-		makeDecor(folder, Vector3.new(470, 5, 4.5), CFrame.new(0, 6, -116), Color3.fromRGB(210, 196, 172), Enum.Material.Wood)
-		-- Giant wicker picnic basket behind the left side!
-		makeDecor(folder, Vector3.new(92, 46, 36), CFrame.new(-148, 22, -92), Color3.fromRGB(182, 134, 82), Enum.Material.WoodPlanks)
-		makeDecor(folder, Vector3.new(98, 9, 40), CFrame.new(-148, 47, -92), Color3.fromRGB(196, 148, 92), Enum.Material.WoodPlanks)
-		makeDecor(folder, Vector3.new(8, 28, 6), CFrame.new(-174, 58, -92), Color3.fromRGB(132, 88, 52), Enum.Material.Wood)
-		makeDecor(folder, Vector3.new(8, 28, 6), CFrame.new(-122, 58, -92), Color3.fromRGB(132, 88, 52), Enum.Material.Wood)
-		makeDecor(folder, Vector3.new(60, 8, 6), CFrame.new(-148, 72, -92), Color3.fromRGB(132, 88, 52), Enum.Material.Wood)
-		-- Tall grass blades poking behind the picnic blanket
-		for i = -8, 8 do
-			local gx = i * 28 + ((i % 2) * 8)
-			makeDecor(folder, Vector3.new(5, 36 + math.abs(i * 3), 3), CFrame.new(gx, 10, -82) * CFrame.Angles(0, 0, math.rad((i % 3 - 1) * 14)), Color3.fromRGB(92, 142, 74), Enum.Material.Grass)
-		end
-		-- Festive parabolic bunting flags strung across the picnic sky!
-		local flagCols = {
-			Color3.fromRGB(224, 92, 86),
-			Color3.fromRGB(246, 236, 212),
-			Color3.fromRGB(92, 184, 174),
-			Color3.fromRGB(240, 188, 92),
-		}
-		local prevF: Vector3? = nil
-		for i = 0, 12 do
-			local t = i / 12
-			local fx = -168 + t * 336
-			local fy = 92 - math.sin(t * math.pi) * 20
-			local curF = Vector3.new(fx, fy, -88)
-			if prevF then
-				local mid = (prevF + curF) * 0.5
-				local len = (curF - prevF).Magnitude
-				local ang = math.atan2(curF.Y - prevF.Y, curF.X - prevF.X)
-				makeDecor(folder, Vector3.new(len + 0.5, 0.85, 0.85), CFrame.new(mid) * CFrame.Angles(0, 0, ang), Color3.fromRGB(118, 82, 54), Enum.Material.Wood)
-				-- Triangular flag hanging below rope
-				local fc = flagCols[(i % #flagCols) + 1]
-				makeDecor(folder, Vector3.new(12, 14, 0.8), CFrame.new(mid + Vector3.new(0, -7.2, 0)) * CFrame.Angles(0, 0, ang + math.rad(180)), fc, Enum.Material.SmoothPlastic, Enum.PartType.Wedge)
-			end
-			prevF = curF
-		end
-		-- Warm fluffy park clouds
-		for _, info in {
-			{ Vector3.new(-190, 62, -104), 1.4, 1.0 },
-			{ Vector3.new(-74, 72, -124), 1.65, 0.72 },
-			{ Vector3.new(38, 60, -102), 1.45, 0.95 },
-			{ Vector3.new(168, 54, -116), 1.35, 0.8 },
-		} do
-			buildCartoonCloud(folder, info[1], info[2], info[3], Color3.fromRGB(248, 244, 232), Color3.fromRGB(228, 218, 206))
-		end
-
-	elseif style == "garden_pots" then
-		makeSoftSunDisc(folder, Vector3.new(-118, 72, -176), 16, Color3.fromRGB(252, 244, 206), Color3.fromRGB(240, 228, 186))
-		-- Garden hedge hills & wooden fence
-		makeEllipse(folder, Vector3.new(280, 66, 28), Vector3.new(-135, -4, -132), Color3.fromRGB(78, 114, 72), Enum.Material.LeafyGrass)
-		makeEllipse(folder, Vector3.new(290, 72, 28), Vector3.new(138, -2, -136), Color3.fromRGB(72, 106, 68), Enum.Material.LeafyGrass)
-		-- Giant tilted green watering can silhouette on right background!
-		makeDecor(folder, Vector3.new(54, 48, 42), CFrame.new(142, 24, -98) * CFrame.Angles(0, 0, math.rad(14)), Color3.fromRGB(88, 134, 104), Enum.Material.Metal)
-		makeDecor(folder, Vector3.new(66, 12, 12), CFrame.new(98, 28, -98) * CFrame.Angles(0, 0, math.rad(-22)), Color3.fromRGB(88, 134, 104), Enum.Material.Metal)
-		makeDecor(folder, Vector3.new(10, 22, 22), CFrame.new(66, 16, -98) * CFrame.Angles(0, 0, math.rad(-22)), Color3.fromRGB(168, 174, 156), Enum.Material.Metal, Enum.PartType.Cylinder)
-		-- Giant terracotta wall pot silhouette behind left hill
-		makeDecor(folder, Vector3.new(62, 52, 42), CFrame.new(-146, 18, -96), Color3.fromRGB(178, 102, 72), Enum.Material.Brick)
-		makeDecor(folder, Vector3.new(74, 14, 46), CFrame.new(-146, 46, -96), Color3.fromRGB(192, 114, 80), Enum.Material.Brick)
-		-- Giant dandelion stems/puffs in the distance
-		for _, dx in { -68, -24, 28, 72 } do
-			makeDecor(folder, Vector3.new(3, 56, 3), CFrame.new(dx, 22, -108), Color3.fromRGB(98, 128, 82), Enum.Material.Grass)
-			makeEllipse(folder, Vector3.new(20, 20, 12), Vector3.new(dx, 52, -108), Color3.fromRGB(234, 238, 226), Enum.Material.SmoothPlastic, 0.25)
-		end
-		for _, info in {
-			{ Vector3.new(-170, 56, -112), 1.35, 0.9 },
-			{ Vector3.new(-54, 68, -128), 1.6, 0.72 },
-			{ Vector3.new(58, 62, -110), 1.4, 0.85 },
-			{ Vector3.new(182, 48, -122), 1.25, 0.76 },
-		} do
-			buildCartoonCloud(folder, info[1], info[2], info[3])
-		end
-
-	elseif style == "workbench" then
-		-- Dusty shed pegboard wall
-		makeDecor(folder, Vector3.new(540, 210, 6), CFrame.new(0, 56, -120), Color3.fromRGB(122, 104, 84), Enum.Material.WoodPlanks)
-		-- Pegboard framing beam
-		makeDecor(folder, Vector3.new(540, 16, 12), CFrame.new(0, -14, -112), Color3.fromRGB(86, 68, 52), Enum.Material.Wood)
-		-- Subtle dusty peg dots across upper wall
-		for rx = -180, 180, 30 do
-			for ry = 22, 86, 22 do
-				makeDecor(folder, Vector3.new(3.2, 3.2, 1.5), CFrame.new(rx, ry, -116), Color3.fromRGB(74, 60, 48), Enum.Material.SmoothPlastic, Enum.PartType.Ball)
-			end
-		end
-		-- Giant sunlit shed window right side
-		makeDecor(folder, Vector3.new(84, 68, 2.5), CFrame.new(124, 66, -114), Color3.fromRGB(238, 226, 198), Enum.Material.SmoothPlastic, Enum.PartType.Block, 0.14)
-		makeDecor(folder, Vector3.new(92, 5, 4.5), CFrame.new(124, 32, -112), Color3.fromRGB(82, 62, 46), Enum.Material.Wood)
-		makeDecor(folder, Vector3.new(92, 5, 4.5), CFrame.new(124, 100, -112), Color3.fromRGB(82, 62, 46), Enum.Material.Wood)
-		makeDecor(folder, Vector3.new(5, 72, 4.5), CFrame.new(82, 66, -112), Color3.fromRGB(82, 62, 46), Enum.Material.Wood)
-		makeDecor(folder, Vector3.new(5, 72, 4.5), CFrame.new(166, 66, -112), Color3.fromRGB(82, 62, 46), Enum.Material.Wood)
-		-- Giant hanging hand saw silhouette on left pegboard!
-		makeDecor(folder, Vector3.new(112, 22, 4), CFrame.new(-108, 66, -112) * CFrame.Angles(0, 0, math.rad(-8)), Color3.fromRGB(152, 158, 160), Enum.Material.Metal)
-		makeDecor(folder, Vector3.new(30, 32, 6), CFrame.new(-164, 74, -111) * CFrame.Angles(0, 0, math.rad(-8)), Color3.fromRGB(142, 86, 52), Enum.Material.Wood)
-		-- Giant hanging wrench silhouette in center
-		makeDecor(folder, Vector3.new(16, 76, 4), CFrame.new(-8, 56, -112) * CFrame.Angles(0, 0, math.rad(16)), Color3.fromRGB(134, 138, 140), Enum.Material.Metal)
-		makeDecor(folder, Vector3.new(30, 22, 4), CFrame.new(-18, 92, -112) * CFrame.Angles(0, 0, math.rad(16)), Color3.fromRGB(134, 138, 140), Enum.Material.Metal, Enum.PartType.Ball)
-		-- Giant wooden carpenter ruler resting horizontally along the rear bench
-		makeDecor(folder, Vector3.new(260, 14, 6), CFrame.new(16, 4, -92), Color3.fromRGB(204, 174, 114), Enum.Material.Wood)
-		for tx = -104, 136, 20 do
-			makeDecor(folder, Vector3.new(1.5, 6, 6.5), CFrame.new(tx, 8, -92), Color3.fromRGB(68, 52, 38), Enum.Material.SmoothPlastic)
-		end
-		-- Floating sawdust motes drifting across the beam
-		local motes = {
-			{ Vector3.new(-164, 34, -84), Vector3.new(4.5, 3.0, 3.0), 0.72, 0.42 },
-			{ Vector3.new(-86, 54, -90), Vector3.new(5.5, 3.6, 3.0), 0.56, 0.52 },
-			{ Vector3.new(-12, 42, -82), Vector3.new(4.2, 2.8, 3.0), 0.85, 0.40 },
-			{ Vector3.new(58, 60, -96), Vector3.new(6.0, 3.8, 3.0), 0.62, 0.48 },
-			{ Vector3.new(134, 46, -86), Vector3.new(4.8, 3.2, 3.0), 0.78, 0.42 },
-			{ Vector3.new(186, 36, -92), Vector3.new(4.0, 2.8, 3.0), 0.68, 0.46 },
-		}
-		for _, sp in motes do
-			makeDriftOrb(folder, sp[1], sp[2], Color3.fromRGB(224, 198, 152), sp[3], sp[4])
-		end
-
-	elseif style == "terrarium" then
-		-- Sunlit windowsill wall & horizontal blinds behind the glass tank!
-		makeDecor(folder, Vector3.new(540, 220, 6), CFrame.new(0, 62, -138), Color3.fromRGB(218, 232, 228), Enum.Material.SmoothPlastic)
-		for y = 26, 118, 14 do
-			makeDecor(folder, Vector3.new(340, 4, 3), CFrame.new(0, y, -132), Color3.fromRGB(238, 242, 236), Enum.Material.SmoothPlastic)
-		end
-		-- Distant houseplant leaf silhouettes outside the glass
-		makeEllipse(folder, Vector3.new(78, 116, 10), Vector3.new(-162, 36, -116), Color3.fromRGB(98, 134, 114), Enum.Material.LeafyGrass)
-		makeEllipse(folder, Vector3.new(68, 98, 10), Vector3.new(158, 42, -118), Color3.fromRGB(92, 128, 108), Enum.Material.LeafyGrass)
-		makeEllipse(folder, Vector3.new(88, 62, 10), Vector3.new(-118, 64, -120), Color3.fromRGB(112, 148, 126), Enum.Material.LeafyGrass)
-		-- Glass terrarium metal mullions & subtle rear glass panel framing the whole arena!
-		local frameCol = Color3.fromRGB(82, 92, 92)
-		makeDecor(folder, Vector3.new(8, 156, 8), CFrame.new(-158, 44, -84), frameCol, Enum.Material.Metal)
-		makeDecor(folder, Vector3.new(8, 156, 8), CFrame.new(158, 44, -84), frameCol, Enum.Material.Metal)
-		makeDecor(folder, Vector3.new(324, 8, 8), CFrame.new(0, 120, -84), frameCol, Enum.Material.Metal)
-		makeDecor(folder, Vector3.new(324, 10, 10), CFrame.new(0, -24, -84), frameCol, Enum.Material.Metal)
-		-- Rear tinted glass pane
-		makeDecor(folder, Vector3.new(308, 138, 1.5), CFrame.new(0, 48, -86), Color3.fromRGB(204, 232, 230), Enum.Material.Glass, Enum.PartType.Block, 0.72)
-		-- Soft condensation / mist orbs drifting inside the tank
-		local mists = {
-			{ Vector3.new(-122, 48, -74), Vector3.new(16, 7, 6), 0.52, 0.55 },
-			{ Vector3.new(-38, 62, -78), Vector3.new(20, 8, 6), 0.42, 0.58 },
-			{ Vector3.new(48, 54, -74), Vector3.new(18, 7, 6), 0.58, 0.52 },
-			{ Vector3.new(124, 42, -76), Vector3.new(14, 6, 6), 0.48, 0.55 },
-			{ Vector3.new(0, 32, -72), Vector3.new(22, 6, 5), 0.65, 0.62 },
-		}
-		for _, m in mists do
-			makeDriftOrb(folder, m[1], m[2], Color3.fromRGB(232, 246, 242), m[3], m[4])
-		end
 	end
 end
 
@@ -1081,24 +836,6 @@ function MapThemeBuilders.buildSurfaceDetails(folder: Folder, propsFolder: Folde
 				elseif style == "style_voxel" then
 					local p = makeDetailPatch(folder, Vector3.new(1.2, 1.2, 1.2), CFrame.new(x, y + 0.6, oz), if rngS:NextNumber() > 0.6 then Color3.fromRGB(246, 206, 58) else Color3.fromRGB(104, 194, 76), Enum.Material.SmoothPlastic, Enum.PartType.Block)
 					p.TopSurface = Enum.SurfaceType.Smooth
-				elseif style == "style_cyber" then
-					local ledCols = { Color3.fromRGB(36, 238, 255), Color3.fromRGB(255, 56, 198), Color3.fromRGB(118, 255, 92) }
-					local p = makeDetailPatch(folder, Vector3.new(1.6, 0.28, 0.65), CFrame.new(x, y + 0.14, oz), ledCols[rngS:NextInteger(1, #ledCols)], Enum.Material.Neon, Enum.PartType.Block)
-					p.TopSurface = Enum.SurfaceType.Smooth
-				elseif style == "style_cel" then
-					local p = makeDetailPatch(folder, Vector3.new(1.8, 0.32, 0.7), CFrame.new(x, y + 0.15, 3.8), Color3.fromRGB(24, 18, 26), Enum.Material.SmoothPlastic, Enum.PartType.Block)
-					p.TopSurface = Enum.SurfaceType.Smooth
-				elseif style == "style_paper" then
-					local confCols = { Color3.fromRGB(244, 132, 118), Color3.fromRGB(142, 218, 188), Color3.fromRGB(250, 224, 128), Color3.fromRGB(142, 198, 242) }
-					local p = makeDetailPatch(folder, Vector3.new(1.5, 0.18, 1.5), CFrame.new(x, y + 0.10, oz) * CFrame.Angles(0, rngS:NextNumber(-0.6, 0.6), 0), confCols[rngS:NextInteger(1, #confCols)], Enum.Material.SmoothPlastic, Enum.PartType.Block)
-					p.TopSurface = Enum.SurfaceType.Smooth
-				elseif style == "style_clay" then
-					local clayCols = { Color3.fromRGB(246, 232, 206), Color3.fromRGB(232, 176, 96), Color3.fromRGB(214, 92, 124) }
-					makeDetailPatch(folder, Vector3.new(1.3, 0.65, 1.3), CFrame.new(x, y + 0.26, oz), clayCols[rngS:NextInteger(1, #clayCols)], Enum.Material.SmoothPlastic)
-				elseif style == "style_ice" then
-					local p = makeDetailPatch(folder, Vector3.new(1.1, 1.5, 1.1), CFrame.new(x, y + 0.65, oz) * CFrame.Angles(0, 0, rngS:NextNumber(-0.35, 0.35)), Color3.fromRGB(182, 238, 255), Enum.Material.Ice, Enum.PartType.Block)
-					p.Transparency = 0.18
-					p.TopSurface = Enum.SurfaceType.Smooth
 				elseif style == "style_steampunk" then
 					local p = makeDetailPatch(folder, Vector3.new(0.45, 1.1, 1.1), CFrame.new(x, y + 0.22, oz) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(236, 194, 88), Enum.Material.Metal, Enum.PartType.Cylinder)
 					p.Reflectance = 0.24
@@ -1225,9 +962,11 @@ function MapThemeBuilders.buildSurfaceDetails(folder: Folder, propsFolder: Folde
 
 	elseif style == "crumbs" then
 		-- Breadcrumbs, sesame seeds & cheese specks across the kitchen cutting board!
+		local hw = (mapDef.arenaHalfWidth or 112) - 4
+		local count = math.floor(44 * (hw / 108))
 		local crumbCols = { Color3.fromRGB(224, 186, 114), Color3.fromRGB(198, 152, 88), Color3.fromRGB(238, 224, 182), Color3.fromRGB(222, 182, 74) }
-		for _ = 1, 44 do
-			local x = rng:NextNumber(-112, 112)
+		for _ = 1, count do
+			local x = rng:NextNumber(-hw, hw)
 			local y = findSurfaceY(x, 80)
 			if y then
 				local onTop = rng:NextNumber() > 0.38

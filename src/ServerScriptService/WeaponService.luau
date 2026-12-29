@@ -171,11 +171,25 @@ local function applyFreezeStatus(model: Model, skipTurns: number?, shooter: Play
 	model:SetAttribute("FrozenByUserId", if shooter then shooter.UserId else 0)
 end
 
+local livingTargetCache = setmetatable({}, { __mode = "k" }) :: any
+local function getTargetPair(m: Model): (BasePart?, Humanoid?)
+	local rec = livingTargetCache[m]
+	if not rec or not rec.hrp.Parent or not rec.hum.Parent then
+		local hrp = m:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local hum = m:FindFirstChildOfClass("Humanoid")
+		if not hrp or not hum then
+			return nil, nil
+		end
+		rec = { hrp = hrp, hum = hum }
+		livingTargetCache[m] = rec
+	end
+	return rec.hrp, rec.hum
+end
+
 local function forEachLivingTarget(fn: (Model, BasePart, Humanoid) -> ())
 	for _, p in Players:GetPlayers() do
 		if p:GetAttribute("GameState") == "Match" and p.Character then
-			local hrp = p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-			local hum = p.Character:FindFirstChildOfClass("Humanoid")
+			local hrp, hum = getTargetPair(p.Character)
 			if hrp and hum and hum.Health > 0 then
 				fn(p.Character, hrp, hum)
 			end
@@ -185,8 +199,7 @@ local function forEachLivingTarget(fn: (Model, BasePart, Humanoid) -> ())
 	if bf then
 		for _, b in bf:GetChildren() do
 			if b:IsA("Model") then
-				local hrp = b:FindFirstChild("HumanoidRootPart") :: BasePart?
-				local hum = b:FindFirstChildOfClass("Humanoid")
+				local hrp, hum = getTargetPair(b)
 				if hrp and hum and hum.Health > 0 then
 					fn(b, hrp, hum)
 				end
@@ -234,6 +247,10 @@ local function ensureBurnLoop()
 	if burnLoopStarted then return end
 	burnLoopStarted = true
 	RunService.Heartbeat:Connect(function(dt)
+		if #activeBurningCraters == 0 and next(activeBurns) == nil then
+			burnTickAccum = 0
+			return
+		end
 		burnTickAccum += dt
 		local interval = Config.BURN_STATUS.TICK_INTERVAL
 		if burnTickAccum < interval then return end
