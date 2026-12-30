@@ -623,15 +623,25 @@ function TerrainService.blastProps(center: Vector3, radius: number)
 	end
 	local island = islandFolder
 	if island then
-		-- Fast O(K) tagged deco lookup instead of scanning all 120+ solid terrain bricks!
-		local rLim = radius + 3.8
-		local rLimSq = rLim * rLim
+		-- Fast O(K) tagged deco lookup using exact 2D OBB/disc closest-point distance so wide decals never survive floating over craters!
+		local edgeLim = radius + 1.8
+		local edgeLimSq = edgeLim * edgeLim
 		for _, d in CollectionService:GetTagged("BoomBarrelDeco") do
 			if d:IsA("BasePart") and d.Parent == island then
-				local dx = d.Position.X - center.X
-				local dy = d.Position.Y - center.Y
-				if (dx * dx + dy * dy) <= rLimSq then
-					d:Destroy()
+				if d:IsA("Part") and d.Shape == Enum.PartType.Cylinder then
+					local dx = d.Position.X - center.X
+					local dy = d.Position.Y - center.Y
+					local discLim = edgeLim + math.max(d.Size.Y, d.Size.Z) * 0.5
+					if (dx * dx + dy * dy) <= (discLim * discLim) then
+						d:Destroy()
+					end
+				else
+					local rel = d.CFrame:PointToObjectSpace(center)
+					local dx = math.max(0, math.abs(rel.X) - d.Size.X * 0.5)
+					local dy = math.max(0, math.abs(rel.Y) - d.Size.Y * 0.5)
+					if (dx * dx + dy * dy) <= edgeLimSq then
+						d:Destroy()
+					end
 				end
 			end
 		end

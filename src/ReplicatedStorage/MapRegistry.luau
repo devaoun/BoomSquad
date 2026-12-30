@@ -96,7 +96,7 @@ export type MapDef = {
 
 local MapRegistry = {}
 
-MapRegistry.DEFAULT_MAP_ID = "match_bakery_picnic"
+MapRegistry.DEFAULT_MAP_ID = "match_steampunk_sink"
 
 local function makeLighting(opts: {
 	clock: number,
@@ -330,6 +330,59 @@ local MAPS: { MapDef } = {
 		),
 		detailStyle = "candy_sprinkles",
 		backdropStyle = "bakery_picnic",
+	},
+
+	-- M4. Steampunk Brass Sink Drain & Copper U-Trap (Concept D · Steampunk Brass · 300 studs · Twin U-Trap Sump Channels)
+	{
+		id = "match_steampunk_sink",
+		order = 4,
+		name = "ปากท่อซิงค์ทองเหลือง & อุโมงค์ท่อใต้อ่าง (Brass Sink Drain & U-Trap)",
+		shortName = "ซิงค์ท่อทองเหลือง",
+		themeTag = "Match · 300s",
+		desc = "ซิงค์ท่อสตีมพังก์ 300 studs · แท่นเหล็กหมุดย้ำ/อุโมงค์ท่อทองแดงสามทางเดินมุดทะลุได้/ทางลาดประแจ ซ้าย · บ่อดักน้ำ U-Trap คู่คั่นด้วยเสาวาล์วพวงมาลัยแดง กลาง · ทางลาดท่อ/ซุ้มโค้งทองแดง/ป้อมหม้อต้มเกจวัดแรงดัน ขวา",
+		isStyleShowcase = false,
+		hasWater = false,
+		waterZones = {
+			{ x0 = -33, x1 = -9, topY = -2.5, bottomY = -15.5 },
+			{ x0 = 9, x1 = 33, topY = -2.5, bottomY = -15.5 },
+		},
+		arenaHalfWidth = 150,
+		accent = Color3.fromRGB(214, 166, 76),
+		swatchTop = Color3.fromRGB(204, 120, 74),
+		swatchBody = Color3.fromRGB(58, 66, 72),
+		swatchBg = Color3.fromRGB(168, 124, 92),
+		waterColor = Color3.fromRGB(54, 172, 166),
+		waterTransparency = 0.22,
+		waterReflectance = 0.44,
+		foamColor = Color3.fromRGB(192, 246, 238),
+		foamTransparency = 0.20,
+		underwaterColor = Color3.fromRGB(28, 98, 96),
+		lighting = makeLighting({
+			clock = 15.2, brightness = 2.55, softness = 0.28,
+			ambient = Color3.fromRGB(138, 124, 108), outdoor = Color3.fromRGB(192, 174, 152),
+			atmoColor = Color3.fromRGB(236, 218, 194), atmoDecay = Color3.fromRGB(196, 168, 138),
+			density = 0.12, offset = 0.18, haze = 0.20,
+			tint = Color3.fromRGB(255, 247, 234), contrast = 0.10, sat = 0.12,
+		}),
+		topY = flatTop, bottomY = flatBottom, islets = {}, tunnels = {}, props = {},
+		playerSpawnXs = { -138, 136, -93, 93, -68, 68, -119, 121 },
+		playerSpawnYs = { 36, 48, 40, 35, 16, 16, 16, 34 },
+		spawnProfiles = {
+			team_1v1 = { xs = { -93, 93 }, ys = { 40, 35 } },
+			team_2v2 = { xs = { -93, -68, 68, 93 }, ys = { 40, 16, 16, 35 } },
+			team_4v4 = { xs = { -138, -119, -93, -68, 68, 93, 121, 136 }, ys = { 36, 16, 40, 16, 16, 35, 34, 48 } },
+			solo_4 = { xs = { -138, -68, 93, 136 }, ys = { 36, 16, 35, 48 } },
+			solo_8 = { xs = { -138, -93, -68, 0, 68, 93, 121, 136 }, ys = { 36, 40, 16, 28, 16, 35, 34, 48 } },
+		},
+		mineXs = { -119, -54, -2, 52, 93, 121 },
+		mineStarts = { 16, 18, 26, 18, 34, 34 },
+		botSpawns = makeBots(
+			{ "บอทแท่นหมุดย้ำ #1", "บอทท่อทองแดงสามทาง #2", "บอทวาล์วพวงมาลัยแดง #3", "บอทซุ้มท่อโค้ง #4", "บอทหม้อต้มเกจแรงดัน #5" },
+			{ -138, -93, 0, 93, 136 },
+			{ 36, 40, 28, 35, 48 }
+		),
+		detailStyle = "steampunk_rivets",
+		backdropStyle = "steampunk_sink",
 	},
 
 	-- ==========================================================

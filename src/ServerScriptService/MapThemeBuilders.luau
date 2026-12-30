@@ -436,6 +436,81 @@ function MapThemeBuilders.buildBackdrop(folder: Folder, mapDef: any)
 		return
 	end
 
+	if style == "steampunk_sink" then
+		-- Full-Frustum Steampunk Brass Kitchen Sink & Plumbing Alcove Backdrop (1400 x 620 studs at Z = -34..-42):
+		-- Matches Concept D: Warm cream ceramic backsplash tiles, exposed rustic red-brown brick upper wall, dark walnut
+		-- wall cabinets, white farmhouse porcelain double-sink & brass twin-handle gooseneck faucet centered behind the
+		-- U-Trap, vertical copper steam risers with brass pressure gauges, and shadowed walnut/copper lower cabinetry!
+		local wallW = 1400
+		local brickWarm = Color3.fromRGB(136, 86, 62)
+		local tileCream = Color3.fromRGB(224, 210, 184)
+		local groutWarm = Color3.fromRGB(192, 176, 150)
+		local walnutDark = Color3.fromRGB(72, 48, 34)
+		local walnutTrim = Color3.fromRGB(96, 66, 46)
+		local copperPipe = Color3.fromRGB(184, 104, 62)
+		local brassFixture = Color3.fromRGB(212, 170, 82)
+
+		-- 1) Upper exposed rustic brick wall & ceiling timber beam (Y = 74 .. 360 across full 1400 studs -> zero skybox leak!)
+		makeDecor(folder, Vector3.new(wallW, 286, 4), CFrame.new(0, 217, -40), brickWarm, Enum.Material.Brick)
+		makeDecor(folder, Vector3.new(wallW, 38, 7), CFrame.new(0, 342, -37), walnutDark, Enum.Material.Wood)
+
+		-- 2) Warm cream ceramic subway-tile backsplash wall (Y = -2 .. +76)
+		makeDecor(folder, Vector3.new(wallW, 78, 3.5), CFrame.new(0, 37, -38), tileCream, Enum.Material.SmoothPlastic)
+		for ty = 8, 68, 12 do
+			makeDecor(folder, Vector3.new(wallW, 0.75, 1.2), CFrame.new(0, ty, -36.1), groutWarm, Enum.Material.SmoothPlastic)
+		end
+		for tx = -672, 672, 26 do
+			makeDecor(folder, Vector3.new(0.75, 78, 1.2), CFrame.new(tx, 37, -36.1), groutWarm, Enum.Material.SmoothPlastic)
+		end
+		makeDecor(folder, Vector3.new(wallW, 3.5, 5.5), CFrame.new(0, 76, -36.5), walnutTrim, Enum.Material.Wood)
+
+		-- 3) Flanking Dark Walnut Upper Kitchen Cabinets (X <= -96 and X >= +96, leaving center brick & gauges open!)
+		for _, cabX in { -348, -264, -180, -116, 116, 180, 264, 348 } do
+			makeDecor(folder, Vector3.new(62, 92, 12), CFrame.new(cabX, 132, -33.5), walnutDark, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(52, 78, 2.2), CFrame.new(cabX, 132, -27.2), walnutTrim, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(2.2, 11, 2.4), CFrame.new(cabX + (if cabX < 0 then 20 else -20), 108, -25.8), brassFixture, Enum.Material.Metal)
+		end
+
+		-- 4) Rear Stone/Wood Countertop & White Porcelain Farmhouse Double-Sink + Brass Gooseneck Faucet (centered at X = 0!)
+		makeDecor(folder, Vector3.new(wallW, 7, 12), CFrame.new(0, -3.5, -33), Color3.fromRGB(168, 152, 132), Enum.Material.Slate)
+		-- White porcelain farmhouse sink apron behind the foreground brass U-Trap
+		makeDecor(folder, Vector3.new(112, 28, 12), CFrame.new(0, 8, -31.5), Color3.fromRGB(236, 232, 222), Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(2.4, 24, 12.4), CFrame.new(0, 8, -31.3), Color3.fromRGB(212, 206, 196), Enum.Material.SmoothPlastic)
+		-- Vintage Brass Twin-Handle Gooseneck Faucet
+		makeDecor(folder, Vector3.new(34, 4.5, 6), CFrame.new(0, 24, -31), brassFixture, Enum.Material.Metal)
+		makeDecor(folder, Vector3.new(6.2, 34, 6.2), CFrame.new(0, 41, -31), brassFixture, Enum.Material.Metal)
+		makeDecor(folder, Vector3.new(16, 5.5, 5.5), CFrame.new(0, 56, -28.5), brassFixture, Enum.Material.Metal)
+		for _, hx in { -13, 13 } do
+			makeDecor(folder, Vector3.new(4.5, 8, 4.5), CFrame.new(hx, 28, -31), brassFixture, Enum.Material.Metal)
+			makeDecor(folder, Vector3.new(9.5, 2.4, 3.2), CFrame.new(hx + (if hx < 0 then -2 else 2), 32, -31), brassFixture, Enum.Material.Metal)
+		end
+
+		-- 5) Background Vertical Copper Steam Pipes, Brass Pressure Gauges & Vintage Brass Water Boiler (exact Concept D framing!)
+		for _, px in { -64, 68 } do
+			makeDecor(folder, Vector3.new(220, 6.5, 6.5), CFrame.new(px, 112, -34) * CFrame.Angles(0, 0, math.rad(90)), copperPipe, Enum.Material.Metal, Enum.PartType.Cylinder)
+			makeDecor(folder, Vector3.new(4, 10.2, 10.2), CFrame.new(px, 64, -34) * CFrame.Angles(0, 0, math.rad(90)), brassFixture, Enum.Material.Metal, Enum.PartType.Cylinder)
+			-- Mounted round brass pressure gauge on each vertical riser
+			makeDecor(folder, Vector3.new(3.5, 16, 16), CFrame.new(px, 108, -31.5) * CFrame.Angles(0, math.rad(90), 0), brassFixture, Enum.Material.Metal, Enum.PartType.Cylinder)
+			makeDecor(folder, Vector3.new(3.8, 12, 12), CFrame.new(px, 108, -31.2) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(242, 234, 212), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		end
+		-- Horizontal copper wall pipes & right-counter brass hot-water urn/boiler
+		makeDecor(folder, Vector3.new(380, 5.2, 5.2), CFrame.new(-254, 64, -34.5) * CFrame.Angles(0, 0, math.rad(90)), copperPipe, Enum.Material.Metal, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(380, 5.2, 5.2), CFrame.new(258, 64, -34.5) * CFrame.Angles(0, 0, math.rad(90)), copperPipe, Enum.Material.Metal, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(42, 26, 26), CFrame.new(98, 21, -32) * CFrame.Angles(0, 0, math.rad(90)), brassFixture, Enum.Material.Metal, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(4, 15, 15), CFrame.new(98, 46, -32) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(178, 46, 38), Enum.Material.Metal, Enum.PartType.Cylinder)
+		-- Left counter ceramic utensil crock
+		makeDecor(folder, Vector3.new(24, 17, 17), CFrame.new(-92, 12, -32) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(214, 206, 192), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+
+		-- 6) Deep Under-Sink Walnut & Riveted Bronze Alcove Wall (Y = -260 .. -7 -> completely seals bottom camera frustum!)
+		makeDecor(folder, Vector3.new(wallW, 122, 5), CFrame.new(0, -68, -36), Color3.fromRGB(52, 38, 28), Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(wallW, 134, 6), CFrame.new(0, -195, -37), Color3.fromRGB(34, 26, 20), Enum.Material.Slate)
+		for cx = -560, 560, 80 do
+			makeDecor(folder, Vector3.new(66, 84, 2.2), CFrame.new(cx, -58, -33.2), walnutDark, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(2.2, 12, 2.2), CFrame.new(cx + 24, -28, -31.8), brassFixture, Enum.Material.Metal)
+		end
+		return
+	end
+
 	if style == "style_world" then
 		-- 10 Distinct Non-Lego Art-Direction Backdrops (smooth non-stud materials matching each style!)
 		local function smoothDecor(size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material, shape: Enum.PartType?, transp: number?): Part
@@ -1234,6 +1309,34 @@ function MapThemeBuilders.buildSurfaceDetails(folder: Folder, propsFolder: Folde
 					Enum.PartType.Block
 				)
 				p.TopSurface = Enum.SurfaceType.Smooth
+			end
+		end
+
+	elseif style == "steampunk_rivets" then
+		-- Tiny polished brass rivets & copper bolts scattered along flat horizontal deck plates (auto-cleared by blasts!)
+		local hw = (mapDef.arenaHalfWidth or 150) - 5
+		local rivCols = {
+			Color3.fromRGB(224, 182, 92),
+			Color3.fromRGB(196, 118, 72),
+			Color3.fromRGB(164, 132, 66),
+		}
+		for i = 1, 44 do
+			local x = -hw + (i - 0.5) * ((hw * 2) / 44) + rng:NextNumber(-1.6, 1.6)
+			local inSump = (x > -34.5 and x < -9.0) or (x > 9.0 and x < 34.5)
+			if not inSump then
+				local y = findSurfaceY(x, 60)
+				if y and y > 2.5 then
+					local col = rivCols[rng:NextInteger(1, #rivCols)]
+					local p = makeDetailPatch(
+						folder,
+						Vector3.new(0.42, 1.15, 1.15),
+						CFrame.new(x, y + 0.20, rng:NextNumber(-3.4, 3.4)) * CFrame.Angles(0, 0, math.rad(90)),
+						col,
+						Enum.Material.Metal,
+						Enum.PartType.Cylinder
+					)
+					p.Reflectance = 0.26
+				end
 			end
 		end
 	end

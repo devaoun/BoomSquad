@@ -798,8 +798,6 @@ local function buildMossyStumpTrench(ctx: MatchCtx)
 			{ 68, 22.0, 6.0, 4.2, grassMoss },
 			{ 99, 22.4, 6.2, 4.5, grassBright },
 			{ 102, 14.5, 5.4, 4.0, mossDark },
-			{ 68, 30.5, 5.5, 3.8, plankWarm },
-			{ 100, 31.0, 5.5, 4.2, plankWarm },
 		} do
 			ctx:decoBox("R_StumpPatch_" .. i, mp[1], mp[2], mp[3], mp[4], 0, mp[5], Enum.Material.LeafyGrass, 0.05)
 		end
@@ -1081,10 +1079,200 @@ local function buildBakeryPicnic(ctx: MatchCtx)
 	ctx:rampR("R_MarshSummitClimb", 116, 126, 24.0, 28.0, mPink, Enum.Material.SmoothPlastic)
 end
 
+-- ==========================================================
+-- MATCH MAP #4: STEAMPUNK BRASS SINK DRAIN & COPPER U-TRAP (ปากท่อซิงค์ทองเหลือง & อุโมงค์ท่อใต้อ่าง · 300 studs)
+-- Concept D (Steampunk Brass & Copper Pipework):
+--   Left Bank (-150..-36):   Riveted Iron/Brass Counter Tower + Walk-Through Cutaway Copper T-Joint Pipe Tunnel + 27.4° Copper Pipe & Wrench Ramp
+--   Center Sump (-36..+36):  Cutaway Brass Sink Strainer & Twin U-Trap Soapy Sump Channels divided by a Flanged Red-Wheel Brass Valve Pedestal
+--   Right Bank (+36..+150):  27.5° Copper Drain Pipe Ramp + Semicircular Cutaway Copper Pipe/Kettle Arch + Brass Boiler & Pressure-Gauge Fortress
+-- ==========================================================
+local function buildSteampunkSink(ctx: MatchCtx)
+	local ironDark = Color3.fromRGB(48, 56, 62)
+	local ironSlate = Color3.fromRGB(64, 74, 80)
+	local verdigris = Color3.fromRGB(62, 114, 104)
+	local copperBright = Color3.fromRGB(204, 120, 74)
+	local copperMid = Color3.fromRGB(172, 96, 56)
+	local copperDark = Color3.fromRGB(118, 64, 38)
+	local brassBright = Color3.fromRGB(220, 178, 88)
+	local brassMid = Color3.fromRGB(184, 144, 66)
+	local brassDark = Color3.fromRGB(134, 100, 44)
+	local valveRed = Color3.fromRGB(182, 46, 38)
+	local gaugeCream = Color3.fromRGB(244, 236, 214)
+	local amberGlow = Color3.fromRGB(255, 210, 112)
+
+	-- Helper: stamp a crisp vintage brass pressure gauge strictly inside a solid host face!
+	local function addPressureGauge(prefix: string, cx: number, cy: number, dia: number, needleDeg: number)
+		if ctx.isPreview then
+			return
+		end
+		ctx:decoDisc(prefix .. "_Rim", cx, cy, dia, brassBright, Enum.Material.Metal, 0.05)
+		ctx:decoDisc(prefix .. "_Dial", cx, cy, dia * 0.76, gaugeCream, Enum.Material.SmoothPlastic, 0.09)
+		ctx:decoBox(prefix .. "_Danger", cx + dia * 0.17, cy + dia * 0.12, dia * 0.24, dia * 0.08, -36, valveRed, Enum.Material.SmoothPlastic, 0.12)
+		local rad = math.rad(needleDeg)
+		local nLen = dia * 0.30
+		ctx:decoBox(
+			prefix .. "_Needle",
+			cx + math.cos(rad) * (nLen * 0.36),
+			cy + math.sin(rad) * (nLen * 0.36),
+			nLen,
+			math.max(0.45, dia * 0.07),
+			needleDeg,
+			Color3.fromRGB(36, 32, 28),
+			Enum.Material.Metal,
+			0.14
+		)
+		ctx:decoDisc(prefix .. "_Hub", cx, cy, dia * 0.15, brassDark, Enum.Material.Metal, 0.16)
+	end
+
+	-- Helper: stamp a recessed warm amber bulkhead indicator lamp strictly inside a solid host face!
+	local function addBulkheadLamp(prefix: string, cx: number, cy: number, w: number, h: number)
+		if ctx.isPreview then
+			return
+		end
+		ctx:decoBox(prefix .. "_Bezel", cx, cy, w + 1.2, h + 1.1, 0, brassBright, Enum.Material.Metal, 0.05)
+		ctx:decoBox(prefix .. "_Lens", cx, cy, w, h, 0, amberGlow, Enum.Material.Neon, 0.09)
+	end
+
+	-- ----------------------------------------------------------
+	-- 1) LEFT BANK: RIVETED IRON/BRASS BULKHEAD, WALK-THROUGH COPPER T-JOINT PIPE TUNNEL
+	--    & ANGLED COPPER PIPE / WRENCH RAMP (X = -150 .. -36)
+	--    29 studs thick (Y = -25 .. +4) -> 2-3 big explosions dig straight through to the under-sink abyss!
+	-- ----------------------------------------------------------
+	ctx:chunks("L_SubBronze", -150, -36, -25.0, -15.0, { copperDark, brassDark, verdigris }, Enum.Material.CorrodedMetal, 14.25)
+	ctx:chunks("L_MidIron", -150, -36, -15.0, -3.0, { ironDark, copperMid, ironSlate }, Enum.Material.Metal, 14.25, 0.14)
+	ctx:chunks("L_TopDeck", -150, -36, -3.0, 4.0, { ironSlate, brassMid }, Enum.Material.Metal, 14.25, 0.20)
+
+	addBulkheadLamp("L_DeckLamp", -54, 0.4, 4.4, 2.0)
+
+	-- Landmark L1: Far-Left Riveted Dark-Iron & Brass Sink Counter Tower (-150 .. -126, Y = +4 .. +26.5)
+	ctx:chunks("L_TowerBody", -150, -126, 4.0, 22.5, { ironDark, ironSlate }, Enum.Material.Metal, 12, 0.16)
+	ctx:box("L_TowerBrassCap", -150, -124, 22.5, 26.5, brassBright, Enum.Material.Metal, 0.32)
+	if not ctx.isPreview then
+		ctx:decoBox("L_TowerSeamV", -138, 13.2, 1.1, 16.5, 0, ironSlate, Enum.Material.Metal, 0.05)
+		ctx:decoBox("L_TowerSeamH", -138, 13.2, 21.0, 1.0, 0, ironSlate, Enum.Material.Metal, 0.05)
+		for _, ry in { 6.5, 10.8, 15.6, 19.8 } do
+			ctx:decoDisc("L_RivL_" .. math.floor(ry), -147.2, ry, 1.15, brassBright, Enum.Material.Metal, 0.08)
+			ctx:decoDisc("L_RivR_" .. math.floor(ry), -128.8, ry, 1.15, brassBright, Enum.Material.Metal, 0.08)
+		end
+	end
+
+	-- Landmark L2: Cutaway Horizontal Copper T-Joint Pipe Tunnel (-112 .. -74)
+	-- Open courtyards at -126..-112 and -74..-62 let worms crawl straight through X = -112..-74 (Y = 6.8..18.8, 12 studs tall!)
+	-- AND climb/jump onto the flanged T-branch summit (Y = 30.5)!
+	ctx:chunks("L_TPipeBot", -112, -74, 4.0, 6.8, { copperMid, copperBright }, Enum.Material.Metal, 13, 0.24)
+	ctx:box("L_TPipeCollarL", -113, -109, 18.8, 24.8, brassMid, Enum.Material.Metal, 0.28)
+	ctx:chunks("L_TPipeTop", -109, -77, 18.8, 23.2, { copperBright, copperMid }, Enum.Material.Metal, 11, 0.28)
+	ctx:box("L_TPipeCollarR", -77, -73, 18.8, 24.8, brassMid, Enum.Material.Metal, 0.28)
+	-- Vertical T-Joint Riser & Wide Walkable Top Flange (-107 .. -79, Y = 23.2 .. 30.5)
+	ctx:chunks("L_TRiserNeck", -103, -83, 23.2, 28.0, { copperMid, copperBright }, Enum.Material.Metal, 10, 0.26)
+	ctx:chunks("L_TRiserFlange", -107, -79, 28.0, 30.5, { brassBright, copperBright }, Enum.Material.Metal, 14, 0.32)
+	if not ctx.isPreview then
+		--Segmented copper highlights & flange bolts so blasting one side only clears that side!
+		for idx, hx in { -103, -93, -83 } do
+			ctx:decoBox("L_TPipeHiTop_" .. idx, hx, 21.0, 9.0, 1.5, 0, copperBright, Enum.Material.Metal, 0.05)
+			ctx:decoBox("L_TPipeHiBot_" .. idx, hx, 5.4, 9.5, 1.1, 0, copperDark, Enum.Material.Metal, 0.05)
+		end
+		for _, bx in { -103, -97, -93, -89, -83 } do
+			ctx:decoDisc("L_TFlangeBolt_" .. bx, bx, 29.2, 1.25, brassDark, Enum.Material.Metal, 0.08)
+		end
+	end
+
+	-- Landmark L3: Angled Copper Pipe & Brass Pipe-Wrench Ramp (-62 .. -36, gentle 27.4-deg walkable slope Y = 4.0 -> 17.5!)
+	ctx:rampL("L_CopperPipeRamp", -62, -36, 4.0, 17.5, copperBright, Enum.Material.Metal, 0.26)
+	if not ctx.isPreview then
+		-- Heavy brass adjustable wrench detail strictly inside the upper-left solid ramp triangle!
+		ctx:decoBox("L_WrenchHandle", -54.0, 8.8, 9.5, 1.4, -27.4, brassMid, Enum.Material.Metal, 0.09)
+		ctx:decoBox("L_WrenchJaw", -58.6, 11.2, 3.0, 2.6, -27.4, brassBright, Enum.Material.Metal, 0.11)
+	end
+
+	-- ----------------------------------------------------------
+	-- 2) CENTER SUMP: CUTAWAY BRASS SINK STRAINER, TWIN U-TRAP SOAPY WATER CHANNELS
+	--    & RED-WHEEL BRASS VALVE PEDESTAL (X = -36 .. +36)
+	--    Two localized U-Trap WaterZones: (-33..-9) and (+9..+33), surface Y = -2.5, floor Y = -15.5!
+	-- ----------------------------------------------------------
+	-- Heavy Brass U-Trap Sump Floor (-36 .. +36, Y = -25.5 .. -15.5)
+	ctx:chunks("C_UTrapFoundation", -36, 36, -25.5, -19.5, { ironDark, brassDark }, Enum.Material.Metal, 12, 0.16)
+	ctx:chunks("C_UTrapBrassFloor", -36, 36, -19.5, -15.5, { brassMid, brassBright }, Enum.Material.Metal, 12, 0.28)
+
+	-- Left & Right Brass Sink Strainer Rim Walls (-36..-33 and +33..+36, zero overlap with counter bulkheads!)
+	ctx:box("C_BasinRimL", -36, -33, -15.5, 6.2, brassBright, Enum.Material.Metal, 0.34)
+	ctx:box("C_BasinRimR", 33, 36, -15.5, 6.2, brassBright, Enum.Material.Metal, 0.34)
+
+	-- Submerged U-bend curved brass fillets inside the Left (-33..-9) and Right (+9..+33) sump channels (visible through emerald water!)
+	ctx:rampL("C_UBendCurveLL", -33, -27, -15.5, -9.5, brassMid, Enum.Material.Metal, 0.24)
+	ctx:rampR("C_UBendCurveLR", -15, -9, -15.5, -9.5, brassMid, Enum.Material.Metal, 0.24)
+	ctx:rampL("C_UBendCurveRL", 9, 15, -15.5, -9.5, brassMid, Enum.Material.Metal, 0.24)
+	ctx:rampR("C_UBendCurveRR", 27, 33, -15.5, -9.5, brassMid, Enum.Material.Metal, 0.24)
+
+	-- Central Flanged Brass Strainer Column & Red Cast-Iron Valve Handwheel Perch (-9 .. +9, topped by -13.5..+13.5 wheel at Y = 17.8!)
+	ctx:chunks("C_ValvePillar", -9, 9, -15.5, 4.5, { brassDark, brassMid }, Enum.Material.Metal, 9, 0.24)
+	ctx:box("C_ValveFlange", -11.5, 11.5, 4.5, 7.6, brassBright, Enum.Material.Metal, 0.34)
+	ctx:box("C_ValveStem", -5.2, 5.2, 7.6, 14.5, brassMid, Enum.Material.Metal, 0.28)
+	ctx:box("C_ValveWheel", -13.5, 13.5, 14.5, 17.8, valveRed, Enum.Material.Metal, 0.20)
+	if not ctx.isPreview then
+		-- Crisp red handwheel grip notches, brass center nut & drain strainer slots strictly inside solid faces!
+		for _, wx in { -10.5, -5.2, 5.2, 10.5 } do
+			ctx:decoDisc("C_WheelGrip_" .. math.floor(wx), wx, 16.15, 2.2, Color3.fromRGB(132, 28, 24), Enum.Material.Metal, 0.06)
+		end
+		ctx:decoDisc("C_WheelCapNut", 0, 16.15, 2.6, brassBright, Enum.Material.Metal, 0.09)
+		for _, sx in { -8.5, -4.2, 0, 4.2, 8.5 } do
+			ctx:decoDisc("C_FlangeBolt_" .. math.floor(sx), sx, 6.05, 1.2, brassDark, Enum.Material.Metal, 0.06)
+		end
+		-- Under-center drain pipe continuation strictly inside C_UTrapFoundation (-7..+7, Y = -25..-16)
+		ctx:decoBox("C_CenterDrainPipe", 0, -20.5, 9.5, 8.2, 0, copperDark, Enum.Material.Metal, 0.05)
+	end
+
+	-- ----------------------------------------------------------
+	-- 3) RIGHT BANK: 27.5° COPPER DRAIN RAMP, SEMICIRCULAR CUTAWAY COPPER ARCH CHAMBER
+	--    & BRASS BOILER / PRESSURE-GAUGE FORTRESS (X = +36 .. +150)
+	-- ----------------------------------------------------------
+	ctx:chunks("R_SubBronze", 36, 150, -25.0, -15.0, { brassDark, verdigris, copperDark }, Enum.Material.CorrodedMetal, 14.25)
+	ctx:chunks("R_MidIron", 36, 150, -15.0, -3.0, { ironDark, copperMid, ironSlate }, Enum.Material.Metal, 14.25, 0.14)
+	ctx:chunks("R_TopDeck", 36, 150, -3.0, 4.0, { brassMid, ironSlate }, Enum.Material.Metal, 14.25, 0.20)
+
+	-- Landmark R1: Right Angled Copper Drain Pipe Ramp (+36 .. +64, gentle 27.5-deg walkable slope Y = 4.0 -> 18.6!)
+	ctx:rampR("R_CopperPipeRamp", 36, 64, 4.0, 18.6, copperBright, Enum.Material.Metal, 0.26)
+
+	-- Landmark R2: Cutaway Semicircular Hammered-Copper Pipe / Kettle Arch (+72 .. +114, open tunnel X = +81..+105, Y = 4..16!)
+	ctx:arch("R_CopperArch", 93, 4.0, 42.0, 24.0, copperMid, Enum.Material.Metal)
+	if not ctx.isPreview then
+		-- Bolted brass base flange collars strictly inside the left (+72..+81) & right (+105..+114) arch legs!
+		ctx:decoBox("R_ArchFootL", 76.5, 5.2, 8.6, 2.2, 0, brassBright, Enum.Material.Metal, 0.06)
+		ctx:decoBox("R_ArchFootR", 109.5, 5.2, 8.6, 2.2, 0, brassBright, Enum.Material.Metal, 0.06)
+		local segs = 9
+		local midR = 16.5
+		for i = 0, segs - 1 do
+			local am = math.pi * ((i + 0.5) / segs)
+			local chord = 2 * midR * math.sin(math.pi / (2 * segs)) + 0.35
+			local rx = 93 + math.cos(am) * midR
+			local ry = 4.0 + math.sin(am) * midR
+			ctx:decoBox("R_ArchBand_" .. i, rx, ry, chord, 2.4, math.deg(am) - 90, copperBright, Enum.Material.Metal, 0.05)
+			ctx:decoDisc("R_ArchRivet_" .. i, rx, ry, 1.35, brassBright, Enum.Material.Metal, 0.09)
+		end
+	end
+
+	-- Landmark R3: Far-Right Brass Counter Pedestal, Domed Boiler Tank & Vintage Pressure Gauges (+116 .. +150)
+	ctx:chunks("R_PedestalBody", 118, 150, 4.0, 21.0, { ironDark, copperMid }, Enum.Material.Metal, 16, 0.18)
+	ctx:chunks("R_PedestalCap", 116, 150, 21.0, 24.5, { brassBright, brassMid }, Enum.Material.Metal, 17, 0.32)
+	-- Cylindrical Brass Pressure Boiler set at +125..+147 (leaving a flat 9-stud firing step at +116..+125, Y = 24.5!)
+	ctx:chunks("R_BoilerTank", 125, 147, 24.5, 34.2, { brassMid, brassBright }, Enum.Material.Metal, 11, 0.30)
+	ctx:box("R_BoilerRim", 124, 148, 34.2, 36.5, brassBright, Enum.Material.Metal, 0.34)
+	ctx:box("R_BoilerCrown", 129, 143, 36.5, 39.0, brassBright, Enum.Material.Metal, 0.34)
+	if not ctx.isPreview then
+		addBulkheadLamp("R_TowerLamp", 124.5, 17.2, 4.2, 2.0)
+		addPressureGauge("R_GaugeLow", 138.0, 12.2, 8.6, 42)
+		addPressureGauge("R_GaugeHigh", 136.0, 30.2, 6.8, 128)
+		for _, bx in { 127, 132, 136, 140, 145 } do
+			ctx:decoDisc("R_BoilerRiv_" .. bx, bx, 35.3, 1.15, brassDark, Enum.Material.Metal, 0.08)
+		end
+	end
+end
+
 local BUILDERS: { [string]: (MatchCtx) -> () } = {
 	match_kitchen_feast = buildKitchenFeast,
 	match_mossy_stump_trench = buildMossyStumpTrench,
 	match_bakery_picnic = buildBakeryPicnic,
+	match_steampunk_sink = buildSteampunkSink,
 }
 
 function MatchMapBuilders.has(mapId: string?): boolean
@@ -1247,6 +1435,47 @@ function MatchMapBuilders.populatePreviewBackdrop(model: Model, mapDef: any)
 			c2.Anchored = true
 			c2.Parent = model
 		end
+	elseif id == "match_steampunk_sink" then
+		-- Warm Brick & Cream-Tile Steampunk Kitchen Plumbing Backdrop for 3D UI Preview Card!
+		local brick = Instance.new("Part")
+		brick.Size = Vector3.new(640, 180, 4)
+		brick.CFrame = CFrame.new(0, 114, -38)
+		brick.Color = Color3.fromRGB(132, 84, 62)
+		brick.Material = Enum.Material.Brick
+		brick.Anchored = true
+		brick.Parent = model
+
+		local tiles = Instance.new("Part")
+		tiles.Size = Vector3.new(640, 72, 4)
+		tiles.CFrame = CFrame.new(0, 26, -36)
+		tiles.Color = Color3.fromRGB(224, 210, 184)
+		tiles.Material = Enum.Material.SmoothPlastic
+		tiles.Anchored = true
+		tiles.Parent = model
+
+		local underCab = Instance.new("Part")
+		underCab.Size = Vector3.new(640, 100, 4)
+		underCab.CFrame = CFrame.new(0, -58, -36)
+		underCab.Color = Color3.fromRGB(58, 42, 32)
+		underCab.Material = Enum.Material.Wood
+		underCab.Anchored = true
+		underCab.Parent = model
+
+		local sinkApron = Instance.new("Part")
+		sinkApron.Size = Vector3.new(108, 28, 6)
+		sinkApron.CFrame = CFrame.new(0, 10, -31)
+		sinkApron.Color = Color3.fromRGB(236, 232, 222)
+		sinkApron.Material = Enum.Material.SmoothPlastic
+		sinkApron.Anchored = true
+		sinkApron.Parent = model
+
+		local faucet = Instance.new("Part")
+		faucet.Size = Vector3.new(7, 34, 5)
+		faucet.CFrame = CFrame.new(0, 38, -31)
+		faucet.Color = Color3.fromRGB(204, 162, 78)
+		faucet.Material = Enum.Material.Metal
+		faucet.Anchored = true
+		faucet.Parent = model
 	end
 end
 
