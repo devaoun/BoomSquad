@@ -46,7 +46,8 @@ terrainRayParams.FilterDescendantsInstances = { TerrainService.getIslandFolder()
 terrainRayParams.IgnoreWater = true
 
 local function findSurfaceY(x: number, startY: number?): number?
-	local hit = workspace:Raycast(Vector3.new(x, startY or 68, Config.PLANE_Z), Vector3.new(0, -100, 0), terrainRayParams)
+	local sy = startY or 88
+	local hit = workspace:Raycast(Vector3.new(x, sy, Config.PLANE_Z), Vector3.new(0, -(sy + 32), 0), terrainRayParams)
 	return hit and hit.Position.Y or nil
 end
 

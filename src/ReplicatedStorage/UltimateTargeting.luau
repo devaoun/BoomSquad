@@ -177,8 +177,8 @@ function UltimateTargeting.plan(weapon: string, tx: number, windRaw: number, pro
 			accel = Vector3.new(0, -cfg.GRAVITY, 0)
 			landingPos, isWater, flightTime = simulateImpact(startPos, startVel, accel, t, probe, ProjectilePhysics.SUB_RADIUS)
 		else -- ThunderBolt
-			local hit = probe(Vector3.new(tx, 96, Z), Vector3.new(0, -140, 0), 0)
-			startPos = Vector3.new(tx, 96, Z)
+			local hit = probe(Vector3.new(tx, 112, Z), Vector3.new(0, -158, 0), 0)
+			startPos = Vector3.new(tx, 112, Z)
 			startVel = Vector3.zero
 			accel = Vector3.zero
 			flightTime = 1.85

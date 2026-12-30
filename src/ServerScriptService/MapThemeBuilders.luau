@@ -253,6 +253,171 @@ function MapThemeBuilders.buildBackdrop(folder: Folder, mapDef: any)
 		makeWaterline(folder, mapDef)
 	end
 
+	-- Sky-high horizontal keep-in side guards for enclosed Dig-Only maps (blocks knocked-back characters without blocking sky projectiles!)
+	if mapDef.enclosedSides then
+		local hw = mapDef.arenaHalfWidth or 150
+		local d = Config.ISLAND_THICKNESS_Z + 6
+		for _, sign in { -1, 1 } do
+			local guard = Instance.new("Part")
+			guard.Name = "EnclosedSkySideGuard_" .. (if sign < 0 then "L" else "R")
+			guard.Size = Vector3.new(8, 160, d)
+			guard.CFrame = CFrame.new(sign * (hw + 4), 152, Config.PLANE_Z)
+			guard.Transparency = 1
+			guard.Anchored = true
+			guard.CanCollide = true
+			guard.CanQuery = false
+			guard.CanTouch = false
+			guard.CastShadow = false
+			guard.Parent = folder
+		end
+	end
+
+	if style == "lego_playroom" then
+		-- Full-Frustum Cozy Indoor Playroom Backdrop (1400 x 680 studs at Z = -36..-44):
+		-- Seals 100% of camera angles up to the Y=+74 Castle Towers and high rocket arcs (zero skybox leak!),
+		-- while framing a deep dark under-table void below Y=-22 so the dig-through floor thickness reads immediately!
+		local wallW = 1400
+		local plasterWarm = Color3.fromRGB(224, 212, 192)
+		local ceilingCream = Color3.fromRGB(236, 228, 214)
+		local shelfOak = Color3.fromRGB(168, 128, 86)
+		local shelfBack = Color3.fromRGB(122, 90, 58)
+		local basketWoven = Color3.fromRGB(142, 118, 92)
+		local underVoid = Color3.fromRGB(24, 18, 15)
+		local tableRim = Color3.fromRGB(78, 54, 38)
+
+		-- 1) Tall warm playroom plaster wall & ceiling soffit (Y = -22 .. +390 -> zero skybox leak even on high tower shots!)
+		makeDecor(folder, Vector3.new(wallW, 352, 4), CFrame.new(0, 154, -44), plasterWarm, Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(wallW, 64, 7), CFrame.new(0, 358, -41), ceilingCream, Enum.Material.SmoothPlastic)
+
+		-- 2) Deep dark under-table abyss directly below Y = -22 (makes the 3-layer dig floor hover unmistakably over the void!)
+		makeDecor(folder, Vector3.new(wallW, 6, 12), CFrame.new(0, -25, -36), tableRim, Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(wallW, 250, 6), CFrame.new(0, -153, -38), underVoid, Enum.Material.SmoothPlastic)
+
+		-- 3) Center Playroom Low Storage Credenza, Woven Toy Baskets & Warm Desk Lamp (visible through the deep U-canyon!)
+		makeDecor(folder, Vector3.new(96, 36, 10), CFrame.new(0, -4, -39), shelfOak, Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(90, 30, 8), CFrame.new(0, -4, -37.5), shelfBack, Enum.Material.Wood)
+		for _, bx in { -32, -11, 11, 32 } do
+			makeDecor(folder, Vector3.new(17, 11, 8), CFrame.new(bx, 3.5, -36.5), basketWoven, Enum.Material.Fabric)
+			makeDecor(folder, Vector3.new(17, 11, 8), CFrame.new(bx, -11.5, -36.5), basketWoven, Enum.Material.Fabric)
+		end
+		-- Cozy warm bedside lamp on right end of credenza (X = +36, soft non-Neon warm shade matching Concept B2!)
+		makeDecor(folder, Vector3.new(4.2, 11, 4.2), CFrame.new(36, 19.5, -38), Color3.fromRGB(212, 186, 146), Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(10.5, 9.5, 10.5), CFrame.new(36, 28.5, -38), Color3.fromRGB(255, 232, 178), Enum.Material.SmoothPlastic)
+
+		-- 4) Flanking Wooden Toy Bookcases & Out-of-Focus Plastic Brick Storage Bins (X = -82, +98, -216, +222)
+		for _, sh in {
+			{ x = -82, w = 58, h = 68, y = 12 },
+			{ x = 98, w = 64, h = 88, y = 22 },
+			{ x = -216, w = 74, h = 84, y = 20 },
+			{ x = 222, w = 74, h = 84, y = 20 },
+		} do
+			makeDecor(folder, Vector3.new(sh.w, sh.h, 10), CFrame.new(sh.x, sh.y, -40), shelfOak, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(sh.w - 6, sh.h - 6, 8), CFrame.new(sh.x, sh.y, -38.5), shelfBack, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(sh.w - 4, 2.4, 9.5), CFrame.new(sh.x, sh.y, -38.0), shelfOak, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(sh.w - 4, 2.4, 9.5), CFrame.new(sh.x, sh.y + sh.h * 0.28, -38.0), shelfOak, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(16, 11, 7), CFrame.new(sh.x - 12, sh.y + 8, -37.2), Color3.fromRGB(64, 118, 192), Enum.Material.SmoothPlastic, Enum.PartType.Block, 0.15)
+			makeDecor(folder, Vector3.new(15, 10, 7), CFrame.new(sh.x + 11, sh.y + 7.5, -37.2), Color3.fromRGB(206, 68, 58), Enum.Material.SmoothPlastic, Enum.PartType.Block, 0.15)
+			makeDecor(folder, Vector3.new(14, 9, 7), CFrame.new(sh.x + 4, sh.y + sh.h * 0.28 + 6, -37.2), Color3.fromRGB(232, 190, 56), Enum.Material.SmoothPlastic, Enum.PartType.Block, 0.15)
+		end
+
+		-- 5) Soft sunlit playroom window frame high on the far-left wall (X = -265, Y = 112)
+		makeDecor(folder, Vector3.new(92, 118, 3), CFrame.new(-265, 112, -41.5), Color3.fromRGB(246, 242, 232), Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(80, 104, 2.5), CFrame.new(-265, 112, -40.8), Color3.fromRGB(255, 250, 236), Enum.Material.SmoothPlastic)
+		return
+	end
+
+	if style == "ant_farm_study" then
+		-- Full-Frustum Naturalist Study Room & Glass Ant-Farm Frame Backdrop (1400 x 680 studs at Z = -36..-44):
+		-- Matches Concept A: Open-topped oak-and-brass glass terrarium rim at Z = -5.5 (never blocks sky bombs!),
+		-- warm olive-taupe plaster study wall, tall walnut bookcase packed with vintage leather books & specimen jars,
+		-- articulated brass desk lamp shining warmly behind the water moat, and floating upper specimen shelf!
+		local wallW = 1400
+		local plasterStudy = Color3.fromRGB(168, 156, 136)
+		local ceilingWarm = Color3.fromRGB(186, 174, 154)
+		local oakFrame = Color3.fromRGB(118, 78, 46)
+		local walnutDark = Color3.fromRGB(82, 54, 34)
+		local walnutBack = Color3.fromRGB(58, 38, 24)
+		local brassMetal = Color3.fromRGB(204, 166, 82)
+		local underDeskVoid = Color3.fromRGB(26, 18, 13)
+
+		-- 0) Rear Open-Topped Terrarium Glass Rim & Oak Bottom Base Molding (Z = -5.6, behind playable Z = [-5..+5]!)
+		makeDecor(folder, Vector3.new(300, 0.9, 0.45), CFrame.new(0, 73.55, -5.35), Color3.fromRGB(214, 236, 242), Enum.Material.Glass, Enum.PartType.Block, 0.48)
+		makeDecor(folder, Vector3.new(316, 4.8, 1.4), CFrame.new(0, -24.4, -5.75), oakFrame, Enum.Material.Wood)
+		for _, bx in { -149.5, 149.5 } do
+			local bPlate = makeDecor(folder, Vector3.new(17.0, 4.9, 1.6), CFrame.new(bx, -24.4, -5.65), brassMetal, Enum.Material.Metal)
+			bPlate.Reflectance = 0.22
+		end
+
+		-- 1) Tall Warm Olive-Taupe Study Wall & Ceiling Soffit (Y = -22 .. +392 -> 100% zero skybox leak!)
+		makeDecor(folder, Vector3.new(wallW, 354, 4), CFrame.new(0, 155, -44), plasterStudy, Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(wallW, 64, 7), CFrame.new(0, 360, -41), ceilingWarm, Enum.Material.SmoothPlastic)
+
+		-- 2) Wooden Study Tabletop & Shadowed Under-Table Study Paneling (Y = -280 .. -22)
+		makeDecor(folder, Vector3.new(wallW, 7, 12), CFrame.new(0, -25.5, -36), Color3.fromRGB(104, 70, 44), Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(wallW, 252, 6), CFrame.new(0, -155, -38), underDeskVoid, Enum.Material.SmoothPlastic)
+
+		-- 3) Tall Left Naturalist Bookcase (X = -76) + Outer Flanking Bookcases (X = -254, +264)
+		local bookCols = {
+			Color3.fromRGB(142, 66, 48),
+			Color3.fromRGB(72, 96, 68),
+			Color3.fromRGB(168, 122, 68),
+			Color3.fromRGB(64, 78, 98),
+			Color3.fromRGB(116, 82, 56),
+		}
+		for _, bc in {
+			{ x = -76, w = 128, h = 148, y = 52 },
+			{ x = -254, w = 110, h = 140, y = 48 },
+			{ x = 264, w = 112, h = 140, y = 48 },
+		} do
+			makeDecor(folder, Vector3.new(bc.w, bc.h, 10), CFrame.new(bc.x, bc.y, -40), walnutDark, Enum.Material.Wood)
+			makeDecor(folder, Vector3.new(bc.w - 8, bc.h - 8, 8), CFrame.new(bc.x, bc.y, -38.4), walnutBack, Enum.Material.Wood)
+			for sIdx = -1, 2 do
+				local sy = bc.y - bc.h * 0.36 + (sIdx + 1) * (bc.h * 0.24)
+				makeDecor(folder, Vector3.new(bc.w - 6, 2.8, 9.4), CFrame.new(bc.x, sy, -37.8), walnutDark, Enum.Material.Wood)
+				-- Clusters of cloth-bound naturalist books & glass specimen jars on each shelf!
+				for bIdx = 0, 5 do
+					local bx = bc.x - bc.w * 0.38 + bIdx * (bc.w * 0.13)
+					if (bIdx + sIdx) % 4 == 2 then
+						-- Corked glass specimen jar!
+						makeDecor(folder, Vector3.new(13, 8.5, 8.5), CFrame.new(bx, sy + 8.0, -37.2) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(206, 220, 214), Enum.Material.Glass, Enum.PartType.Cylinder, 0.38)
+						makeDecor(folder, Vector3.new(2.4, 6.2, 6.2), CFrame.new(bx, sy + 15.2, -37.2) * CFrame.Angles(0, 0, math.rad(90)), oakFrame, Enum.Material.Wood, Enum.PartType.Cylinder)
+					else
+						local bh = 14 + ((bIdx * 3 + sIdx) % 5) * 1.8
+						local col = bookCols[((bIdx + sIdx) % #bookCols) + 1]
+						makeDecor(folder, Vector3.new(6.8, bh, 7.6), CFrame.new(bx, sy + 1.4 + bh * 0.5, -37.2), col, Enum.Material.SmoothPlastic)
+					end
+				end
+			end
+		end
+
+		-- 4) Center-Right Wooden Writing Desk, Articulated Brass Study Lamp (X = +24) & Framed Entomology Sketch!
+		makeDecor(folder, Vector3.new(146, 5.5, 11), CFrame.new(58, 12, -38), oakFrame, Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(7, 34, 9), CFrame.new(-6, -6, -38.5), walnutDark, Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(7, 34, 9), CFrame.new(122, -6, -38.5), walnutDark, Enum.Material.Wood)
+		-- Articulated Brass Desk Lamp shining warmly behind the central water moat (zero Neon bloom!)
+		makeDecor(folder, Vector3.new(2.6, 13, 13), CFrame.new(14, 16.0, -36.8) * CFrame.Angles(0, 0, math.rad(90)), brassMetal, Enum.Material.Metal, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(2.4, 22, 2.4), CFrame.new(10, 26.5, -36.8) * CFrame.Angles(0, 0, math.rad(22)), brassMetal, Enum.Material.Metal)
+		makeDecor(folder, Vector3.new(2.2, 19, 2.2), CFrame.new(16, 42.0, -36.8) * CFrame.Angles(0, 0, math.rad(-34)), brassMetal, Enum.Material.Metal)
+		makeDecor(folder, Vector3.new(13, 13, 13), CFrame.new(25, 43.5, -36.5) * CFrame.Angles(0, 0, math.rad(-28)), brassMetal, Enum.Material.Metal, Enum.PartType.Cylinder)
+		makeDecor(folder, Vector3.new(4.5, 10.5, 10.5), CFrame.new(27, 38.5, -36.2) * CFrame.Angles(0, 0, math.rad(-28)), Color3.fromRGB(255, 238, 182), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		-- Framed botanical/insect sketch & ceramic pencil holder on the desk
+		makeDecor(folder, Vector3.new(28, 22, 2.5), CFrame.new(66, 26, -38.5), oakFrame, Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(23, 17, 2.2), CFrame.new(66, 26, -37.8), Color3.fromRGB(232, 222, 198), Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(9.5, 6.8, 6.8), CFrame.new(42, 19.5, -37.2) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(196, 186, 168), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+
+		-- 5) Upper Right Floating Wooden Wall Shelf (X = +106, Y = +88) with Potted Plant & Specimen Jars!
+		makeDecor(folder, Vector3.new(98, 3.6, 10), CFrame.new(106, 88, -39), oakFrame, Enum.Material.Wood)
+		makeDecor(folder, Vector3.new(12, 11, 11), CFrame.new(78, 95.2, -38) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(156, 114, 78), Enum.Material.Brick, Enum.PartType.Cylinder)
+		makeEllipse(folder, Vector3.new(15, 11, 9), Vector3.new(78, 104, -38), Color3.fromRGB(82, 122, 68), Enum.Material.LeafyGrass)
+		makeDecor(folder, Vector3.new(16, 10, 10), CFrame.new(108, 97.5, -38) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(206, 220, 214), Enum.Material.Glass, Enum.PartType.Cylinder, 0.38)
+		makeDecor(folder, Vector3.new(13, 8.5, 8.5), CFrame.new(130, 96.0, -38) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(198, 214, 206), Enum.Material.Glass, Enum.PartType.Cylinder, 0.38)
+
+		-- 6) Soft sunlit window frame on far left wall (X = -176, Y = +64) casting warm afternoon light
+		makeDecor(folder, Vector3.new(44, 116, 3), CFrame.new(-176, 64, -41.5), Color3.fromRGB(228, 220, 202), Enum.Material.SmoothPlastic)
+		makeDecor(folder, Vector3.new(36, 104, 2.5), CFrame.new(-176, 64, -40.8), Color3.fromRGB(246, 238, 218), Enum.Material.SmoothPlastic)
+		return
+	end
+
 	if style == "kitchen_feast" then
 		-- Full-Room Kitchen Diorama Backdrop (1400 x 620 studs at Z = -36):
 		-- Completely seals the camera frustum across ultrawide screens, max zoom-out, RMB panning, and high rocket arcs
@@ -1110,7 +1275,7 @@ function MapThemeBuilders.buildSurfaceDetails(folder: Folder, propsFolder: Folde
 		return
 	end
 
-	if style == "brick" then
+	if style == "brick" or style == "lego_citadel" then
 		-- Real crisp 3D Lego stud rows across EVERY flat walkable horizontal surface!
 		-- Placed inside BoomMossDetails so explosions automatically blast nearby studs cleanly.
 		local island = workspace:FindFirstChild("BoomIsland")
@@ -1143,12 +1308,18 @@ function MapThemeBuilders.buildSurfaceDetails(folder: Folder, propsFolder: Folde
 			end
 		end
 
+		local halfSpan = if style == "lego_citadel" then ((mapDef.arenaHalfWidth or 150) - 2) else 108
+		local stepX = if style == "lego_citadel" then 3.0 else 2.5
+		local probeHeights = if style == "lego_citadel"
+			then { 76, 63, 49, 36, 24, 9 }
+			else { 38, 27, 19, 11, 5.5 }
+
 		-- Multi-tier raycast sweep ONLY onto flat horizontal brick faces (Normal.Y > 0.98 skips WedgePart slopes cleanly!)
-		for x = -108, 108, 2.5 do
+		for x = -halfSpan, halfSpan, stepX do
 			local placedYs: { number } = {}
-			for _, startY in { 38, 27, 19, 11, 5.5 } do
-				local hit = workspace:Raycast(Vector3.new(x, startY, Config.PLANE_Z), Vector3.new(0, -10, 0), rp)
-				if hit and hit.Normal.Y > 0.98 and hit.Instance:IsA("Part") and hit.Instance.Shape == Enum.PartType.Block and not hit.Instance:GetAttribute("IsBarrelDeco") then
+			for _, startY in probeHeights do
+				local hit = workspace:Raycast(Vector3.new(x, startY, Config.PLANE_Z), Vector3.new(0, -14, 0), rp)
+				if hit and hit.Normal.Y > 0.98 and hit.Instance:IsA("Part") and hit.Instance.Shape == Enum.PartType.Block and not hit.Instance:GetAttribute("IsBarrelDeco") and not hit.Instance:GetAttribute("Uncarvable") then
 					local duplicate = false
 					for _, py in placedYs do
 						if math.abs(hit.Position.Y - py) < 1.8 then
@@ -1336,6 +1507,36 @@ function MapThemeBuilders.buildSurfaceDetails(folder: Folder, propsFolder: Folde
 						Enum.PartType.Cylinder
 					)
 					p.Reflectance = 0.26
+				end
+			end
+		end
+
+	elseif style == "ant_farm_sand" then
+		-- Coarse sand clods, tiny river pebbles & scattered seed husks along both stratified anthill mounds!
+		local hw = (mapDef.arenaHalfWidth or 150) - 4
+		local grainCols = {
+			Color3.fromRGB(214, 174, 122),
+			Color3.fromRGB(186, 116, 74),
+			Color3.fromRGB(236, 206, 162),
+			Color3.fromRGB(142, 138, 128),
+		}
+		for i = 1, 48 do
+			local x = -hw + (i - 0.5) * ((hw * 2) / 48) + rng:NextNumber(-1.5, 1.5)
+			-- Skip the 58-stud central open water moat (-29.8 .. +29.8)
+			if x < -29.8 or x > 29.8 then
+				local y = findSurfaceY(x, 76)
+				if y and y > 7.5 then
+					local col = grainCols[rng:NextInteger(1, #grainCols)]
+					local sx = rng:NextNumber(0.75, 1.45)
+					local sy = rng:NextNumber(0.32, 0.62)
+					makeDetailPatch(
+						folder,
+						Vector3.new(sx, sy, rng:NextNumber(0.65, 1.15)),
+						CFrame.new(x, y + sy * 0.35, rng:NextNumber(-3.4, 3.4)) * CFrame.Angles(0, rng:NextNumber(-1.2, 1.2), 0),
+						col,
+						Enum.Material.Sandstone,
+						Enum.PartType.Block
+					)
 				end
 			end
 		end

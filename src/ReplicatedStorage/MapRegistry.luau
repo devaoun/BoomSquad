@@ -89,6 +89,8 @@ export type MapDef = {
 	backdropStyle: string,
 	isStyleShowcase: boolean?,
 	hasWater: boolean?,
+	enclosedSides: boolean?,
+	previewFocusY: number?,
 	waterZones: { WaterZoneSpec }?,
 	arenaHalfWidth: number?,
 	spawnProfiles: { [string]: { xs: { number }, ys: { number }? } }?,
@@ -96,7 +98,7 @@ export type MapDef = {
 
 local MapRegistry = {}
 
-MapRegistry.DEFAULT_MAP_ID = "match_steampunk_sink"
+MapRegistry.DEFAULT_MAP_ID = "match_ant_farm_terrarium"
 
 local function makeLighting(opts: {
 	clock: number,
@@ -383,6 +385,111 @@ local MAPS: { MapDef } = {
 		),
 		detailStyle = "steampunk_rivets",
 		backdropStyle = "steampunk_sink",
+	},
+
+	-- M5. Twin High Lego Citadels & Deep Dig Canyon (Concept B2 · Lego Brick · 300 studs · Dig-Only Enclosed Vertical Arena!)
+	{
+		id = "match_lego_twin_citadels",
+		order = 5,
+		name = "หุบเขาสองปราสาทตัวต่อเลโก้ (Twin Brick Citadels & Dig Canyon)",
+		shortName = "หุบเขาสองปราสาทเลโก้",
+		themeTag = "Match · 300s · ขุดล้วน",
+		desc = "ด่านภูเขาสูงปิดขอบซ้าย-ขวากันตก 100% (ไม่มีน้ำ ไม่มีเหวเปิด ต้องขุดพื้นทะลุเท่านั้นถึงตก!) · ขุนเขาปราสาทน้ำเงิน/ถ้ำหิน/สโลปแดง ซ้าย · ก้นหุบเขาพื้นบาง 3 ชั้น & บังเกอร์เฟือง กลาง · ขุนเขาปราสาทแดง/อุโมงค์ถังไม้/สโลปเหลือง ขวา",
+		isStyleShowcase = false,
+		hasWater = false,
+		enclosedSides = true,
+		previewFocusY = 22,
+		arenaHalfWidth = 150,
+		accent = Color3.fromRGB(246, 200, 32),
+		swatchTop = Color3.fromRGB(48, 168, 68),
+		swatchBody = Color3.fromRGB(146, 152, 160),
+		swatchBg = Color3.fromRGB(218, 198, 170),
+		waterColor = Color3.fromRGB(36, 30, 26),
+		waterTransparency = 0.14,
+		waterReflectance = 0.25,
+		foamColor = Color3.fromRGB(146, 152, 160),
+		foamTransparency = 0.25,
+		underwaterColor = Color3.fromRGB(24, 18, 16),
+		lighting = makeLighting({
+			clock = 10.5, brightness = 2.62, softness = 0.26,
+			ambient = Color3.fromRGB(138, 132, 124), outdoor = Color3.fromRGB(190, 184, 174),
+			atmoColor = Color3.fromRGB(238, 228, 212), atmoDecay = Color3.fromRGB(206, 190, 168),
+			density = 0.11, offset = 0.18, haze = 0.18,
+			tint = Color3.fromRGB(255, 250, 242), contrast = 0.09, sat = 0.14,
+		}),
+		topY = flatTop, bottomY = flatBottom, islets = {}, tunnels = {}, props = {},
+		playerSpawnXs = { -139, 139, -119, 119, -86, 86, -34, 34 },
+		playerSpawnYs = { 82, 82, 70, 70, 44, 44, 22, 22 },
+		spawnProfiles = {
+			team_1v1 = { xs = { -119, 119 }, ys = { 70, 70 } },
+			team_2v2 = { xs = { -139, -86, 86, 139 }, ys = { 82, 44, 44, 82 } },
+			team_4v4 = { xs = { -139, -119, -86, -34, 34, 86, 119, 139 }, ys = { 82, 70, 44, 22, 22, 44, 70, 82 } },
+			solo_4 = { xs = { -139, -34, 34, 139 }, ys = { 82, 22, 22, 82 } },
+			solo_8 = { xs = { -139, -119, -86, -34, 0, 34, 86, 139 }, ys = { 82, 70, 44, 22, 30, 22, 44, 82 } },
+		},
+		mineXs = { -119, -77, -26, 26, 77, 119 },
+		mineStarts = { 70, 28, 18, 18, 28, 70 },
+		botSpawns = makeBots(
+			{ "บอทยอดป้อมน้ำเงิน #1", "บอทหลังคาถ้ำหิน #2", "บอทก้นหุบเขาซ้าย #3", "บอทบังเกอร์เฟือง #4", "บอทยอดป้อมแดง #5" },
+			{ -139, -92, -39, 0, 139 },
+			{ 82, 44, 22, 30, 82 }
+		),
+		detailStyle = "lego_citadel",
+		backdropStyle = "lego_playroom",
+	},
+
+	-- M6. Glass Ant-Farm Terrarium & Central Aquarium Moat (Concept A · Realistic PBR · 300 studs · Enclosed Sides + Uncrossable Central Water Moat!)
+	{
+		id = "match_ant_farm_terrarium",
+		order = 6,
+		name = "ตู้เลี้ยงมดกระจกใส & สระน้ำกั้นกลาง (Glass Ant-Farm Terrarium)",
+		shortName = "ตู้เลี้ยงมดสระน้ำ",
+		themeTag = "Match · 300s · ข้ามด้วยอุปกรณ์",
+		desc = "ตู้เลี้ยงมดไม้โอ๊กปิดขอบซ้าย-ขวา 300 studs · มดยักษ์ 3D ยืนเหยียบและยิงแหว่งเป็นหลุมได้ 4 ตัว (มดไฟแดงซ้าย vs มดตะนอยดำขวา) · รังมดปล่องภูเขาไฟ & โพรงนางพญา ซ้าย · สระน้ำลึกกว้าง 58 studs ตรงกลาง (ต้องใช้อุปกรณ์ข้าม!) · รังมดปล่องคู่ อุโมงค์ไม้ก๊อก & คลังลูกโอ๊ก ขวา",
+		isStyleShowcase = false,
+		hasWater = false,
+		enclosedSides = true,
+		previewFocusY = 20,
+		waterZones = {
+			{ x0 = -29.0, x1 = 29.0, topY = 6.8, bottomY = -15.5 },
+		},
+		arenaHalfWidth = 150,
+		accent = Color3.fromRGB(204, 134, 78),
+		swatchTop = Color3.fromRGB(224, 192, 146),
+		swatchBody = Color3.fromRGB(178, 86, 60),
+		swatchBg = Color3.fromRGB(168, 154, 132),
+		waterColor = Color3.fromRGB(64, 178, 214),
+		waterTransparency = 0.24,
+		waterReflectance = 0.46,
+		foamColor = Color3.fromRGB(214, 246, 255),
+		foamTransparency = 0.20,
+		underwaterColor = Color3.fromRGB(32, 114, 152),
+		lighting = makeLighting({
+			clock = 14.6, brightness = 2.58, softness = 0.30,
+			ambient = Color3.fromRGB(136, 128, 116), outdoor = Color3.fromRGB(188, 178, 162),
+			atmoColor = Color3.fromRGB(232, 222, 204), atmoDecay = Color3.fromRGB(196, 178, 152),
+			density = 0.12, offset = 0.18, haze = 0.20,
+			tint = Color3.fromRGB(255, 248, 236), contrast = 0.10, sat = 0.11,
+		}),
+		topY = flatTop, bottomY = flatBottom, islets = {}, tunnels = {}, props = {},
+		playerSpawnXs = { -134, 142, -104, 104, -58, 58, -33, 33 },
+		playerSpawnYs = { 74, 76, 62, 62, 34, 34, 24, 24 },
+		spawnProfiles = {
+			team_1v1 = { xs = { -88, 88 }, ys = { 58, 58 } },
+			team_2v2 = { xs = { -134, -58, 58, 142 }, ys = { 74, 34, 34, 76 } },
+			team_4v4 = { xs = { -134, -104, -58, -33, 33, 58, 104, 142 }, ys = { 74, 62, 34, 24, 24, 34, 62, 76 } },
+			solo_4 = { xs = { -134, -58, 58, 142 }, ys = { 74, 34, 34, 76 } },
+			solo_8 = { xs = { -134, -104, -58, -33, 33, 58, 104, 142 }, ys = { 74, 62, 34, 24, 24, 34, 62, 76 } },
+		},
+		mineXs = { -114, -75, 75, 114, 133.5 },
+		mineStarts = { 62, 26, 26, 62, 60 },
+		botSpawns = makeBots(
+			{ "บอทปากปล่องรังมดซ้าย #1", "บอทขี่มดทหารไฟแดง #2", "บอทตลิ่งหินกรวดซ้าย #3", "บอทขี่มดตะนอยดำ #4", "บอทยอดปล่องคู่ขวา #5" },
+			{ -134, -58, -33, 58, 142 },
+			{ 74, 34, 24, 34, 76 }
+		),
+		detailStyle = "ant_farm_sand",
+		backdropStyle = "ant_farm_study",
 	},
 
 	-- ==========================================================

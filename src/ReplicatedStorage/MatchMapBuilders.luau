@@ -1268,11 +1268,834 @@ local function buildSteampunkSink(ctx: MatchCtx)
 	end
 end
 
+-- ==========================================================
+-- MATCH MAP #5: TWIN HIGH LEGO CITADELS & DEEP DIG CANYON (หุบเขาสองปราสาทตัวต่อเลโก้ · 300 studs, Dig-Only Enclosed Vertical Arena!)
+-- Concept B2 (Lego Brick High-Elevation Twin Mountains):
+--   Zero Drop Zones / Sealed Borders: Outer left (-156..-150) & right (+150..+156) uncarvable tray walls + high castle keeps prevent side ring-outs!
+--   Continuous 3-Strata Carvable Floor (Y = -22..+2): 24 studs thick in the central U-canyon -> ONLY digging through the floor drops rivals into the void!
+--   Left High Mountain (-150..-46, up to Y = +71.5):  26.6° Red Lego Roof-Tile Ramps + Semicircular Stone Cave Arch Tunnel + Twin-Tower Blue Lego Citadel!
+--   Deep Central Canyon (-46..+46, Floor Y = +2.0):   Thin green/tan dig zones flanking a Yellow-and-Red Clockwork Technic Gear Bunker!
+--   Right High Mountain (+46..+150, up to Y = +71.5): 26.6° Yellow Lego Roof-Tile Ramps + Hollow Brown Wooden-Barrel Tunnel + Twin-Tower Red Lego Citadel!
+-- ==========================================================
+local function buildLegoTwinCitadels(ctx: MatchCtx)
+	local darkStone = Color3.fromRGB(96, 102, 110)
+	local medStone = Color3.fromRGB(146, 152, 160)
+	local paleStone = Color3.fromRGB(184, 190, 198)
+	local shadowVoid = Color3.fromRGB(28, 30, 36)
+	local tanBrick = Color3.fromRGB(214, 188, 138)
+	local darkTan = Color3.fromRGB(178, 150, 104)
+	local legoGreen = Color3.fromRGB(48, 168, 68)
+	local darkGreen = Color3.fromRGB(36, 138, 54)
+	local blueMain = Color3.fromRGB(30, 98, 198)
+	local blueDark = Color3.fromRGB(22, 74, 156)
+	local redMain = Color3.fromRGB(210, 38, 32)
+	local redDark = Color3.fromRGB(166, 26, 22)
+	local yellowMain = Color3.fromRGB(246, 200, 32)
+	local yellowGold = Color3.fromRGB(224, 174, 22)
+	local barrelBrown = Color3.fromRGB(124, 68, 38)
+	local barrelDark = Color3.fromRGB(88, 46, 26)
+	local barrelHoop = Color3.fromRGB(58, 36, 24)
+
+	-- Helper: carve a true semicircular tunnel mouth out of a flat-topped rectangular Lego cliff block!
+	-- Gives a 100% flat horizontal studded roof above the tunnel (zero spandrel air-gaps under upper slopes!)
+	local function buildFlatTopTunnelBlock(name: string, x0: number, x1: number, y0: number, y1: number, holeCx: number, holeDia: number, color: Color3)
+		local rIn = holeDia * 0.5
+		if ctx.isPreview then
+			ctx:box(name .. "_L", x0, holeCx - rIn, y0, y1, color, Enum.Material.Plastic, 0.05)
+			ctx:box(name .. "_R", holeCx + rIn, x1, y0, y1, color, Enum.Material.Plastic, 0.05)
+			ctx:box(name .. "_Top", holeCx - rIn, holeCx + rIn, y0 + rIn, y1, color, Enum.Material.Plastic, 0.05)
+			return
+		end
+
+		local block = Instance.new("Part")
+		block.Size = Vector3.new(x1 - x0, y1 - y0, D)
+		block.CFrame = CFrame.new((x0 + x1) * 0.5, (y0 + y1) * 0.5, Z)
+		stampSolid(block, name, color, Enum.Material.Plastic, false, 0.05)
+
+		local cutCyl = Instance.new("Part")
+		cutCyl.Shape = Enum.PartType.Cylinder
+		cutCyl.Size = Vector3.new(D + 4, holeDia, holeDia)
+		cutCyl.CFrame = CFrame.new(holeCx, y0, Z) * CFrame.Angles(0, math.rad(90), 0)
+		cutCyl.Color = color
+		cutCyl.Material = Enum.Material.Plastic
+		cutCyl.Anchored = true
+
+		local ok, res = pcall(function()
+			return GeometryService:SubtractAsync(block, { cutCyl }, {
+				CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition,
+				RenderFidelity = Enum.RenderFidelity.Automatic,
+				SplitApart = true,
+			})
+		end)
+		cutCyl:Destroy()
+		if ok and res and #res > 0 then
+			block:Destroy()
+			for idx, piece in res do
+				stampSolid(piece, name .. "_" .. idx, color, Enum.Material.Plastic, false, 0.05)
+				piece.UsePartColor = true
+				piece.Parent = ctx.parent
+			end
+		else
+			block:Destroy()
+			ctx:box(name .. "_L", x0, holeCx - rIn, y0, y1, color, Enum.Material.Plastic, 0.05)
+			ctx:box(name .. "_R", holeCx + rIn, x1, y0, y1, color, Enum.Material.Plastic, 0.05)
+			ctx:box(name .. "_Top", holeCx - rIn, holeCx + rIn, y0 + rIn, y1, color, Enum.Material.Plastic, 0.05)
+		end
+	end
+
+	-- Helper: build staggered horizontal Lego brick courses so tall mountain cliffs read unmistakably as stacked Lego bricks!
+	local function buildLegoBrickCourses(prefix: string, x0: number, x1: number, y0: number, y1: number, courseH: number, brickW: number, palette: { Color3 })
+		local y = y0
+		local row = 1
+		while y < y1 - 0.05 do
+			local ny = math.min(y1, y + courseH)
+			local stag = (row % 2 == 0)
+			local c1 = palette[((row - 1) % #palette) + 1]
+			local c2 = palette[(row % #palette) + 1]
+			if stag and not ctx.isPreview and (x1 - x0) > brickW * 1.2 then
+				local halfW = brickW * 0.5
+				ctx:box(prefix .. "_R" .. row .. "_Lead", x0, x0 + halfW, y, ny, c2, Enum.Material.Plastic, 0.04)
+				ctx:chunks(prefix .. "_R" .. row, x0 + halfW, x1, y, ny, { c1, c2 }, Enum.Material.Plastic, brickW, 0.04)
+			else
+				ctx:chunks(prefix .. "_R" .. row, x0, x1, y, ny, { c1, c2 }, Enum.Material.Plastic, brickW, 0.04)
+			end
+			y = ny
+			row += 1
+		end
+	end
+
+	-- Helper: stamp a crisp recessed Lego medieval arched arrow-slit window strictly inside a solid castle tower face!
+	local function addCastleArrowSlit(prefix: string, cx: number, cy: number, w: number, h: number, trimCol: Color3)
+		if ctx.isPreview then
+			return
+		end
+		ctx:decoBox(prefix .. "_Frame", cx, cy, w + 1.5, h + 1.4, 0, trimCol, Enum.Material.Plastic, 0.04)
+		ctx:decoBox(prefix .. "_Slit", cx, cy - 0.35, w, h - 0.7, 0, shadowVoid, Enum.Material.SmoothPlastic, 0.08)
+		ctx:decoDisc(prefix .. "_Arch", cx, cy + (h * 0.5 - 0.7), w, shadowVoid, Enum.Material.SmoothPlastic, 0.08)
+	end
+
+	-- Helper: stamp an interlocking 8-tooth Lego Technic Gear Wheel strictly inside the central bunker front face!
+	local function addTechnicGear(prefix: string, cx: number, cy: number, dia: number, col: Color3, hubCol: Color3, rotOffset: number)
+		if ctx.isPreview then
+			ctx:decoDisc(prefix .. "_Simple", cx, cy, dia, col, Enum.Material.Plastic, 0.06)
+			return
+		end
+		for i = 0, 3 do
+			ctx:decoBox(prefix .. "_Tooth_" .. i, cx, cy, dia + 1.5, dia * 0.24, rotOffset + i * 45, col, Enum.Material.Plastic, 0.05)
+		end
+		ctx:decoDisc(prefix .. "_Rim", cx, cy, dia, col, Enum.Material.Plastic, 0.07)
+		ctx:decoDisc(prefix .. "_Recess", cx, cy, dia * 0.58, hubCol, Enum.Material.Plastic, 0.09)
+		ctx:decoBox(prefix .. "_AxleH", cx, cy, dia * 0.36, 0.85, rotOffset, shadowVoid, Enum.Material.SmoothPlastic, 0.12)
+		ctx:decoBox(prefix .. "_AxleV", cx, cy, 0.85, dia * 0.36, rotOffset, shadowVoid, Enum.Material.SmoothPlastic, 0.12)
+	end
+
+	-- ----------------------------------------------------------
+	-- 0) ENCLOSED OUTER LEGO TRAY BORDER WALLS (X = -156..-150 & +150..+156, Y = -22..+74)
+	--    Marked Uncarvable=true so grenades bounce off cleanly and players can NEVER be knocked out the sides!
+	-- ----------------------------------------------------------
+	local leftGuard = ctx:box("L_TrayRimGuard", -156, -150, -22.0, 74.0, darkStone, Enum.Material.Plastic, 0.06)
+	local rightGuard = ctx:box("R_TrayRimGuard", 150, 156, -22.0, 74.0, darkStone, Enum.Material.Plastic, 0.06)
+	if not ctx.isPreview then
+		leftGuard:SetAttribute("Uncarvable", true)
+		rightGuard:SetAttribute("Uncarvable", true)
+	end
+
+	-- ----------------------------------------------------------
+	-- 1) CONTINUOUS 3-STRATA LEGO BRICK FLOOR SLAB (X = -150 .. +150, Y = -22.0 .. +2.0)
+	--    Color-coded 3 brick layers so players visually read how many shots remain to punch through into the void!
+	-- ----------------------------------------------------------
+	-- Layer 1 (Bottom Stone Foundation: Y = -22.0 .. -14.0)
+	ctx:chunks("L_Found1", -150, -46, -22.0, -14.0, { darkStone, medStone }, Enum.Material.Plastic, 14.85, 0.04)
+	ctx:chunks("C_Found1", -46, 46, -22.0, -14.0, { darkStone, medStone }, Enum.Material.Plastic, 13.14, 0.04)
+	ctx:chunks("R_Found1", 46, 150, -22.0, -14.0, { medStone, darkStone }, Enum.Material.Plastic, 14.85, 0.04)
+
+	-- Layer 2 (Middle Earth/Tan & Stone Strata: Y = -14.0 .. -5.0)
+	ctx:chunks("L_Found2", -150, -46, -14.0, -5.0, { medStone, darkStone }, Enum.Material.Plastic, 13.0, 0.04)
+	ctx:chunks("C_Found2", -46, 46, -14.0, -5.0, { darkTan, tanBrick }, Enum.Material.Plastic, 13.14, 0.04)
+	ctx:chunks("R_Found2", 46, 150, -14.0, -5.0, { darkStone, medStone }, Enum.Material.Plastic, 13.0, 0.04)
+
+	-- Layer 3 (Top Canyon Studded Plates & Mountain Sub-Base: Y = -5.0 .. +2.0)
+	ctx:chunks("L_Found3", -150, -46, -5.0, 2.0, { darkStone, legoGreen }, Enum.Material.Plastic, 14.85, 0.05)
+	ctx:chunks("C_DigSubL", -46, -20, -5.0, -1.0, { tanBrick, darkTan }, Enum.Material.Plastic, 13.0, 0.05)
+	ctx:chunks("C_DigPlateL", -46, -20, -1.0, 2.0, { legoGreen, tanBrick }, Enum.Material.Plastic, 13.0, 0.06)
+	ctx:chunks("C_PadSub", -20, 20, -5.0, -1.0, { darkTan, tanBrick }, Enum.Material.Plastic, 13.33, 0.05)
+	ctx:chunks("C_PadPlate", -20, 20, -1.0, 2.0, { tanBrick, legoGreen, tanBrick }, Enum.Material.Plastic, 13.33, 0.06)
+	ctx:chunks("C_DigSubR", 20, 46, -5.0, -1.0, { darkTan, tanBrick }, Enum.Material.Plastic, 13.0, 0.05)
+	ctx:chunks("C_DigPlateR", 20, 46, -1.0, 2.0, { tanBrick, legoGreen }, Enum.Material.Plastic, 13.0, 0.06)
+	ctx:chunks("R_Found3", 46, 150, -5.0, 2.0, { legoGreen, darkStone }, Enum.Material.Plastic, 14.85, 0.05)
+
+	-- ----------------------------------------------------------
+	-- 2) LEFT HIGH MOUNTAIN & BLUE LEGO CASTLE CITADEL (X = -150 .. -46, Y = +2.0 .. +71.5)
+	--    A) 26.6° Lower Red Lego Roof-Tile Slope (-78..-46, Y = +2 -> +18) onto flat Green Terrace (-108..-72, Y = +18)
+	--    B) Flat-Topped Grey Stone Cave Tunnel Block (-108..-82, Y = +18..+30.5) + Green Studded Roof (Y = +30.5..+33.0)
+	--    C) 26.6° Upper Red Lego Roof-Tile Slope (-112..-90, Y = +33 -> +44) — 100% flush on the Y = +33 roof!
+	--    D) Twin-Tower Blue & Grey Lego Citadel (-150..-111, roofs at Y = +57 and Y = +68!)
+	-- ----------------------------------------------------------
+	-- Lower Mountain Courses (Y = +2.0 .. +18.0)
+	buildLegoBrickCourses("L_CliffLow", -150, -108, 2.0, 18.0, 5.33, 14.0, { medStone, darkStone })
+	buildLegoBrickCourses("L_CaveSub", -108, -78, 2.0, 15.4, 6.7, 15.0, { darkStone, medStone })
+	ctx:chunks("L_CaveTerraceGrass", -108, -78, 15.4, 18.0, { legoGreen, darkGreen }, Enum.Material.Plastic, 15.0, 0.06)
+	ctx:rampL("L_LowerRedSlope", -78, -46, 2.0, 18.0, redMain, Enum.Material.Plastic, 0.08)
+
+	-- Mid-to-Upper Mountain Cliff & Flat-Topped Stone Cave Tunnel (Y = +18.0 .. +44.0)
+	buildLegoBrickCourses("L_CliffHigh", -150, -112, 18.0, 41.2, 5.8, 12.66, { medStone, darkStone, paleStone })
+	ctx:chunks("L_SummitGrass", -150, -112, 41.2, 44.0, { legoGreen, darkGreen }, Enum.Material.Plastic, 12.66, 0.06)
+	ctx:box("L_CaveBackPillar", -112, -108, 18.0, 33.0, darkStone, Enum.Material.Plastic, 0.04)
+	-- Stone Cave Block (-108..-82, Y = 18.0..30.6) with 15-stud semicircular cave mouth at cx = -95 + flat studded grass roof (Y = 30.6..33.0)!
+	buildFlatTopTunnelBlock("L_StoneCaveBlock", -108, -82, 18.0, 30.6, -95, 15.0, paleStone)
+	ctx:chunks("L_CaveRoofGrass", -108, -82, 30.6, 33.0, { legoGreen, darkGreen }, Enum.Material.Plastic, 13.0, 0.06)
+	-- Upper Red Slope sits 100% flush across Y = 33.0 (-112..-90, zero air gap!)
+	ctx:rampL("L_UpperRedSlope", -112, -90, 33.0, 44.0, redMain, Enum.Material.Plastic, 0.08)
+
+	-- Upper Blue Gatehouse Turret (-127..-111, walkable roof Y = +57.0)
+	buildLegoBrickCourses("L_GateBody", -126, -112, 44.0, 54.4, 5.2, 7.0, { blueMain, paleStone })
+	ctx:box("L_GateDeck", -127, -111, 54.4, 57.0, paleStone, Enum.Material.Plastic, 0.06)
+	ctx:box("L_GateMerlonL", -127, -123.5, 57.0, 59.4, blueMain, Enum.Material.Plastic, 0.06)
+	ctx:box("L_GateMerlonR", -114.5, -111, 57.0, 59.4, blueMain, Enum.Material.Plastic, 0.06)
+
+	-- Towering Far-Left Blue Main Keep (-150..-128, walkable sniper crown Y = +68.0!)
+	buildLegoBrickCourses("L_KeepBody", -150, -129, 44.0, 65.0, 5.25, 10.5, { blueMain, paleStone, blueDark })
+	ctx:chunks("L_KeepDeck", -150, -128, 65.0, 68.0, { paleStone, blueMain }, Enum.Material.Plastic, 11.0, 0.06)
+	ctx:box("L_KeepMerlonL", -150, -145.5, 68.0, 71.5, blueMain, Enum.Material.Plastic, 0.06)
+	ctx:box("L_KeepMerlonR", -132.5, -128, 68.0, 71.5, blueMain, Enum.Material.Plastic, 0.06)
+
+	if not ctx.isPreview then
+		addCastleArrowSlit("L_KeepWinTop", -139.5, 60.0, 2.8, 5.2, paleStone)
+		addCastleArrowSlit("L_KeepWinBot", -139.5, 49.4, 3.0, 5.4, paleStone)
+		addCastleArrowSlit("L_GateWin", -119.0, 49.2, 3.2, 5.6, paleStone)
+		-- Masonry keystone ring around the semicircular Stone Cave opening!
+		for i = 0, 6 do
+			local am = math.pi * ((i + 0.5) / 7)
+			ctx:decoBox("L_CaveKey_" .. i, -95 + math.cos(am) * 8.8, 18.0 + math.sin(am) * 8.8, 3.2, 2.0, math.deg(am) - 90, if i % 2 == 0 then medStone else paleStone, Enum.Material.Plastic, 0.05)
+		end
+		for idx, gp in { { -86, 11.2, 11.0 }, { -122, 26.5, 10.5 }, { -134, 35.5, 11.0 } } do
+			ctx:decoBox("L_CliffMossBrick_" .. idx, gp[1], gp[2], gp[3], 2.4, 0, legoGreen, Enum.Material.Plastic, 0.04)
+		end
+	end
+
+	-- ----------------------------------------------------------
+	-- 3) DEEP CENTRAL CANYON: YELLOW & RED CLOCKWORK TECHNIC GEAR BUNKER (X = -20 .. +20, Y = +2.0 .. +18.6)
+	--    Flanked by thin 24-stud dig-through trenches (-46..-20 and +20..+46)!
+	-- ----------------------------------------------------------
+	ctx:chunks("C_BunkBase", -20, 20, 2.0, 4.4, { redMain, redDark }, Enum.Material.Plastic, 13.33, 0.08)
+	ctx:chunks("C_BunkBody", -19, 19, 4.4, 13.6, { yellowMain, yellowGold }, Enum.Material.Plastic, 12.66, 0.08)
+	ctx:chunks("C_BunkRoof", -20, 20, 13.6, 16.0, { redMain, yellowMain, redMain }, Enum.Material.Plastic, 13.33, 0.08)
+	ctx:box("C_TurretL", -15, -7, 16.0, 18.6, yellowMain, Enum.Material.Plastic, 0.08)
+	ctx:box("C_TurretR", 7, 15, 16.0, 18.6, yellowMain, Enum.Material.Plastic, 0.08)
+
+	if not ctx.isPreview then
+		for _, px in { -16.5, -10.5, 10.5, 16.5 } do
+			ctx:decoBox("C_BunkPillar_" .. math.floor(px), px, 9.0, 2.1, 9.0, 0, redMain, Enum.Material.Plastic, 0.04)
+		end
+		addTechnicGear("C_GearTan", -4.6, 9.0, 6.4, tanBrick, darkTan, 0)
+		addTechnicGear("C_GearRed", 3.8, 9.0, 7.0, redMain, redDark, 22.5)
+		ctx:decoBox("C_TurretCapL", -11, 17.3, 5.2, 1.1, 0, redMain, Enum.Material.Plastic, 0.05)
+		ctx:decoBox("C_TurretCapR", 11, 17.3, 5.2, 1.1, 0, redMain, Enum.Material.Plastic, 0.05)
+	end
+
+	-- ----------------------------------------------------------
+	-- 4) RIGHT HIGH MOUNTAIN & RED LEGO CASTLE CITADEL (X = +46 .. +150, Y = +2.0 .. +71.5)
+	--    A) 26.6° Lower Yellow Lego Roof-Tile Slope (+46..+78, Y = +2 -> +18) onto Tan/Green Terrace (+78..+108, Y = +18)
+	--    B) Flat-Topped Reddish-Brown Lego Wooden-Barrel Tunnel Block (+82..+108, Y = +18..+33.0, open 15-stud barrel!)
+	--    C) 26.6° Upper Yellow Lego Roof-Tile Slope (+90..+112, Y = +33 -> +44) — 100% flush on Y = +33!
+	--    D) Twin-Tower Red & Grey Lego Citadel (+111..+150, roofs at Y = +57 and Y = +68!)
+	-- ----------------------------------------------------------
+	-- Lower Mountain Courses (Y = +2.0 .. +18.0)
+	ctx:rampR("R_LowerYelSlope", 46, 78, 2.0, 18.0, yellowMain, Enum.Material.Plastic, 0.08)
+	buildLegoBrickCourses("R_BarrelSub", 78, 108, 2.0, 15.4, 6.7, 15.0, { darkTan, medStone })
+	ctx:chunks("R_BarrelTerraceTop", 78, 108, 15.4, 18.0, { tanBrick, legoGreen }, Enum.Material.Plastic, 15.0, 0.06)
+	buildLegoBrickCourses("R_CliffLow", 108, 150, 2.0, 18.0, 5.33, 14.0, { darkStone, medStone })
+
+	-- Mid-to-Upper Mountain Cliff & Flat-Topped Hollow Wooden-Barrel Tunnel (Y = +18.0 .. +44.0)
+	buildFlatTopTunnelBlock("R_BrownBarrelBlock", 82, 108, 18.0, 30.6, 95, 15.0, barrelBrown)
+	ctx:chunks("R_BarrelRoofTan", 82, 108, 30.6, 33.0, { tanBrick, legoGreen }, Enum.Material.Plastic, 13.0, 0.06)
+	ctx:box("R_CaveBackPillar", 108, 112, 18.0, 33.0, darkTan, Enum.Material.Plastic, 0.04)
+	buildLegoBrickCourses("R_CliffHigh", 112, 150, 18.0, 41.2, 5.8, 12.66, { darkStone, medStone, paleStone })
+	ctx:chunks("R_SummitGrass", 112, 150, 41.2, 44.0, { legoGreen, darkGreen }, Enum.Material.Plastic, 12.66, 0.06)
+	ctx:rampR("R_UpperYelSlope", 90, 112, 33.0, 44.0, yellowMain, Enum.Material.Plastic, 0.08)
+
+	-- Upper Red Gatehouse Turret (+111..+127, walkable roof Y = +57.0)
+	buildLegoBrickCourses("R_GateBody", 112, 126, 44.0, 54.4, 5.2, 7.0, { redMain, paleStone })
+	ctx:box("R_GateDeck", 111, 127, 54.4, 57.0, paleStone, Enum.Material.Plastic, 0.06)
+	ctx:box("R_GateMerlonL", 111, 114.5, 57.0, 59.4, redMain, Enum.Material.Plastic, 0.06)
+	ctx:box("R_GateMerlonR", 123.5, 127, 57.0, 59.4, redMain, Enum.Material.Plastic, 0.06)
+
+	-- Towering Far-Right Red Main Keep (+128..+150, walkable sniper crown Y = +68.0!)
+	buildLegoBrickCourses("R_KeepBody", 129, 150, 44.0, 65.0, 5.25, 10.5, { redMain, paleStone, redDark })
+	ctx:chunks("R_KeepDeck", 128, 150, 65.0, 68.0, { redMain, paleStone }, Enum.Material.Plastic, 11.0, 0.06)
+	ctx:box("R_KeepMerlonL", 128, 132.5, 68.0, 71.5, redMain, Enum.Material.Plastic, 0.06)
+	ctx:box("R_KeepMerlonR", 145.5, 150, 68.0, 71.5, redMain, Enum.Material.Plastic, 0.06)
+
+	if not ctx.isPreview then
+		addCastleArrowSlit("R_KeepWinTop", 139.5, 60.0, 2.8, 5.2, paleStone)
+		addCastleArrowSlit("R_KeepWinBot", 139.5, 49.4, 3.0, 5.4, paleStone)
+		addCastleArrowSlit("R_GateWin", 119.0, 49.2, 3.2, 5.6, paleStone)
+		-- Curved iron barrel hoop bands & wooden stave seams strictly inside the Brown Barrel face!
+		for i = 0, 6 do
+			local am = math.pi * ((i + 0.5) / 7)
+			local rx = 95 + math.cos(am) * 9.0
+			local ry = 18.0 + math.sin(am) * 9.0
+			ctx:decoBox("R_BarrelHoop_" .. i, rx, ry, 3.5, 1.3, math.deg(am) - 90, barrelHoop, Enum.Material.Metal, 0.06)
+		end
+		ctx:decoBox("R_BarrelBandL", 85.2, 24.2, 5.6, 1.2, 0, barrelDark, Enum.Material.Wood, 0.05)
+		ctx:decoBox("R_BarrelBandR", 104.8, 24.2, 5.6, 1.2, 0, barrelDark, Enum.Material.Wood, 0.05)
+		for idx, gp in { { 86, 11.2, 11.0, tanBrick }, { 122, 26.5, 10.5, tanBrick }, { 134, 35.5, 11.0, legoGreen } } do
+			ctx:decoBox("R_CliffTrimBrick_" .. idx, gp[1], gp[2], gp[3], 2.4, 0, gp[4], Enum.Material.Plastic, 0.04)
+		end
+	end
+end
+
+-- ==========================================================
+-- M6. GLASS ANT-FARM TERRARIUM & CENTRAL AQUARIUM MOAT (Concept A · Realistic PBR · 300 studs)
+-- Enclosed Oak-and-Brass Terrarium Frame (X = -150..+150) + High Twin Stratified Sand-Art Anthills
+-- (Left Volcano Crater Y=63.5 + 2-Tier Brood/Queen Chambers; Right Twin-Chimney Peaks Y=65.0 +
+-- Hollowed Cork-Bark Tunnel + Acorn Granary Vault) separated by a 70-stud wide open water moat
+-- (X = -35..+35, ZERO bridges — impossible to walk/jump across, requires traversal gadgets!).
+-- ==========================================================
+local function buildAntFarmTerrarium(ctx: MatchCtx)
+	local oakFrame = Color3.fromRGB(118, 78, 46)
+	local oakDark = Color3.fromRGB(84, 54, 32)
+	local brassTrim = Color3.fromRGB(198, 162, 78)
+	local brassRivet = Color3.fromRGB(224, 190, 104)
+
+	-- 5-Layer Stratified Ant-Farm Sand Palette (matching Concept A's warm sand-art cross-section!)
+	local darkHumus = Color3.fromRGB(88, 58, 38)
+	local deepEarth = Color3.fromRGB(106, 72, 48)
+	local warmUmber = Color3.fromRGB(144, 98, 66)
+	local terracottaRed = Color3.fromRGB(182, 86, 58)
+	local terracottaDeep = Color3.fromRGB(158, 72, 48)
+	local ochreGold = Color3.fromRGB(198, 138, 84)
+	local ochreTan = Color3.fromRGB(210, 160, 108)
+	local paleDuneSand = Color3.fromRGB(226, 194, 148)
+	local creamSand = Color3.fromRGB(238, 210, 168)
+	local aquariumSand = Color3.fromRGB(216, 202, 170)
+	local caveShadow = Color3.fromRGB(54, 36, 24)
+
+	-- River-pebble retaining wall & cork-bark tunnel colors
+	local pebbleSlate = Color3.fromRGB(122, 124, 120)
+	local pebbleLight = Color3.fromRGB(158, 154, 144)
+	local pebbleWarm = Color3.fromRGB(144, 128, 110)
+	local pebbleDark = Color3.fromRGB(92, 94, 92)
+	local corkBark = Color3.fromRGB(112, 80, 54)
+	local corkDark = Color3.fromRGB(74, 50, 34)
+	local corkLight = Color3.fromRGB(146, 110, 78)
+
+	-- Helper: carve a flat-topped semicircular walk-in tunnel block (zero spandrel gaps under upper slopes!)
+	local function buildFlatTopTunnel(name: string, x0: number, x1: number, y0: number, y1: number, holeCx: number, holeDia: number, color: Color3, mat: Enum.Material)
+		local rIn = holeDia * 0.5
+		if ctx.isPreview then
+			ctx:box(name .. "_L", x0, holeCx - rIn, y0, y1, color, mat)
+			ctx:box(name .. "_R", holeCx + rIn, x1, y0, y1, color, mat)
+			ctx:box(name .. "_Top", holeCx - rIn, holeCx + rIn, y0 + rIn, y1, color, mat)
+			return
+		end
+
+		local block = Instance.new("Part")
+		block.Size = Vector3.new(x1 - x0, y1 - y0, D)
+		block.CFrame = CFrame.new((x0 + x1) * 0.5, (y0 + y1) * 0.5, Z)
+		stampSolid(block, name, color, mat, false)
+
+		local cutCyl = Instance.new("Part")
+		cutCyl.Shape = Enum.PartType.Cylinder
+		cutCyl.Size = Vector3.new(D + 4, holeDia, holeDia)
+		cutCyl.CFrame = CFrame.new(holeCx, y0, Z) * CFrame.Angles(0, math.rad(90), 0)
+		cutCyl.Color = color
+		cutCyl.Material = mat
+		cutCyl.Anchored = true
+
+		local ok, res = pcall(function()
+			return GeometryService:SubtractAsync(block, { cutCyl }, {
+				CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition,
+				RenderFidelity = Enum.RenderFidelity.Automatic,
+				SplitApart = true,
+			})
+		end)
+		cutCyl:Destroy()
+		if ok and res and #res > 0 then
+			block:Destroy()
+			for idx, piece in res do
+				stampSolid(piece, name .. "_" .. idx, color, mat, false)
+				piece.UsePartColor = true
+				piece.Parent = ctx.parent
+			end
+		else
+			block:Destroy()
+			ctx:box(name .. "_L", x0, holeCx - rIn, y0, y1, color, mat)
+			ctx:box(name .. "_R", holeCx + rIn, x1, y0, y1, color, mat)
+			ctx:box(name .. "_Top", holeCx - rIn, holeCx + rIn, y0 + rIn, y1, color, mat)
+		end
+	end
+
+	-- Helper: carve a real hollow capsule-oval subterranean ant chamber across a horizontal soil stratum!
+	local function buildCarvedStratum(name: string, x0: number, x1: number, y0: number, y1: number, holeCx: number, holeCy: number, spanW: number, holeH: number, color: Color3, mat: Enum.Material)
+		local r = holeH * 0.5
+		local halfMid = math.max(0.5, (spanW - holeH) * 0.5)
+		if ctx.isPreview then
+			if y1 <= holeCy - r + 0.2 or y0 >= holeCy + r - 0.2 then
+				ctx:box(name, x0, x1, y0, y1, color, mat)
+			else
+				ctx:box(name .. "_L", x0, holeCx - halfMid - r * 0.85, y0, y1, color, mat)
+				ctx:box(name .. "_R", holeCx + halfMid + r * 0.85, x1, y0, y1, color, mat)
+			end
+			return
+		end
+
+		local block = Instance.new("Part")
+		block.Size = Vector3.new(x1 - x0, y1 - y0, D)
+		block.CFrame = CFrame.new((x0 + x1) * 0.5, (y0 + y1) * 0.5, Z)
+		stampSolid(block, name, color, mat, false)
+
+		local cutL = Instance.new("Part")
+		cutL.Shape = Enum.PartType.Cylinder
+		cutL.Size = Vector3.new(D + 4, holeH, holeH)
+		cutL.CFrame = CFrame.new(holeCx - halfMid, holeCy, Z) * CFrame.Angles(0, math.rad(90), 0)
+		cutL.Anchored = true
+
+		local cutR = Instance.new("Part")
+		cutR.Shape = Enum.PartType.Cylinder
+		cutR.Size = Vector3.new(D + 4, holeH, holeH)
+		cutR.CFrame = CFrame.new(holeCx + halfMid, holeCy, Z) * CFrame.Angles(0, math.rad(90), 0)
+		cutR.Anchored = true
+
+		local cutM = Instance.new("Part")
+		cutM.Size = Vector3.new(halfMid * 2, holeH, D + 4)
+		cutM.CFrame = CFrame.new(holeCx, holeCy, Z)
+		cutM.Anchored = true
+
+		local ok, res = pcall(function()
+			return GeometryService:SubtractAsync(block, { cutL, cutR, cutM }, {
+				CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition,
+				RenderFidelity = Enum.RenderFidelity.Automatic,
+				SplitApart = true,
+			})
+		end)
+		cutL:Destroy()
+		cutR:Destroy()
+		cutM:Destroy()
+		if ok and res and #res > 0 then
+			block:Destroy()
+			for idx, piece in res do
+				stampSolid(piece, name .. "_" .. idx, color, mat, false)
+				piece.UsePartColor = true
+				piece.Parent = ctx.parent
+			end
+		else
+			block:Destroy()
+			ctx:box(name .. "_L", x0, holeCx - halfMid - r, y0, y1, color, mat)
+			ctx:box(name .. "_R", holeCx + halfMid + r, x1, y0, y1, color, mat)
+		end
+	end
+
+	-- Helper: recessed back-wall liner at Z = -4.55 inside underground chambers (gives shadowed cave depth, auto-cleared by blasts!)
+	local function addCaveBackLiner(name: string, cx: number, cy: number, w: number, h: number, col: Color3)
+		if ctx.isPreview then
+			return
+		end
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(w, h, 0.45)
+		p.CFrame = CFrame.new(cx, cy, Z - D * 0.5 + 0.35)
+		stampDeco(p, name, col, Enum.Material.Sandstone, 0)
+		p.Parent = ctx.parent
+	end
+
+	-- Helper: permanent non-destructible brass corner plate on the outer oak terrarium frame
+	local function addFrameTrim(name: string, cx: number, cy: number, w: number, h: number, col: Color3, mat: Enum.Material, zOff: number, isCyl: boolean?)
+		local p = Instance.new("Part")
+		if isCyl then
+			p.Shape = Enum.PartType.Cylinder
+			p.Size = Vector3.new(0.42, w, w)
+			p.CFrame = CFrame.new(cx, cy, Z + D * 0.5 + zOff) * CFrame.Angles(0, math.rad(90), 0)
+		else
+			p.Size = Vector3.new(w, h, 0.36)
+			p.CFrame = CFrame.new(cx, cy, Z + D * 0.5 + zOff)
+		end
+		p.Name = name
+		p.Color = col
+		p.Material = mat
+		p.Reflectance = if mat == Enum.Material.Metal then 0.24 else 0
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Parent = ctx.parent
+	end
+
+	-- ----------------------------------------------------------
+	-- 0) ENCLOSED OAK & BRASS ANT-FARM TERRARIUM SIDE POSTS (X = -158..-150 & +150..+158, Y = -22..+74)
+	--    Uncarvable=true so outer glass-tank walls never break and players cannot fall off the sides!
+	-- ----------------------------------------------------------
+	local leftFrame = ctx:box("L_OakFrameGuard", -158, -150, -22.0, 74.0, oakFrame, Enum.Material.Wood, 0.04)
+	local rightFrame = ctx:box("R_OakFrameGuard", 150, 158, -22.0, 74.0, oakFrame, Enum.Material.Wood, 0.04)
+	if not ctx.isPreview then
+		leftFrame:SetAttribute("Uncarvable", true)
+		rightFrame:SetAttribute("Uncarvable", true)
+		-- Inner dark-oak glass rabbet groove & L-shaped brushed brass corner brackets with dual brass rivets!
+		addFrameTrim("L_OakGroove", -150.7, 26.0, 1.2, 95.6, oakDark, Enum.Material.Wood, 0.04)
+		addFrameTrim("R_OakGroove", 150.7, 26.0, 1.2, 95.6, oakDark, Enum.Material.Wood, 0.04)
+		for _, spec in {
+			{ s = -1, x = -154.0, top = true },
+			{ s = -1, x = -154.0, top = false },
+			{ s = 1, x = 154.0, top = true },
+			{ s = 1, x = 154.0, top = false },
+		} do
+			local cy = if spec.top then 69.5 else -17.5
+			local tag = (if spec.s < 0 then "L_" else "R_") .. (if spec.top then "Top" else "Bot")
+			addFrameTrim(tag .. "BrassV", spec.x, cy, 7.8, 9.0, brassTrim, Enum.Material.Metal, 0.08)
+			addFrameTrim(tag .. "Rivet1", spec.x, cy + 2.2, 1.45, 1.45, brassRivet, Enum.Material.Metal, 0.14, true)
+			addFrameTrim(tag .. "Rivet2", spec.x, cy - 2.2, 1.45, 1.45, brassRivet, Enum.Material.Metal, 0.14, true)
+		end
+	end
+
+	-- ----------------------------------------------------------
+	-- 1) DEEP DARK HUMUS FOUNDATION & CENTRAL AQUARIUM SAND BED (Y = -22.0 .. -12.0 / -15.5)
+	-- ----------------------------------------------------------
+	ctx:chunks("L_HumusBase", -150, -37, -22.0, -12.0, { darkHumus, deepEarth }, Enum.Material.Sandstone, 18.83)
+	ctx:box("L_PebbleFoot", -37, -29, -22.0, -15.5, darkHumus, Enum.Material.Sandstone)
+
+	-- Central Water Basin Floor (X = -29 .. +29, below waterZones bottomY = -15.5!)
+	ctx:chunks("C_BasinHumus", -29, 29, -22.0, -18.2, { darkHumus, deepEarth }, Enum.Material.Sandstone, 14.5)
+	ctx:chunks("C_BasinAquaSand", -29, 29, -18.2, -15.5, { aquariumSand, paleDuneSand }, Enum.Material.Sand, 14.5)
+
+	ctx:box("R_PebbleFoot", 29, 37, -22.0, -15.5, darkHumus, Enum.Material.Sandstone)
+	ctx:chunks("R_HumusBase", 37, 150, -22.0, -12.0, { deepEarth, darkHumus }, Enum.Material.Sandstone, 18.83)
+
+	-- ----------------------------------------------------------
+	-- 2) CENTRAL RIVER-PEBBLE RETAINING WALLS (X = -37..-29 & +29..+37, Y = -15.5 .. +10.0)
+	--    Frames the 58-stud wide uncrossable sky-blue water tank (X = -29..+29, topY = 6.8)!
+	-- ----------------------------------------------------------
+	ctx:box("L_PebbleWallLow", -37, -29, -15.5, -2.5, pebbleDark, Enum.Material.Slate)
+	ctx:box("L_PebbleWallHigh", -37, -29, -2.5, 10.0, pebbleSlate, Enum.Material.Slate)
+	ctx:box("R_PebbleWallLow", 29, 37, -15.5, -2.5, pebbleDark, Enum.Material.Slate)
+	ctx:box("R_PebbleWallHigh", 29, 37, -2.5, 10.0, pebbleSlate, Enum.Material.Slate)
+
+	if not ctx.isPreview then
+		local pebCols = { pebbleLight, pebbleWarm, pebbleSlate, pebbleDark }
+		for sideIdx, baseX in { -34.8, 31.2 } do
+			local pTag = if sideIdx == 1 then "L_Peb_" else "R_Peb_"
+			local row = 1
+			local py = -13.6
+			while py <= 9.2 do
+				local cA = pebCols[((row - 1) % #pebCols) + 1]
+				local cB = pebCols[((row + 1) % #pebCols) + 1]
+				local stag = if row % 2 == 0 then 0.45 else -0.35
+				ctx:decoDisc(pTag .. row .. "A", baseX + stag * 0.4, py, 3.45, cA, Enum.Material.Slate, 0.06)
+				ctx:decoDisc(pTag .. row .. "B", baseX + 3.6 - stag * 0.4, py + 0.55, 3.35, cB, Enum.Material.Slate, 0.08)
+				py += 3.25
+				row += 1
+			end
+		end
+		-- Small submerged river pebbles resting along the pale aquarium sand floor!
+		for idx, sp in { { -25.5, 2.8 }, { -21.2, 2.2 }, { -14.0, 1.9 }, { 13.5, 2.0 }, { 20.8, 2.3 }, { 25.4, 2.9 } } do
+			ctx:decoDisc("C_FloorPeb_" .. idx, sp[1], -14.8, sp[2], pebbleWarm, Enum.Material.Slate, 0.05)
+		end
+	end
+
+	-- ----------------------------------------------------------
+	-- 3) SUBTERRANEAN STRATIFIED SAND LAYERS (Y = -12.0 .. +10.0)
+	--    With REAL CSG-carved Underground Queen Ant Chamber (Left) & Acorn Granary Vault (Right)!
+	-- ----------------------------------------------------------
+	-- LEFT UNDERGROUND (-150..-37): Queen Ant Chamber carved at cx = -95, cy = -1.5 (spanW = 23, holeH = 12)
+	ctx:chunks("L_UmberOut", -150, -114, -12.0, -4.5, { warmUmber, deepEarth }, Enum.Material.Sandstone, 18.0)
+	buildCarvedStratum("L_QueenUmber", -114, -76, -12.0, -4.5, -95, -1.5, 23.0, 12.0, warmUmber, Enum.Material.Sandstone)
+	ctx:chunks("L_UmberIn", -76, -37, -12.0, -4.5, { warmUmber, deepEarth }, Enum.Material.Sandstone, 19.5)
+
+	ctx:chunks("L_TerraOut", -150, -114, -4.5, 3.5, { terracottaRed, terracottaDeep }, Enum.Material.Sandstone, 18.0)
+	buildCarvedStratum("L_QueenTerra", -114, -76, -4.5, 3.5, -95, -1.5, 23.0, 12.0, terracottaRed, Enum.Material.Sandstone)
+	ctx:chunks("L_TerraIn", -76, -37, -4.5, 3.5, { terracottaDeep, terracottaRed }, Enum.Material.Sandstone, 19.5)
+
+	ctx:chunks("L_TanOut", -150, -114, 3.5, 10.0, { ochreTan, ochreGold }, Enum.Material.Sand, 18.0)
+	buildCarvedStratum("L_QueenTan", -114, -76, 3.5, 10.0, -95, -1.5, 23.0, 12.0, ochreTan, Enum.Material.Sand)
+	ctx:chunks("L_TanIn", -76, -37, 3.5, 10.0, { ochreGold, ochreTan }, Enum.Material.Sand, 19.5)
+
+	addCaveBackLiner("L_QueenBackWall", -95, -1.5, 24.0, 12.6, caveShadow)
+	if not ctx.isPreview then
+		-- Glossy ivory Queen Ant Egg & Larva Clusters nestled on the Queen Chamber floor!
+		for idx, eg in {
+			{ -101.0, -6.0, 2.5 },
+			{ -98.2, -5.8, 2.9 },
+			{ -95.0, -6.1, 2.6 },
+			{ -92.0, -5.7, 3.0 },
+			{ -89.2, -6.2, 2.4 },
+			{ -96.6, -4.0, 2.3 },
+			{ -93.4, -3.9, 2.4 },
+		} do
+			ctx:decoDisc("L_QueenEgg_" .. idx, eg[1], eg[2], eg[3], Color3.fromRGB(246, 238, 214), Enum.Material.SmoothPlastic, 0.06)
+		end
+	end
+
+	-- RIGHT UNDERGROUND (+37..+150): Acorn & Seed Granary Vault carved at cx = +102, cy = -1.5 (spanW = 24, holeH = 12)
+	ctx:chunks("R_UmberIn", 37, 82, -12.0, -4.5, { deepEarth, warmUmber }, Enum.Material.Sandstone, 15.0)
+	buildCarvedStratum("R_GranaryUmber", 82, 122, -12.0, -4.5, 102, -1.5, 24.0, 12.0, warmUmber, Enum.Material.Sandstone)
+	ctx:chunks("R_UmberOut", 122, 150, -12.0, -4.5, { warmUmber, deepEarth }, Enum.Material.Sandstone, 14.0)
+
+	ctx:chunks("R_TerraIn", 37, 82, -4.5, 3.5, { terracottaRed, terracottaDeep }, Enum.Material.Sandstone, 15.0)
+	buildCarvedStratum("R_GranaryTerra", 82, 122, -4.5, 3.5, 102, -1.5, 24.0, 12.0, terracottaRed, Enum.Material.Sandstone)
+	ctx:chunks("R_TerraOut", 122, 150, -4.5, 3.5, { terracottaDeep, terracottaRed }, Enum.Material.Sandstone, 14.0)
+
+	ctx:chunks("R_TanIn", 37, 82, 3.5, 10.0, { ochreGold, ochreTan }, Enum.Material.Sand, 15.0)
+	buildCarvedStratum("R_GranaryTan", 82, 122, 3.5, 10.0, 102, -1.5, 24.0, 12.0, ochreTan, Enum.Material.Sand)
+	ctx:chunks("R_TanOut", 122, 150, 3.5, 10.0, { ochreTan, ochreGold }, Enum.Material.Sand, 14.0)
+
+	addCaveBackLiner("R_GranaryBackWall", 102, -1.5, 25.0, 12.6, caveShadow)
+	if not ctx.isPreview then
+		-- Plump Cross-Section Acorns (chestnut nut + dark oak cupule cap + stem) & Golden Seeds inside the Granary!
+		for idx, ac in {
+			{ x = 96.2, y = -5.4, s = 1.0, rot = -18 },
+			{ x = 101.6, y = -5.1, s = 1.12, rot = 12 },
+			{ x = 107.0, y = -5.3, s = 0.98, rot = 24 },
+		} do
+			ctx:decoDisc("R_AcornNut_" .. idx, ac.x, ac.y, 3.4 * ac.s, Color3.fromRGB(168, 104, 54), Enum.Material.Wood, 0.06)
+			ctx:decoBox("R_AcornCap_" .. idx, ac.x, ac.y + 1.35 * ac.s, 3.8 * ac.s, 1.35 * ac.s, ac.rot, Color3.fromRGB(88, 56, 36), Enum.Material.Slate, 0.09)
+			ctx:decoBox("R_AcornStem_" .. idx, ac.x, ac.y + 2.25 * ac.s, 0.55, 0.95, ac.rot, corkDark, Enum.Material.Wood, 0.10)
+		end
+		for idx, sd in { { 92.8, -6.3, 2.2 }, { 99.0, -6.4, 2.0 }, { 104.4, -6.3, 2.1 } } do
+			ctx:decoDisc("R_Seed_" .. idx, sd[1], sd[2], sd[3], Color3.fromRGB(228, 198, 134), Enum.Material.SmoothPlastic, 0.07)
+		end
+	end
+
+	-- ----------------------------------------------------------
+	-- 4) LEFT HIGH VOLCANO ANTHILL MOUND (X = -150 .. -39, Y = +10.0 .. +63.5)
+	--    A) 14.4° Lower Sand Slope (-72..-39, Y = 10.0 -> 18.5)
+	--    B) Walk-in Upper Ant Brood Gallery (-114..-82, Y = 18.5..33.5, 15-stud semicircular chamber!)
+	--    C) 26.6° Upper Sand Slope (-110..-82, Y = 33.5 -> 47.5)
+	--    D) 32.0° Volcano Cone Slope (-126..-110, Y = 47.5 -> 57.5) & Sunken Volcano Crater Summit (Y = 63.5!)
+	-- ----------------------------------------------------------
+	ctx:chunks("L_MidOchre", -150, -72, 10.0, 14.5, { ochreGold, terracottaRed }, Enum.Material.Sandstone, 19.5)
+	ctx:chunks("L_MidDune", -150, -72, 14.5, 18.5, { paleDuneSand, ochreTan }, Enum.Material.Sand, 19.5)
+	ctx:rampL("L_LowerSandSlope", -72, -39, 10.0, 18.5, paleDuneSand, Enum.Material.Sand)
+
+	-- Mid Tier (Y = 18.5 .. 33.5): Solid Outer Core + Walk-In Upper Brood Cave
+	ctx:chunks("L_BroodBackLow", -150, -114, 18.5, 26.0, { ochreGold, ochreTan }, Enum.Material.Sandstone, 18.0)
+	ctx:chunks("L_BroodBackHigh", -150, -114, 26.0, 33.5, { paleDuneSand, creamSand }, Enum.Material.Sand, 18.0)
+	buildFlatTopTunnel("L_BroodCaveBlock", -114, -82, 18.5, 31.0, -98, 15.0, ochreTan, Enum.Material.Sandstone)
+	ctx:chunks("L_BroodCaveRoof", -114, -82, 31.0, 33.5, { paleDuneSand, creamSand }, Enum.Material.Sand, 16.0)
+	addCaveBackLiner("L_BroodBackLiner", -98, 22.3, 15.2, 7.6, caveShadow)
+
+	-- Upper Shoulder & 26.6° Slope (Y = 33.5 .. 47.5)
+	ctx:chunks("L_ShoulderOchre", -150, -110, 33.5, 40.5, { ochreTan, paleDuneSand }, Enum.Material.Sand, 20.0)
+	ctx:chunks("L_ShoulderSand", -150, -110, 40.5, 47.5, { paleDuneSand, creamSand }, Enum.Material.Sand, 20.0)
+	ctx:rampL("L_UpperSandSlope", -110, -82, 33.5, 47.5, creamSand, Enum.Material.Sand)
+
+	-- Volcano Anthill Crater Crown (Y = 47.5 .. 63.5)
+	ctx:box("L_VolcOuterBase", -150, -143, 47.5, 54.5, paleDuneSand, Enum.Material.Sand)
+	ctx:rampR("L_VolcOuterFlank", -150, -143, 54.5, 63.5, creamSand, Enum.Material.Sand)
+	ctx:box("L_VolcLipOuter", -143, -138, 47.5, 63.5, creamSand, Enum.Material.Sand)
+	ctx:box("L_VolcCraterBowl", -138, -130, 47.5, 58.5, paleDuneSand, Enum.Material.Sand)
+	ctx:box("L_VolcLipInner", -130, -126, 47.5, 61.5, creamSand, Enum.Material.Sand)
+	ctx:rampL("L_VolcInnerSlope", -126, -110, 47.5, 57.5, creamSand, Enum.Material.Sand)
+
+	if not ctx.isPreview then
+		for idx, eg in { { -102.5, 19.6, 2.2 }, { -100.2, 19.5, 2.4 }, { -93.8, 19.5, 2.1 } } do
+			ctx:decoDisc("L_BroodLarva_" .. idx, eg[1], eg[2], eg[3], Color3.fromRGB(246, 238, 214), Enum.Material.SmoothPlastic, 0.06)
+		end
+	end
+
+	-- ----------------------------------------------------------
+	-- 5) RIGHT HIGH TWIN-CHIMNEY ANTHILL & CORK-BARK TUNNEL (X = +39 .. +150, Y = +10.0 .. +65.0)
+	--    A) 14.4° Lower Sand Slope (+39..+72, Y = 10.0 -> 18.5)
+	--    B) Walk-in Hollowed Cork-Bark Log Tunnel (+82..+112, Y = 18.5..33.5, 15-stud bark archway!)
+	--    C) 26.6° Upper Sand Slope (+82..+110, Y = 33.5 -> 47.5)
+	--    D) Twin Ant-Chimney Spires (+120..+131 at Y = 59.5 & +136..+148 at Y = 65.0!)
+	-- ----------------------------------------------------------
+	ctx:rampR("R_LowerSandSlope", 39, 72, 10.0, 18.5, paleDuneSand, Enum.Material.Sand)
+	ctx:chunks("R_MidOchre", 72, 150, 10.0, 14.5, { terracottaRed, ochreGold }, Enum.Material.Sandstone, 19.5)
+	ctx:chunks("R_MidDune", 72, 150, 14.5, 18.5, { ochreTan, paleDuneSand }, Enum.Material.Sand, 19.5)
+
+	-- Mid Tier (Y = 18.5 .. 33.5): Walk-In Hollowed Cork-Bark Tunnel + Stratified Right Core
+	buildFlatTopTunnel("R_CorkBarkTunnel", 82, 112, 18.5, 31.2, 97, 15.0, corkBark, Enum.Material.Slate)
+	ctx:chunks("R_CorkBarkCap", 82, 112, 31.2, 33.5, { corkLight, paleDuneSand }, Enum.Material.Sand, 15.0)
+	addCaveBackLiner("R_CorkBackLiner", 97, 22.3, 15.2, 7.6, corkDark)
+	ctx:chunks("R_CoreBackLow", 112, 150, 18.5, 26.0, { ochreTan, ochreGold }, Enum.Material.Sandstone, 19.0)
+	ctx:chunks("R_CoreBackHigh", 112, 150, 26.0, 33.5, { paleDuneSand, creamSand }, Enum.Material.Sand, 19.0)
+
+	-- Upper Shoulder & 26.6° Slope (Y = 33.5 .. 47.5)
+	ctx:rampR("R_UpperSandSlope", 82, 110, 33.5, 47.5, creamSand, Enum.Material.Sand)
+	ctx:chunks("R_ShoulderOchre", 110, 150, 33.5, 40.5, { ochreTan, paleDuneSand }, Enum.Material.Sand, 20.0)
+	ctx:chunks("R_ShoulderSand", 110, 150, 40.5, 47.5, { paleDuneSand, creamSand }, Enum.Material.Sand, 20.0)
+
+	-- Twin Ant-Chimney Spires (Y = 47.5 .. 65.0)
+	ctx:rampR("R_ChimneyApproach", 110, 120, 47.5, 53.5, creamSand, Enum.Material.Sand)
+	-- Inner Chimney Spire #1 (+120..+131, Y = 59.5)
+	ctx:box("R_Chim1LipL", 120, 123.5, 47.5, 59.5, creamSand, Enum.Material.Sand)
+	ctx:box("R_Chim1Bowl", 123.5, 127.5, 47.5, 56.5, paleDuneSand, Enum.Material.Sand)
+	ctx:box("R_Chim1LipR", 127.5, 131, 47.5, 59.5, creamSand, Enum.Material.Sand)
+	-- Sniper Saddle (+131..+136, Y = 53.5)
+	ctx:box("R_ChimSaddle", 131, 136, 47.5, 53.5, paleDuneSand, Enum.Material.Sand)
+	-- Outer Tall Chimney Spire #2 (+136..+150, Y = 65.0!)
+	ctx:box("R_Chim2LipL", 136, 139.5, 47.5, 65.0, creamSand, Enum.Material.Sand)
+	ctx:box("R_Chim2Bowl", 139.5, 144.5, 47.5, 61.0, paleDuneSand, Enum.Material.Sand)
+	ctx:box("R_Chim2LipR", 144.5, 148, 47.5, 65.0, creamSand, Enum.Material.Sand)
+	ctx:box("R_Chim2Margin", 148, 150, 47.5, 58.5, paleDuneSand, Enum.Material.Sand)
+
+	if not ctx.isPreview then
+		-- Gnarled Cork-Bark Arch Rim & Bark Fissures strictly inside R_CorkBarkTunnel (+82..+112, Y = 18.5..31.2)!
+		for i = 0, 6 do
+			local am = math.pi * ((i + 0.5) / 7)
+			local rx = 97 + math.cos(am) * 8.9
+			local ry = 18.5 + math.sin(am) * 8.9
+			ctx:decoBox("R_CorkSeg_" .. i, rx, ry, 3.6, 1.9, math.deg(am) - 90, if i % 2 == 0 then corkDark else corkLight, Enum.Material.Slate, 0.06)
+		end
+		ctx:decoBox("R_CorkCrackL", 85.4, 24.5, 4.6, 1.2, 8, corkDark, Enum.Material.Slate, 0.05)
+		ctx:decoBox("R_CorkCrackR", 108.6, 24.2, 4.6, 1.2, -10, corkDark, Enum.Material.Slate, 0.05)
+	end
+
+	-- ----------------------------------------------------------
+	-- 6) GIANT 3D WALKABLE & CSG-DESTRUCTIBLE ANTS (4 Colony Giants: Red Fire-Ants Left vs Dark Carpenter-Ants Right!)
+	--    100% non-overlapping D=10 solid CSG segments (StingTip -> Gaster -> Petiole -> Thorax -> Neck -> Head -> Jaws/Cargo)
+	--    so players walk/climb smoothly onto their backs as sniper perches & blast cover, and explosions carve real craters!
+	-- ----------------------------------------------------------
+	local function buildGiantAnt(
+		prefix: string,
+		originX: number,
+		originY: number,
+		slopeDeg: number,
+		facing: number, -- +1 = facing right, -1 = facing left
+		chitinMain: Color3,
+		chitinDark: Color3,
+		stripeCol: Color3,
+		cargoKind: string -- "none" | "sugar" | "acorn"
+	)
+		local rad = math.rad(slopeDeg)
+		local ux, uy = math.cos(rad), math.sin(rad)
+		local nx, ny = -math.sin(rad), math.cos(rad)
+
+		local function toWorld(s: number, h: number): (number, number)
+			local sf = s * facing
+			return originX + ux * sf + nx * h, originY + uy * sf + ny * h
+		end
+
+		local function rotAng(extraDeg: number): number
+			return slopeDeg + extraDeg * facing
+		end
+
+		-- Non-overlapping solid D=10 CSG body segments (all >= +0.05 studs above slope plane for clean 0ms SubtractAsync!)
+		-- 1) Tapered rear Gaster tip (2.1-stud climb step from slope onto the plump abdomen)
+		do
+			local x, y = toWorld(-10.25, 1.25)
+			ctx:rotBox(prefix .. "_StingTip", x, y, 1.7, 2.0, rotAng(12), chitinDark, Enum.Material.SmoothPlastic, 0.14)
+		end
+		-- 2) Plump rounded Gaster (abdomen)
+		do
+			local x, y = toWorld(-6.10, 3.15)
+			ctx:disc(prefix .. "_Gaster", x, y, 6.2, chitinMain, Enum.Material.SmoothPlastic, 0.16)
+		end
+		-- 3) Narrow Petiole waist node & hind-leg ground support
+		do
+			local x, y = toWorld(-2.20, 2.20)
+			ctx:rotBox(prefix .. "_Petiole", x, y, 1.4, 4.3, rotAng(0), chitinDark, Enum.Material.SmoothPlastic, 0.12)
+		end
+		-- 4) Arched Thorax (mesosoma)
+		do
+			local x, y = toWorld(0.70, 2.75)
+			ctx:disc(prefix .. "_Thorax", x, y, 4.3, chitinMain, Enum.Material.SmoothPlastic, 0.15)
+		end
+		-- 5) Prothorax neck & fore-leg ground support
+		do
+			local x, y = toWorld(3.35, 2.00)
+			ctx:rotBox(prefix .. "_Neck", x, y, 0.85, 3.9, rotAng(0), chitinDark, Enum.Material.SmoothPlastic, 0.12)
+		end
+		-- 6) Armored Head
+		do
+			local x, y = toWorld(5.90, 3.15)
+			ctx:disc(prefix .. "_Head", x, y, 4.2, chitinMain, Enum.Material.SmoothPlastic, 0.16)
+		end
+		-- 7) Front Battle Mandibles OR Walkable Foraged Cargo Block!
+		if cargoKind == "sugar" then
+			local x, y = toWorld(10.05, 2.85)
+			ctx:rotBox(prefix .. "_SugarCube", x, y, 3.8, 3.8, rotAng(8), Color3.fromRGB(248, 242, 226), Enum.Material.SmoothPlastic, 0.18)
+		elseif cargoKind == "acorn" then
+			local x, y = toWorld(10.10, 2.95)
+			ctx:disc(prefix .. "_AcornCargo", x, y, 4.1, Color3.fromRGB(168, 104, 54), Enum.Material.Wood, 0.08)
+		else
+			local x, y = toWorld(9.10, 2.55)
+			ctx:rotBox(prefix .. "_Mandibles", x, y, 2.0, 1.55, rotAng(10), chitinDark, Enum.Material.SmoothPlastic, 0.18)
+		end
+
+		if not ctx.isPreview then
+			local eyeBlack = Color3.fromRGB(20, 18, 22)
+			local eyeGlint = Color3.fromRGB(250, 246, 236)
+			local sheenCol = stripeCol:Lerp(Color3.new(1, 1, 1), 0.25)
+
+			-- Gaster tergite chitin bands & glossy dorsal sheen
+			for idx, sb in { { -7.6, 3.25, 0.72, 4.9, 10 }, { -6.1, 3.30, 0.78, 5.5, 4 }, { -4.6, 3.20, 0.72, 4.8, -4 } } do
+				local bx, by = toWorld(sb[1], sb[2])
+				ctx:decoBox(prefix .. "_Band_" .. idx, bx, by, sb[3], sb[4], rotAng(sb[5]), stripeCol, Enum.Material.SmoothPlastic, 0.06)
+			end
+			do
+				local gx, gy = toWorld(-6.2, 5.05)
+				ctx:decoBox(prefix .. "_GasterSheen", gx, gy, 2.5, 0.65, rotAng(-4), sheenCol, Enum.Material.SmoothPlastic, 0.08)
+				local tx, ty = toWorld(0.7, 4.15)
+				ctx:decoBox(prefix .. "_ThoraxSheen", tx, ty, 1.9, 0.52, rotAng(0), sheenCol, Enum.Material.SmoothPlastic, 0.08)
+			end
+
+			-- Compound faceted eye + white glint + serrated mandible pincer detail
+			do
+				local ex, ey = toWorld(6.55, 3.65)
+				ctx:decoDisc(prefix .. "_Eye", ex, ey, 1.45, eyeBlack, Enum.Material.SmoothPlastic, 0.07)
+				local hlx, hly = toWorld(6.78, 3.92)
+				ctx:decoDisc(prefix .. "_EyeGlint", hlx, hly, 0.42, eyeGlint, Enum.Material.SmoothPlastic, 0.10)
+				local mx, my = toWorld(8.35, 2.45)
+				ctx:decoBox(prefix .. "_JawPincer", mx, my, 1.85, 0.68, rotAng(16), eyeBlack, Enum.Material.SmoothPlastic, 0.09)
+			end
+
+			-- Compact elbowed antenna tucked close to head crown (<= 2.0 studs from Head so crater blasts clear cleanly!)
+			do
+				local a1x, a1y = toWorld(6.95, 5.10)
+				ctx:decoBox(prefix .. "_AntScape", a1x, a1y, 1.65, 0.36, rotAng(54), chitinDark, Enum.Material.SmoothPlastic, 0.08)
+				local a2x, a2y = toWorld(8.05, 5.55)
+				ctx:decoBox(prefix .. "_AntClub", a2x, a2y, 1.55, 0.34, rotAng(-16), stripeCol, Enum.Material.SmoothPlastic, 0.09)
+			end
+
+			-- 3 Jointed Chitin Legs (hind, mid, fore: femur + tibia grounded on slope)
+			for idx, lg in {
+				{ s1 = -2.4, h1 = 1.95, ang1 = -34, s2 = -3.3, h2 = 0.85, ang2 = 68 },
+				{ s1 = 0.6, h1 = 1.85, ang1 = -16, s2 = 0.4, h2 = 0.82, ang2 = 82 },
+				{ s1 = 3.4, h1 = 1.85, ang1 = 28, s2 = 4.2, h2 = 0.85, ang2 = 110 },
+			} do
+				local fx, fy = toWorld(lg.s1, lg.h1)
+				ctx:decoBox(prefix .. "_Femur_" .. idx, fx, fy, 2.2, 0.52, rotAng(lg.ang1), chitinDark, Enum.Material.SmoothPlastic, 0.09)
+				local tbx, tby = toWorld(lg.s2, lg.h2)
+				ctx:decoBox(prefix .. "_Tibia_" .. idx, tbx, tby, 1.85, 0.44, rotAng(lg.ang2), chitinDark, Enum.Material.SmoothPlastic, 0.10)
+			end
+
+			-- Cargo cross-section details (sparkling sugar crystal facet OR dark oak acorn cupule cap!)
+			if cargoKind == "sugar" then
+				local sx, sy = toWorld(10.05, 2.85)
+				ctx:decoBox(prefix .. "_SugarFacet", sx, sy, 2.5, 2.5, rotAng(8), Color3.fromRGB(255, 252, 244), Enum.Material.SmoothPlastic, 0.07)
+			elseif cargoKind == "acorn" then
+				local cx, cy = toWorld(9.35, 3.85)
+				ctx:decoBox(prefix .. "_AcornCargoCap", cx, cy, 3.9, 1.35, rotAng(34), Color3.fromRGB(88, 56, 36), Enum.Material.Slate, 0.08)
+			end
+		end
+	end
+
+	-- Colony Palettes: Left = Crimson-Russet Fire Ants; Right = Obsidian-Bronze Carpenter Ants!
+	local fireRedMain = Color3.fromRGB(168, 48, 30)
+	local fireRedDark = Color3.fromRGB(112, 28, 18)
+	local fireAmberBand = Color3.fromRGB(218, 96, 46)
+
+	local carpBlackMain = Color3.fromRGB(54, 42, 38)
+	local carpBlackDark = Color3.fromRGB(32, 24, 22)
+	local carpBronzeBand = Color3.fromRGB(132, 88, 48)
+
+	-- 1) Left Lower Slope (-72..-39, -14.44°): Giant Red Fire-Ant Soldier guarding the left shore facing the water moat!
+	buildGiantAnt("L_AntSoldier", -53.5, 13.74, -14.44, 1, fireRedMain, fireRedDark, fireAmberBand, "none")
+	-- 2) Left Upper Slope (-110..-82, -26.57°): Giant Red Fire-Ant Forager climbing UP-LEFT carrying a Giant Sugar Cube!
+	buildGiantAnt("L_AntForager", -96.0, 40.50, -26.57, -1, fireRedMain, fireRedDark, fireAmberBand, "sugar")
+	-- 3) Right Lower Slope (+39..+72, +14.44°): Giant Black Carpenter-Ant Soldier guarding the right shore facing left!
+	buildGiantAnt("R_AntSoldier", 53.5, 13.74, 14.44, -1, carpBlackMain, carpBlackDark, carpBronzeBand, "none")
+	-- 4) Right Upper Slope (+82..+110, +26.57°): Giant Black Carpenter-Ant Forager climbing UP-RIGHT hauling a Giant Acorn!
+	buildGiantAnt("R_AntForager", 96.0, 40.50, 26.57, 1, carpBlackMain, carpBlackDark, carpBronzeBand, "acorn")
+end
+
 local BUILDERS: { [string]: (MatchCtx) -> () } = {
 	match_kitchen_feast = buildKitchenFeast,
 	match_mossy_stump_trench = buildMossyStumpTrench,
 	match_bakery_picnic = buildBakeryPicnic,
 	match_steampunk_sink = buildSteampunkSink,
+	match_lego_twin_citadels = buildLegoTwinCitadels,
+	match_ant_farm_terrarium = buildAntFarmTerrarium,
 }
 
 function MatchMapBuilders.has(mapId: string?): boolean
@@ -1476,6 +2299,66 @@ function MatchMapBuilders.populatePreviewBackdrop(model: Model, mapDef: any)
 		faucet.Material = Enum.Material.Metal
 		faucet.Anchored = true
 		faucet.Parent = model
+	elseif id == "match_lego_twin_citadels" then
+		-- Cozy Indoor Playroom Wall, Toy Bookcases & Dark Under-Table Abyss for 3D UI Preview Card!
+		local wall = Instance.new("Part")
+		wall.Size = Vector3.new(680, 260, 4)
+		wall.CFrame = CFrame.new(0, 108, -40)
+		wall.Color = Color3.fromRGB(224, 210, 188)
+		wall.Material = Enum.Material.SmoothPlastic
+		wall.Anchored = true
+		wall.Parent = model
+
+		local voidUnder = Instance.new("Part")
+		voidUnder.Size = Vector3.new(680, 110, 4)
+		voidUnder.CFrame = CFrame.new(0, -77, -38)
+		voidUnder.Color = Color3.fromRGB(26, 20, 16)
+		voidUnder.Material = Enum.Material.SmoothPlastic
+		voidUnder.Anchored = true
+		voidUnder.Parent = model
+
+		for _, sx in { -74, 0, 82 } do
+			local shelf = Instance.new("Part")
+			shelf.Size = Vector3.new(54, 48, 5)
+			shelf.CFrame = CFrame.new(sx, 20, -35)
+			shelf.Color = Color3.fromRGB(172, 134, 92)
+			shelf.Material = Enum.Material.Wood
+			shelf.Anchored = true
+			shelf.Parent = model
+		end
+	elseif id == "match_ant_farm_terrarium" then
+		-- Warm Naturalist Study Wall, Bookcase, Study Desk & Brass Lamp for 3D UI Preview Card!
+		local wall = Instance.new("Part")
+		wall.Size = Vector3.new(680, 260, 4)
+		wall.CFrame = CFrame.new(0, 108, -40)
+		wall.Color = Color3.fromRGB(168, 156, 136)
+		wall.Material = Enum.Material.SmoothPlastic
+		wall.Anchored = true
+		wall.Parent = model
+
+		local deskUnder = Instance.new("Part")
+		deskUnder.Size = Vector3.new(680, 110, 4)
+		deskUnder.CFrame = CFrame.new(0, -77, -38)
+		deskUnder.Color = Color3.fromRGB(64, 42, 28)
+		deskUnder.Material = Enum.Material.Wood
+		deskUnder.Anchored = true
+		deskUnder.Parent = model
+
+		local bookcase = Instance.new("Part")
+		bookcase.Size = Vector3.new(112, 126, 6)
+		bookcase.CFrame = CFrame.new(-74, 46, -35)
+		bookcase.Color = Color3.fromRGB(98, 66, 42)
+		bookcase.Material = Enum.Material.Wood
+		bookcase.Anchored = true
+		bookcase.Parent = model
+
+		local lampShade = Instance.new("Part")
+		lampShade.Size = Vector3.new(16, 12, 6)
+		lampShade.CFrame = CFrame.new(28, 38, -34)
+		lampShade.Color = Color3.fromRGB(224, 190, 102)
+		lampShade.Material = Enum.Material.Metal
+		lampShade.Anchored = true
+		lampShade.Parent = model
 	end
 end
 

@@ -59,9 +59,9 @@ Config.WATER_TOP_Y = -22
 Config.WATER_DEATH_Y = -21.5
 Config.SPAWN_Y = 28
 
--- Snapshot region in world studs (used by CopyRegion / PasteRegion; covers 300-stud Match Maps!)
+-- Snapshot region in world studs (used by CopyRegion / PasteRegion; covers tall 300-stud Match Maps!)
 Config.RESET_REGION_MIN = Vector3.new(-210, -56, -32)
-Config.RESET_REGION_MAX = Vector3.new(210, 84, 32)
+Config.RESET_REGION_MAX = Vector3.new(210, 112, 32)
 
 -- Water ocean slab
 Config.OCEAN_HALF_X = 420
@@ -489,7 +489,7 @@ Config.WEAPON_STATS = {
 	},
 	JetBooster = {
 		category = "utility",
-		maxRange = 82,
+		maxRange = 102,
 		fuel = 3.2,
 		speed = 28,
 		thrustVx = 24,
@@ -497,7 +497,7 @@ Config.WEAPON_STATS = {
 	},
 	WarpPad = {
 		category = "utility",
-		maxRange = 136,
+		maxRange = 146,
 		fuel = 0,
 		speed = 100, -- instant
 		instant = true,
@@ -542,7 +542,7 @@ Config.JETBOOSTER = {
 
 Config.WARPPAD = {
 	MAX_X = Config.WEAPON_STATS.WarpPad.maxRange,
-	MAX_Y = 78,
+	MAX_Y = 96,
 	COOLDOWN = Config.WEAPON_STATS.WarpPad.cooldown,
 }
 
@@ -587,7 +587,7 @@ Config.HOMING_ROCKET = {
 	MAX_LIFETIME = 6.5,
 	LOCK_MAX_X = 176,
 	LOCK_MIN_Y = -26,
-	LOCK_MAX_Y = 92,
+	LOCK_MAX_Y = 112,
 }
 
 Config.GRENADE = {
@@ -742,7 +742,7 @@ Config.RUBBER_DUCK = {
 }
 
 Config.AIR_DROP = {
-	PLANE_Y = 76,
+	PLANE_Y = 94,
 	PLANE_SPEED = 54,
 	BOMB_COUNT = 5,
 	DROP_SPACING = 8.5,
@@ -755,7 +755,7 @@ Config.AIR_DROP = {
 	MAX_KNOCKBACK = 62,
 	WIND_FACTOR = Config.WEAPON_STATS.AirDrop.windFactor,
 	COOLDOWN = Config.WEAPON_STATS.AirDrop.cooldown,
-	MAX_X = 136,
+	MAX_X = 146,
 	DETONATE_ON_FIRST_HIT = true,
 	TERRAIN_ONLY = true,
 }
@@ -763,9 +763,9 @@ Config.AIR_DROP = {
 Config.FIRE_RAIN = {
 	FLAME_COUNT = 7,
 	SPREAD_X = 36,
-	START_Y = 84,
+	START_Y = 100,
 	GRAVITY = 56,
-	MAX_X = 136,
+	MAX_X = 146,
 	BURN_DURATION = 5.5,
 	BURN_TICK = 0.55,
 	BURN_DAMAGE = 5,
@@ -936,7 +936,7 @@ Config.BOUNCY_PIG = {
 Config.METEOR_RAIN = {
 	COUNT = 6,
 	SPREAD_X = 48,
-	START_Y = 92,
+	START_Y = 106,
 	SLANT_X = 4.0,
 	GRAVITY = 52,
 	BLAST_RADIUS = Config.WEAPON_STATS.MeteorRain.craterRadius,
@@ -945,7 +945,7 @@ Config.METEOR_RAIN = {
 	MAX_DAMAGE = 26,
 	MAX_KNOCKBACK = 64,
 	COOLDOWN = 1.8,
-	MAX_X = 136,
+	MAX_X = 146,
 	BURN_CRATER = true,
 	BURN_CRATER_DPS = Config.WEAPON_STATS.MeteorRain.burnDps,
 	BURN_CRATER_DURATION = Config.WEAPON_STATS.MeteorRain.burnCraterDuration,
@@ -958,7 +958,7 @@ Config.METEOR_RAIN = {
 Config.ICE_STORM = {
 	COUNT = 6,
 	SPREAD_X = 44,
-	START_Y = 82,
+	START_Y = 98,
 	GRAVITY = 48,
 	BLAST_RADIUS = Config.WEAPON_STATS.IceStorm.craterRadius,
 	SCORCH_THICKNESS = 1.0,
@@ -966,7 +966,7 @@ Config.ICE_STORM = {
 	MAX_DAMAGE = 14,
 	MAX_KNOCKBACK = 56,
 	COOLDOWN = 1.4,
-	MAX_X = 136,
+	MAX_X = 146,
 	NO_SMOKE = true,
 	FX_STYLE = "ice",
 	FREEZE_ON_DAMAGE = true,
@@ -982,7 +982,7 @@ Config.THUNDER_BOLT = {
 	MAX_DAMAGE = 54,
 	MAX_KNOCKBACK = 92,
 	COOLDOWN = 1.2,
-	MAX_X = 136,
+	MAX_X = 146,
 	BURN_CRATER = true,
 	BURN_CRATER_DPS = Config.WEAPON_STATS.ThunderBolt.burnDps,
 	BURN_CRATER_DURATION = Config.WEAPON_STATS.ThunderBolt.burnCraterDuration,

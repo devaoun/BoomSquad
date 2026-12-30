@@ -4819,7 +4819,7 @@ RunService.RenderStepped:Connect(function(dt)
 		if hw > 0 then
 			desiredFocus = Vector3.new(
 				math.clamp(ultCam.focus.X, -(hw + 165), hw + 165),
-				math.clamp(ultCam.focus.Y, -44, 168),
+				math.clamp(ultCam.focus.Y, -44, 188),
 				ultCam.focus.Z
 			)
 		else
@@ -4832,7 +4832,7 @@ RunService.RenderStepped:Connect(function(dt)
 		if hw > 0 then
 			desiredFocus = Vector3.new(
 				math.clamp(trackedPos.X, -(hw + 165), hw + 165),
-				math.clamp(trackedPos.Y, -44, 168),
+				math.clamp(trackedPos.Y, -44, 188),
 				Config.PLANE_Z
 			)
 		else
@@ -4844,7 +4844,7 @@ RunService.RenderStepped:Connect(function(dt)
 		if hw > 0 then
 			desiredFocus = Vector3.new(
 				math.clamp(holdPos.X, -(hw + 165), hw + 165),
-				math.clamp(holdPos.Y, -44, 168),
+				math.clamp(holdPos.Y, -44, 188),
 				Config.PLANE_Z
 			)
 		else
@@ -4859,16 +4859,17 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 
+		local maxCharY = if hw > 0 then 84 else 46
 		local baseX = hrp.Position.X + camPan.offset.X
-		local baseY = math.clamp(hrp.Position.Y, -16, 46) + Config.CAMERA_OFFSET_Y + camPan.offset.Y
+		local baseY = math.clamp(hrp.Position.Y, -16, maxCharY) + Config.CAMERA_OFFSET_Y + camPan.offset.Y
 		if hw > 0 then
 			local maxFocusX = hw + 75
 			local clampedX = math.clamp(baseX, -maxFocusX, maxFocusX)
-			local clampedY = math.clamp(baseY, -24, 88)
+			local clampedY = math.clamp(baseY, -24, 118)
 			-- Keep pan offset clamped so reversing drag responds immediately without deadzone!
 			camPan.offset = Vector2.new(
 				clampedX - hrp.Position.X,
-				clampedY - (math.clamp(hrp.Position.Y, -16, 46) + Config.CAMERA_OFFSET_Y)
+				clampedY - (math.clamp(hrp.Position.Y, -16, maxCharY) + Config.CAMERA_OFFSET_Y)
 			)
 			desiredFocus = Vector3.new(clampedX, clampedY, Config.PLANE_Z)
 		else
@@ -4876,7 +4877,7 @@ RunService.RenderStepped:Connect(function(dt)
 			local clampedY = math.clamp(baseY, -14, 54)
 			camPan.offset = Vector2.new(
 				clampedX - hrp.Position.X,
-				clampedY - (math.clamp(hrp.Position.Y, -16, 46) + Config.CAMERA_OFFSET_Y)
+				clampedY - (math.clamp(hrp.Position.Y, -16, maxCharY) + Config.CAMERA_OFFSET_Y)
 			)
 			desiredFocus = Vector3.new(clampedX, clampedY, Config.PLANE_Z)
 		end

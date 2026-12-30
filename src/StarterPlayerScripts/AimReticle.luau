@@ -144,7 +144,7 @@ local SKY_SPECS: { [string]: { startY: number, maxX: number, isPinpoint: boolean
 		maxX = Config.ICE_STORM.MAX_X,
 	},
 	ThunderBolt = {
-		startY = 96,
+		startY = 112,
 		maxX = Config.THUNDER_BOLT.MAX_X,
 		isPinpoint = true,
 	},

@@ -446,7 +446,8 @@ surfaceRayParams.IgnoreWater = true
 
 local function findSurfaceY(x: number, startY: number?): number?
 	surfaceRayParams.FilterDescendantsInstances = { TerrainService.getIslandFolder() }
-	local hit = workspace:Raycast(Vector3.new(x, startY or 66, Config.PLANE_Z), Vector3.new(0, -95, 0), surfaceRayParams)
+	local sy = startY or 88
+	local hit = workspace:Raycast(Vector3.new(x, sy, Config.PLANE_Z), Vector3.new(0, -(sy + 32), 0), surfaceRayParams)
 	return hit and hit.Position.Y or nil
 end
 
@@ -845,7 +846,7 @@ local function carveCraterUnlocked(position: Vector3, radius: number, _scorchThi
 	local activeDef = MapRegistry.get(if typeof(activeId) == "string" then activeId else currentMapId)
 	local carvedAny = false
 	for _, part in hits do
-		if part:IsA("BasePart") and part.Parent == targetFolder then
+		if part:IsA("BasePart") and part.Parent == targetFolder and part:GetAttribute("Uncarvable") ~= true then
 			local keepCustom = part:GetAttribute("KeepCustomSurface") == true
 			local origColor = part.Color
 			local origMat = part.Material

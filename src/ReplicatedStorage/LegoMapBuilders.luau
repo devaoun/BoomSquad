@@ -284,10 +284,11 @@ function LegoMapBuilders.populateViewport(vp: ViewportFrame, mapDef: any)
 	vp.LightDirection = Vector3.new(-0.35, -0.85, -0.45)
 
 	local halfW = mapDef.arenaHalfWidth or 112
+	local focusY = mapDef.previewFocusY or 6
 	local cam = Instance.new("Camera")
 	cam.FieldOfView = 16
 	-- Exact framing of X=[-halfW..+halfW] across desktop & mobile card aspects!
-	cam.CFrame = CFrame.lookAt(Vector3.new(0, 6, math.max(365, halfW * 3.15)), Vector3.new(0, 6, 0))
+	cam.CFrame = CFrame.lookAt(Vector3.new(0, focusY, math.max(365, halfW * 3.18)), Vector3.new(0, focusY, 0))
 	cam.Parent = vp
 	vp.CurrentCamera = cam
 
